@@ -6,6 +6,8 @@
 // S24000, F14400 / F900 / F1800, filas cada 0,5 mm, puntos cada 2 mm, Z 55, contorno a Z 15 y Z 1); la fresa de bola
 // de 10 mm la indicó Ernesto.
 
+import { INICIO_FABRICA, FINAL_FABRICA } from '../motor/fresado.js';
+
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // campos de una mesa de trabajo (fresadora de EVA). g = título de grupo; t = 'si' para casillas
@@ -26,14 +28,35 @@ export const CAMPOS_MESA = [
   { k: 'pasoY', etq: 'Paso entre filas (a lo ancho)', u: 'mm', min: 0.1, max: 5, paso: 0.1, def: 0.5, ayuda: 'Más chico = más liso y más lento.' },
   { k: 'pasoX', etq: 'Paso entre puntos (a lo largo)', u: 'mm', min: 0.2, max: 10, paso: 0.1, def: 2 },
   { k: 'sobreespesor', etq: 'Dejar de más arriba', u: 'mm', min: 0, max: 3, paso: 0.1, def: 0, ayuda: 'Material que queda sobre la plantilla para lijar o pulir (0 = exacto).' },
+  // 2026-11-27 (Ernesto: un profesional la va a configurar): lo que antes estaba fijo en el programa
+  { k: 'desbaste', etq: 'Desbaste: bajar de a', u: 'mm', min: 0, max: 30, paso: 0.5, def: 0, ayuda: '0 = el relieve en una sola pasada (como LutraCAD). Con un valor, antes del relieve hace pasadas que bajan de a esos mm desde arriba del bloque.' },
+  { k: 'precision', etq: 'Tolerancia entre puntos', u: 'mm', min: 0.005, max: 0.5, paso: 0.005, def: 0.03, ayuda: 'Si la recta entre dos puntos tocaría la plantilla más que esto, se agrega un punto en el medio. Más chico = más exacto y más líneas.' },
   { g: 'Contorno (corte del borde)' },
   { k: 'contorno', etq: 'Cortar el contorno', t: 'si', def: true },
   { k: 'zContorno1', etq: '1.ª vuelta a', u: 'mm', min: 0, max: 60, paso: 0.5, def: 15 },
   { k: 'zContorno2', etq: '2.ª vuelta a (sin cortar del todo)', u: 'mm', min: 0, max: 60, paso: 0.5, def: 1, ayuda: 'Lo que queda sin cortar para que las plantillas no se suelten.' },
   { k: 'margenContorno', etq: 'Corte más afuera del borde', u: 'mm', min: 0, max: 10, paso: 0.5, def: 0 },
+  { k: 'entradaContorno', etq: 'Entrada del contorno', u: 'mm', min: 1, max: 20, paso: 0.5, def: 3, ayuda: 'Dónde baja la fresa para cortar el borde: estos mm afuera de la punta de los dedos, en el EVA que sobra.' },
   { g: 'Ubicación en el bloque' },
   { k: 'separacion', etq: 'Borde interno al centro del bloque', u: 'mm', min: 0, max: 60, paso: 0.5, def: 7 },
   { k: 'zSeguro', etq: 'Altura segura (para trasladar)', u: 'mm', min: 20, max: 150, paso: 1, def: 55 },
+  { g: 'Cero de la pieza' },
+  // como el "Punto cero" de LutraCAD: el lado del bloque donde está el cero; X = a lo largo (talón en X−), Y = a lo ancho
+  { k: 'ceroModoX', etq: 'Punto cero X', t: 'opciones', ops: [['centro', 'Centrado'], ['menos', 'Lado X− (talones)'], ['mas', 'Lado X+ (dedos)']], def: 'centro', ayuda: 'Dónde está X 0 en el bloque: en el centro (como LutraCAD de fábrica) o en uno de sus lados. X va a lo largo de las plantillas.' },
+  { k: 'ceroModoY', etq: 'Punto cero Y', t: 'opciones', ops: [['centro', 'Centrado'], ['menos', 'Lado Y− (pie derecho)'], ['mas', 'Lado Y+ (pie izquierdo)']], def: 'centro' },
+  { k: 'ceroModoZ', etq: 'Punto cero Z', t: 'opciones', ops: [['abajo', 'Abajo (base del bloque)'], ['arriba', 'Arriba (cara del bloque)']], def: 'abajo' },
+  { k: 'ceroX', etq: 'Corrección del cero en X', u: 'mm', min: -2000, max: 2000, paso: 0.1, def: 0, ayuda: 'Se suma a todas las coordenadas X, después del punto cero (para un ajuste fino).' },
+  { k: 'ceroY', etq: 'Corrección del cero en Y', u: 'mm', min: -2000, max: 2000, paso: 0.1, def: 0 },
+  { k: 'ceroZ', etq: 'Corrección del cero en Z', u: 'mm', min: -500, max: 500, paso: 0.1, def: 0, ayuda: 'Como la "Corrección de desplazamiento en Z" de LutraCAD: se suma a todas las coordenadas Z.' },
+  { g: 'Programa (EdingCNC)' },
+  { k: 'inicio', etq: 'Inicio del programa', t: 'texto', filas: 7, max: 1000, def: INICIO_FABRICA, ayuda: 'Va antes del fresado. {nombre} = nombre del trabajo; {S} = giro de la fresa. De fábrica: G90, G28 (va al origen), arranca la fresa (M03) y G64.' },
+  { k: 'final', etq: 'Final del programa', t: 'texto', filas: 3, max: 1000, def: FINAL_FABRICA, ayuda: 'Va después de subir a la altura segura. De fábrica: G28 (va al origen), apaga la fresa (M5) y %.' },
+  { k: 'espera', etq: 'Esperar al arrancar la fresa', u: 's', min: 0, max: 60, paso: 0.5, def: 0, ayuda: 'Pausa (G04) después del inicio, para que la fresa llegue a su giro antes de moverse. 0 = sin pausa.' },
+  { k: 'trasladarG00', etq: 'Trasladar en el aire con G00 (rápido de la máquina)', t: 'si', def: false, ayuda: 'De fábrica los traslados van con G01 a la velocidad de trasladar, como los trabajos de LutraCAD.' },
+  { k: 'decimales', etq: 'Decimales de las coordenadas', u: '', min: 1, max: 4, paso: 1, def: 2 },
+  { k: 'extension', etq: 'Extensión de archivo', t: 'opciones', ops: [['.iso', '.iso'], ['.nc', '.nc'], ['.tap', '.tap'], ['.cnc', '.cnc'], ['.gcode', '.gcode'], ['.txt', '.txt']], def: '.iso', ayuda: 'Solo cambia el nombre del archivo; el contenido es el mismo.' },
+  { k: 'antesContorno', etq: 'Comienzo del contorno', t: 'texto', filas: 3, max: 1000, def: '', ayuda: 'G-code propio antes de cortar los bordes (con la fresa arriba, a la altura segura). Vacío = nada.' },
+  { k: 'despuesContorno', etq: 'Final del contorno', t: 'texto', filas: 3, max: 1000, def: '', ayuda: 'G-code propio después de cortar los bordes, antes del final del programa. Vacío = nada.' },
 ];
 // campos de una impresora 3D: el programa avisa si la plantilla no entra en su área
 export const CAMPOS_IMPRESORA = [
@@ -52,7 +75,8 @@ export const CAMPOS_MATERIAL = [
   { g: 'Material' },
   { k: 'shore', etq: 'Dureza (Shore A)', u: 'S', min: 5, max: 90, paso: 1, def: 40 },
   { g: 'Velocidades con este material' },
-  { k: 'cortar', etq: 'Cortar (entrada y contorno)', u: 'mm/min', min: 100, max: 20000, paso: 100, def: 1800, ayuda: 'Al entrar en el EVA (primeras filas de cada plantilla) y al cortar el borde.' },
+  { k: 'cortar', etq: 'Entrar (lento)', u: 'mm/min', min: 100, max: 20000, paso: 100, def: 1800, ayuda: 'Las primeras filas de cada plantilla, mientras la fresa entra en el EVA (el "Lento" de LutraCAD).' },
+  { k: 'contorno', etq: 'Cortar el contorno', u: 'mm/min', min: 100, max: 20000, paso: 100, def: 1800, ayuda: 'Al cortar el borde de las plantillas (el "Contorno" de LutraCAD).' },
   { k: 'relieve', etq: 'Fresar el relieve', u: 'mm/min', min: 100, max: 30000, paso: 100, def: 6000, ayuda: 'El resto de la superficie. Más duro = más carga en la fresa: un poco más lento. Si el EVA se rasga o queda con pelusa, bajarla.' },
   { g: 'Notas' },
   { k: 'notas', etq: 'Color, proveedor, observaciones…', t: 'texto', def: '' },
@@ -159,7 +183,7 @@ export function limpiarMaquina(m, campos) {
   const r = { id: String(m.id), nombre: String(m.nombre || 'Sin nombre').slice(0, 80) };
   for (const c of campos) if (c.k) {
     if (c.t === 'si') r[c.k] = m[c.k] == null ? c.def : !!m[c.k];
-    else if (c.t === 'texto') r[c.k] = String(m[c.k] ?? c.def).slice(0, 400);
+    else if (c.t === 'texto') r[c.k] = String(m[c.k] ?? c.def).slice(0, c.max ?? 400);
     else if (c.t === 'opciones') r[c.k] = c.ops.some(o => o[0] === m[c.k]) ? m[c.k] : c.def;
     else { const v = parseFloat(m[c.k]); r[c.k] = Number.isFinite(v) ? Math.min(Math.max(v, c.min), c.max) : c.def; }
   }
@@ -169,10 +193,15 @@ export function limpiarMaquina(m, campos) {
 // el material, las velocidades de cortar y del relieve (sin material: 1800 y 6000, los de fábrica)
 export function opcionesGcode(mesa, alto, material = null) {
   return { radio: mesa.diametro / 2, bloque: { largo: mesa.largo, ancho: mesa.ancho, alto }, husillo: mesa.husillo,
-           velocidades: { trasladar: mesa.trasladar, bajar: mesa.bajar, cortar: material?.cortar ?? 1800, relieve: material?.relieve ?? 6000 }, entradaLenta: mesa.entradaLenta ?? 3.5, pasoY: mesa.pasoY, pasoX: mesa.pasoX,
+           velocidades: { trasladar: mesa.trasladar, bajar: mesa.bajar, cortar: material?.cortar ?? 1800, relieve: material?.relieve ?? 6000, contorno: material?.contorno ?? material?.cortar ?? 1800 }, entradaLenta: mesa.entradaLenta ?? 3.5, pasoY: mesa.pasoY, pasoX: mesa.pasoX,
            // auditoría 2026-11-19: si en el archivo la 2.ª vuelta quedó más alta que la 1.ª, se cortaba primero lo más hondo
            separacion: mesa.separacion, zSeguro: mesa.zSeguro, zContorno: mesa.contorno === false ? [] : [mesa.zContorno1, mesa.zContorno2].sort((a, b) => b - a),
-           sobreespesor: mesa.sobreespesor, margenContorno: mesa.margenContorno };
+           sobreespesor: mesa.sobreespesor, margenContorno: mesa.margenContorno,
+           // 2026-11-27: lo que antes estaba fijo (sin el campo en una mesa guardada antes = valor de fábrica del motor)
+           desbaste: mesa.desbaste, precision: mesa.precision, entradaContorno: mesa.entradaContorno,
+           cero: { x: mesa.ceroX ?? 0, y: mesa.ceroY ?? 0, z: mesa.ceroZ ?? 0 }, ceroModo: { x: mesa.ceroModoX, y: mesa.ceroModoY, z: mesa.ceroModoZ },
+           antesContorno: mesa.antesContorno, despuesContorno: mesa.despuesContorno,
+           inicio: mesa.inicio, final: mesa.final, espera: mesa.espera, trasladarG00: mesa.trasladarG00, decimales: mesa.decimales };
 }
 
 // campos agrupados por título: [[título, [campos]], …] (cada grupo es una tarjeta; van en columnas a lo ancho)
@@ -200,7 +229,8 @@ export function pintarMaquinas(cuerpo, ctx) {
   const pintar = () => {
     const lista = listaMaquinas(ctx.datos())[tipo];
     if (!lista.some(m => m.id === elegida)) elegida = lista[0]?.id ?? null;
-    const m = lista.find(x => x.id === elegida);
+    // los campos que no tenía una máquina guardada antes (agregados después) se ven con su valor de fábrica
+    const m0 = lista.find(x => x.id === elegida), m = m0 && { ...porDefecto(campos()), ...Object.fromEntries(Object.entries(m0).filter(([, v]) => v != null)) };
     cuerpo.innerHTML = `<div class="inicio-titulo maq-cab"><h2>Máquinas</h2>
         <div class="maq-tipos" role="tablist">
           ${Object.entries(TIPOS).map(([id, t]) => `<button data-maq-tipo="${id}" class="${tipo === id ? 'activo' : ''}">${t.titulo}</button>`).join('')}
@@ -216,7 +246,7 @@ export function pintarMaquinas(cuerpo, ctx) {
           <label class="maq-nombre">Nombre <input type="text" name="nombre" value="${esc(m.nombre)}" maxlength="80"></label>
           <div class="maq-grupos">${grupos(campos()).map(([titulo, cs]) => `<fieldset class="maq-grupo"><legend>${esc(titulo)}</legend>${cs.map(c => c.t === 'si'
             ? `<label class="maq-si"><input type="checkbox" name="${c.k}"${m[c.k] !== false ? ' checked' : ''}> ${esc(c.etq)}</label>`
-            : c.t === 'texto' ? `<label class="maq-campo maq-texto"><span>${esc(c.etq)}</span><textarea name="${c.k}" rows="2" maxlength="400">${esc(m[c.k])}</textarea></label>`
+            : c.t === 'texto' ? `<label class="maq-campo maq-texto${c.filas ? ' maq-codigo' : ''}"${c.ayuda ? ` title="${esc(c.ayuda)}"` : ''}><span>${esc(c.etq)}${c.ayuda ? ' <i class="maq-ayuda">?</i>' : ''}</span><textarea name="${c.k}" rows="${c.filas ?? 2}" maxlength="${c.max ?? 400}" spellcheck="false">${esc(m[c.k])}</textarea></label>`
             : c.t === 'opciones' ? `<label class="maq-campo"${c.ayuda ? ` title="${esc(c.ayuda)}"` : ''}><span>${esc(c.etq)}${c.ayuda ? ' <i class="maq-ayuda">?</i>' : ''}</span><span class="maq-valor"><select name="${c.k}">${c.ops.map(([v, t]) => `<option value="${v}"${(m[c.k] ?? c.def) === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></span></label>`
             : `<label class="maq-campo"${c.ayuda ? ` title="${esc(c.ayuda)}"` : ''}><span>${esc(c.etq)}${c.ayuda ? ' <i class="maq-ayuda">?</i>' : ''}</span><span class="maq-valor"><input type="number" name="${c.k}" min="${c.min}" max="${c.max}" step="${c.paso}" value="${m[c.k]}"><em>${c.u}</em></span></label>`).join('')}</fieldset>`).join('')}</div>
           <div class="maq-botones">

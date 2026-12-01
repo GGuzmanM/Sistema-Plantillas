@@ -440,6 +440,27 @@ for (const lado of ['izq', 'der']) {
   // 2026-11-21 (Ernesto: en el pie derecho la fresa mordió el arco): también ENTRE los puntos la bola no entra, en los
   // dos pies, y el contorno baja fuera de la plantilla, en la punta de los dedos, no junto al arco
   const { revisarTrayecto } = await import('../motor/fresado.js');
+  // 2026-11-27 (Ernesto: lo configura un técnico): inicio y final propios, pausa, G00, decimales, cero corrido,
+  // desbaste y entrada del contorno. El desbaste y el cero corrido no hacen que la bola entre en la plantilla.
+  {
+    // cero como en LutraCAD: lado X− y lado Y− del bloque (la esquina) y arriba; contorno con su velocidad y su G-code
+    const mesa = { ...MESAS_FABRICA[0], inicio: '(({nombre}))\n%\nG90 G17 G21\nM03 S{S}\nM08', final: 'M09\nM5\nM30\n%', espera: 3, trasladarG00: true, decimales: 3,
+      ceroModoX: 'menos', ceroModoY: 'menos', ceroModoZ: 'arriba', desbaste: 8, entradaContorno: 6, antesContorno: '(CONTORNO)\nM00', despuesContorno: '(FIN CONTORNO)' };
+    const op = { ...opcionesGcode(mesa, 26, { cortar: 1500, relieve: 6000, contorno: 1200 }), nombre: 'tecnico' }, t = gcodeEVA(gi, gd, op), T = t.texto.trim().split('\n');
+    const iC = T.indexOf('(CONTORNO)'), contF = T.slice(iC).filter(l => /^F\d/.test(l) && l !== 'F14400' && l !== 'F900');
+    const okContorno = iC > 0 && T[iC + 1] === 'M00' && T[iC - 1] === 'G00 Z29.000' && contF.length > 0 && contF.every(l => l === 'F1200') && T.indexOf('(FIN CONTORNO)') === T.length - 5;
+    const okIni = okContorno && T.slice(0, 6).join('|') === '((tecnico))|%|G90 G17 G21|M03 S24000|M08|G04 P3' && T.slice(-4).join('|') === 'M09|M5|M30|%';
+    const okG0 = T[7] === 'G00 Z29.000' && T.some(l => /^G00 X[\d.]+ Y[\d.]+$/.test(l)) && !T.some(l => /^G01 Z55/.test(l));
+    // con el cero en la esquina del bloque (175, 130) y arriba (−26): todo queda en X 0…350, Y 0…260, Z −26…+29
+    const rango = k => { let a = Infinity, b = -Infinity; for (const l of T) { if (!/^G0[01]/.test(l)) continue; const m = l.match(new RegExp(k + '(-?[\\d.]+)')); if (m) { a = Math.min(a, +m[1]); b = Math.max(b, +m[1]); } } return [a, b]; };
+    const [x0, x1] = rango('X'), [y0, y1] = rango('Y'), [z0, z1] = rango('Z');
+    const okCero = x0 > 0 && x1 < 350 && y0 > 0 && y1 < 260 && z0 > -26 && z1 <= 29.0001;
+    const okDec = T.filter(l => /^G01 X/.test(l)).every(l => /X-?\d+\.\d{3}\b/.test(l));
+    const sinDesb = gcodeEVA(gi, gd, { ...op, desbaste: 0 }), rev = revisarTrayecto(gi, gd, t.texto, { ...op, hasta: t.inicioContorno });
+    const okDesb = t.lineas > sinDesb.lineas * 1.5 && t.minutos > sinDesb.minutos && Math.max(rev.izq.mm, rev.der.mm) < 0.06;
+    const okTec = okIni && okG0 && okCero && okDec && okDesb;
+    prueba('Mesa de trabajo: ajustes del técnico', okTec, `contorno con F1200 y su G-code antes y después: ${okContorno ? 'sí' : 'no'}; inicio y final propios con pausa: ${okIni ? 'sí' : 'no'}; traslados en G00: ${okG0 ? 'sí' : 'no'}; cero corrido a la esquina y arriba: ${okCero ? 'sí' : 'no'}; 3 decimales: ${okDec ? 'sí' : 'no'}; desbaste de 8 mm: ${t.lineas} líneas (sin desbaste ${sinDesb.lineas}), ≈${Math.round(t.minutos)} min (sin desbaste ${Math.round(sinDesb.minutos)}), la bola entra ${n2(Math.max(rev.izq.mm, rev.der.mm, 0))} mm`);
+  }
   const tray = revisarTrayecto(gi, gd, r.texto, { hasta: r.inicioContorno });
   const Lc = r.texto.split('\n').slice(r.inicioContorno), bajadas = [];
   Lc.forEach((l, i) => { if (/^G01 Z(1|15)\.00$/.test(l)) { const p = Lc.slice(0, i).reverse().find(q => /X/.test(q)); bajadas.push(+p.match(/X(-?[\d.]+)/)[1]); } });

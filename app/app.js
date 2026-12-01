@@ -3442,7 +3442,7 @@ $('exportarGcode').addEventListener('click', async () => {
     const mat = materialElegido();
     const r = gcodeEVA(actual.izq, actual.der, { ...opcionesGcode(mesa, alto, mat), nombre: `${base} ${mat.nombre}` });
     if (r.avisos.length) { mensaje('No se generó el G-code: ' + r.avisos.join(' '), false); return; }
-    const nombre = `${base} ${mat.nombre} fresadora.iso`;
+    const nombre = `${base} ${mat.nombre} fresadora${mesa.extension ?? '.iso'}`;   // extensión de la mesa (2026-11-27)
     await guardar(nombre, r.texto);
     if (destino) await escribirEnCarpeta(destino, nombre, r.texto);
     mensaje(`Guardado en ${destino ? `la carpeta "${destino.name}" (y copia en ${dondeSeGuarda()})` : dondeSeGuarda()}: "${nombre}" (${r.lineas.toLocaleString('es')} líneas, alto máximo ${r.alturaMax.toFixed(1).replace('.', ',')} mm). Antes de fresar: revíselo en la vista de EdingCNC y páselo primero en el aire.`);

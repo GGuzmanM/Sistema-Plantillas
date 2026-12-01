@@ -338,3 +338,6 @@ table.proyectos tbody tr:hover td, table.proyectos tbody tr:hover { background: 
 .ventana-par-pie { display: flex; justify-content: flex-end; }
 .ventana-par-pie [data-par] { width: auto; display: inline-block; }
 .pe-caja-cuenta { margin: 2px 0 6px; font-size: 12px; color: #0a6b24; font-weight: 600; } .pe-caja-cuenta:empty { display: none; }
+/* Máquinas → mesa de trabajo (2026-11-27): inicio y final del programa de la fresadora, como código */
+.maq-codigo { grid-template-columns: 1fr !important; align-items: start; }
+.maq-codigo textarea { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px !important; line-height: 1.35; white-space: pre; width: 100%; }

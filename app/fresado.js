@@ -272,8 +272,10 @@ export async function pintarFresado(cuerpo, ctx) {
   const areaDe = g => { if (!areaCache.has(g)) { let a = 0; for (let i = 0; i < g.ns; i++) { const p = i * g.nr, q = ((i + 1) % g.ns) * g.nr; a += g.x[p] * g.y[q] - g.x[q] * g.y[p]; } areaCache.set(g, Math.abs(a) / 2); } return areaCache.get(g); };
   const matNombre = () => mats.find(m => m.id === E.mat)?.nombre ?? '';
   // nombre (Ernesto 2026-11-23): todos los pacientes del taco; "(solo derecho / izquierdo)" si va un pie
-  const nombreArchivo = pac => `${pac.map(it => it.paciente + (it.pies === 'der' ? ' (solo derecho)' : it.pies === 'izq' ? ' (solo izquierdo)' : '')).join(' + ')} ${matNombre()} fresadora.iso`
-    .normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  // extensión de la mesa de trabajo (2026-11-27; .iso de fábrica, como LutraCAD)
+  const nombreBase = pac => `${pac.map(it => it.paciente + (it.pies === 'der' ? ' (solo derecho)' : it.pies === 'izq' ? ' (solo izquierdo)' : '')).join(' + ')} ${matNombre()} fresadora`
+    .normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 190);
+  const nombreArchivo = pac => nombreBase(pac) + (mesa().extension ?? '.iso');
 
   // ---- cola (lista de la izquierda) ----
   function pintarCola() {
@@ -412,7 +414,7 @@ export async function pintarFresado(cuerpo, ctx) {
     const pac = [...new Set(ps.map(p => p.it))], nombre = nombreArchivo(pac), m = mesa();
     const material = maq.materiales.find(x => x.id === E.mat) ?? null;
     const op = { ...opcionesGcode(m, E.med.alto, material), bloque: { largo: E.med.largo, ancho: E.med.ancho, alto: E.med.alto }, margen: E.med.margen,
-      altoEn: E.pre ? (X => altoEn(X)) : undefined, nombre: nombre.replace(/ fresadora\.iso$/, '') };
+      altoEn: E.pre ? (X => altoEn(X)) : undefined, nombre: nombreBase(pac).replace(/ fresadora$/, '') };
     $('frGcode').disabled = true; $('frGcode').textContent = 'Generando…';
     await new Promise(r => setTimeout(r, 30));
     try {

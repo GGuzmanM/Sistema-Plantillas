@@ -10,7 +10,6 @@
 // La fresa es de punta redonda (bola): la altura de cada punto se calcula para que la bola no toque la plantilla en
 // ningún lado (no "come" las paredes de la copa ni del arco).
 
-const f2 = v => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
 
 // Pasa la plantilla generada (pie izquierdo o derecho, talón en y = 0) a coordenadas de la máquina: X a lo largo
 // (centrado), Y a lo ancho con el lado interno hacia el centro del bloque. `y0` = Y del borde interno (positivo para
@@ -92,20 +91,45 @@ function contornoFresa(borde, r) {
 // izq, der = plantillas generadas (generar); op = { nombre, radio (5), bloque {largo 350, ancho 260, alto 26},
 // pasoY (0,5), pasoX (2), separacion (7 = Y del borde interno), zSeguro (55), zContorno ([15, 1]), velocidades }
 // Parámetros comunes del G-code (de la mesa de trabajo y el material)
+// Cero de la pieza (2026-11-27, como el "Punto cero" de LutraCAD): adentro el programa trabaja con X 0 e Y 0 en el
+// centro del bloque y Z 0 en la base. ceroModo = { x: 'centro' | 'menos' | 'mas', y: igual, z: 'abajo' | 'arriba' } pone
+// el cero en ese lado del bloque (o del taco); op.cero = { x, y, z } en mm se suma además (corrección fina).
+function ceroDe(op, bloque) {
+  const M = op.ceroModo ?? {}, lado = (modo, medida) => modo === 'menos' ? medida / 2 : modo === 'mas' ? -medida / 2 : 0;
+  return { x: lado(M.x, bloque.largo) + (op.cero?.x ?? 0), y: lado(M.y, bloque.ancho) + (op.cero?.y ?? 0),
+           z: (M.z === 'arriba' ? -bloque.alto : 0) + (op.cero?.z ?? 0) };
+}
 function parametros(op) {
+  const bloque = { largo: 350, ancho: 260, alto: 26, ...op.bloque };
+  const F = { trasladar: 14400, bajar: 900, cortar: 1800, relieve: 6000, ...op.velocidades };
+  F.contorno ??= F.cortar;   // 2026-11-27: el contorno con su propia velocidad (sin ella, la de cortar, como antes)
   return {
-    r: op.radio ?? 5, bloque: { largo: 350, ancho: 260, alto: 26, ...op.bloque }, pasoY: op.pasoY ?? 0.5, pasoX: op.pasoX ?? 2,
+    r: op.radio ?? 5, bloque, pasoY: op.pasoY ?? 0.5, pasoX: op.pasoX ?? 2,
     zSeg: op.zSeguro ?? 55, zCont: op.zContorno ?? [15, 1],
     // mesa de trabajo (2026-11-19): material que queda de más arriba (para pulir) y corte del contorno más afuera
     sobre: op.sobreespesor ?? 0, masAfuera: op.margenContorno ?? 0,
-    F: { trasladar: 14400, bajar: 900, cortar: 1800, relieve: 6000, ...op.velocidades }, S: op.husillo ?? 24000,
+    F, S: op.husillo ?? 24000,
     // velocidad del relieve (2026-11-21, Ernesto: tardaba 40 min y LutraCAD 15-20): como LutraCAD ("Marketing PLANTILLA
     // T38.5"), solo las primeras filas de cada plantilla (3,5 mm, mientras la fresa entra en el bloque) van a F1800;
     // el resto del relieve más rápido: LutraCAD usa F14400; aquí punto medio F6000 (≈14 min el par) para no forzar la
     // fresa (Ernesto). El contorno sigue a F1800.
     entradaLenta: op.entradaLenta ?? 3.5,
+    // 2026-11-27 (Ernesto: "un profesional lo va a configurar y quiero que pueda modificar lo que quiera"): lo que
+    // antes estaba fijo. Con los valores de fábrica el G-code sale igual que antes.
+    inicio: op.inicio ?? INICIO_FABRICA, final: op.final ?? FINAL_FABRICA,
+    espera: op.espera ?? 0,                    // s de pausa (G04) después de arrancar la fresa
+    dec: Math.round(Math.min(4, Math.max(1, op.decimales ?? 2))),
+    g0: !!op.trasladarG00,                     // trasladar en el aire con G00 (rápido de la máquina) en vez de G01
+    cero: ceroDe(op, bloque),                  // se suma a todas las coordenadas
+    antesContorno: op.antesContorno ?? '', despuesContorno: op.despuesContorno ?? '',   // G-code propio del contorno
+    precision: op.precision ?? 0.03,           // cuánto puede tocar la recta entre dos puntos antes de agregar uno
+    entrada: op.entradaContorno ?? 3,          // mm afuera de la punta donde baja la fresa para el contorno
+    desbaste: op.desbaste ?? 0,                // mm por pasada de desbaste (0 = el relieve de una sola pasada)
   };
 }
+// inicio y final del programa (EdingCNC) como en los trabajos de LutraCAD. {nombre} = nombre del trabajo, {S} = giro
+export const INICIO_FABRICA = '(({nombre}))\n%\nG90\nG28\nS{S}\nM03\nG64';
+export const FINAL_FABRICA = 'G28\nM5\n%';
 
 export function gcodeEVA(izq, der, op = {}) {
   const { r, bloque, zSeg, sobre, masAfuera } = parametros(op), sep = op.separacion ?? 7;
@@ -131,48 +155,72 @@ export function gcodeEVA(izq, der, op = {}) {
 // Escribe el G-code de una o varias plantillas ya puestas en la máquina: datos = [{ m (mapa), techo? }], en orden.
 // Relieve de cada plantilla (una después de la otra) y después los contornos.
 function escribirGcode(datos, op, avisos, zMax) {
-  const { r, bloque, pasoY, pasoX, zSeg, zCont, sobre, masAfuera, F, S, entradaLenta } = parametros(op), L = [];
-  L.push(`((${(op.nombre ?? 'plantilla').replace(/[()]/g, '')}))`, '%', 'G90', 'G28', `S${S}`, 'M03', 'G64', `F${F.trasladar}`, `G01 Z${f2(zSeg)}`);
+  const { r, bloque, pasoY, pasoX, zSeg, zCont, sobre, masAfuera, F, S, entradaLenta, inicio, final, espera, dec, g0, cero, precision, entrada, desbaste, antesContorno, despuesContorno } = parametros(op), L = [];
+  // coordenadas de salida: con el cero corrido y los decimales de la mesa (de fábrica: cero 0 y 2 decimales = como antes)
+  const fm = v => (Math.abs(v) < 0.5 * 10 ** -dec ? 0 : v).toFixed(dec);
+  const cX = v => fm(v + cero.x), cY = v => fm(v + cero.y), cZ = v => fm(v + cero.z), VIAJE = g0 ? 'G00' : 'G01';
+  const plantillaTexto = t => String(t).replace(/\{nombre\}/g, (op.nombre ?? 'plantilla').replace(/[()]/g, '')).replace(/\{S\}/g, S)
+    .split(/\r?\n/).map(l => l.trimEnd()).filter(l => l !== '');
+  L.push(...plantillaTexto(inicio));
+  if (espera > 0) L.push(`G04 P${espera}`);
+  L.push(`F${F.trasladar}`, `${VIAJE} Z${cZ(zSeg)}`);
   let puntos = 0, ant = null;
-  const altura = (m, X, Y) => Math.min(alturaBola(m, X, Y, r) + sobre, bloque.alto);
+  const alturaFin = (m, X, Y) => Math.min(alturaBola(m, X, Y, r) + sobre, bloque.alto);
   // 2026-11-21: entre dos puntos la fresa va en recta; si a 1/4, 1/2 o 3/4 del tramo la bola tocaría la plantilla
-  // (más de 0,03 mm), se agrega el punto del medio con su altura y se revisan las dos mitades (hasta 6 veces)
-  const intermedios = (m, a, b, n) => {
+  // (más de `precision` mm, 0,03 de fábrica), se agrega el punto del medio con su altura y se revisan las dos mitades
+  // (hasta 6 veces)
+  const intermedios = (altura, m, a, b, n) => {
     if (n >= 6 || Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.1) return [];
     const en = t => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])];
-    if (![0.25, 0.5, 0.75].some(t => { const p = en(t); return altura(m, p[0], p[1]) - p[2] > 0.03; })) return [];
+    if (![0.25, 0.5, 0.75].some(t => { const p = en(t); return altura(m, p[0], p[1]) - p[2] > precision; })) return [];
     const c = en(0.5); c[2] = Math.max(altura(m, c[0], c[1]), c[2]);
-    return [...intermedios(m, a, c, n + 1), c, ...intermedios(m, c, b, n + 1)];
+    return [...intermedios(altura, m, a, c, n + 1), c, ...intermedios(altura, m, c, b, n + 1)];
   };
+  // pasadas del relieve de cada plantilla: con desbaste (2026-11-27), primero bajando de a `desbaste` mm desde arriba
+  // del bloque (la fresa no baja de ese nivel) y al final la pasada de acabado
+  const niveles = [];
+  if (desbaste > 0) for (let n = bloque.alto - desbaste; n > sobre + 0.2; n -= desbaste) niveles.push(n);
+  niveles.push(null);
+  let primeraPasada = true;
   // relieve, una plantilla y después la otra; filas desde el borde externo del bloque hacia el centro
-  datos.forEach(({ techo, m }, ip) => {
+  datos.forEach(({ techo, m }) => {
     let Y0 = Infinity, Y1 = -Infinity; for (const [, y] of m.borde) { Y0 = Math.min(Y0, y); Y1 = Math.max(Y1, y); }
     const filas = [];
     if (!techo) for (let Y = Math.floor(Y1 / pasoY) * pasoY; Y >= Y0; Y -= pasoY) filas.push(Y);
     else for (let Y = Math.ceil(Y1 / pasoY) * pasoY; Y >= Y0; Y -= pasoY) filas.push(Y);
-    let primero = true, sentido = 1, yInicio = null, rapido = false;
-    for (const Y of filas) {
-      const t = tramo(m.borde, Y); if (!t) continue;
-      const xs = []; for (let X = Math.ceil((t[0] + 1) / pasoX) * pasoX - 1; X <= t[1]; X += pasoX) xs.push(X);
-      if (!xs.length) continue;
-      if (sentido < 0) xs.reverse();
-      if (yInicio === null) yInicio = Y;
-      else if (!rapido && Math.abs(Y - yInicio) > entradaLenta && F.relieve !== F.cortar) { L.push(`F${F.relieve}`); rapido = true; }
-      xs.forEach((X, k) => {
-        const z = altura(m, X, Y);
-        if (primero) { if (ip > 0) L.push(`F${F.trasladar}`, `G01 Z${f2(zSeg)}`); L.push(`G01 X${f2(X)} Y${f2(Y)}`, `F${F.bajar}`, `G01 Z${f2(z)}`, `F${F.cortar}`); primero = false; }
-        else {
-          // puntos intermedios donde la recta desde el punto anterior pasaría por dentro de la plantilla
-          for (const p of intermedios(m, ant, [X, Y, z], 0)) L.push(`G01 X${f2(p[0])} Y${f2(p[1])} Z${f2(p[2])}`);
-          L.push(k === 0 ? `G01 X${f2(X)} Y${f2(Y)} Z${f2(z)}` : `G01 X${f2(X)} Z${f2(z)}`);
-        }
-        ant = [X, Y, z];
-        puntos++;
-      });
-      sentido = -sentido;
+    let zMinM = Infinity; for (const v of m.H) if (v >= 0 && v < zMinM) zMinM = v;
+    for (const nivel of niveles) {
+      // en el desbaste la plantilla queda debajo; se salta el nivel si en ningún punto hay que bajar hasta ahí
+      if (nivel !== null && nivel <= zMinM + sobre) continue;
+      const altura = nivel === null ? alturaFin : (mm, X, Y) => Math.max(alturaFin(mm, X, Y), nivel);
+      let primero = true, sentido = 1, yInicio = null, rapido = false;
+      for (const Y of filas) {
+        const t = tramo(m.borde, Y); if (!t) continue;
+        const xs = []; for (let X = Math.ceil((t[0] + 1) / pasoX) * pasoX - 1; X <= t[1]; X += pasoX) xs.push(X);
+        if (!xs.length) continue;
+        if (sentido < 0) xs.reverse();
+        if (yInicio === null) yInicio = Y;
+        else if (!rapido && Math.abs(Y - yInicio) > entradaLenta && F.relieve !== F.cortar) { L.push(`F${F.relieve}`); rapido = true; }
+        xs.forEach((X, k) => {
+          const z = altura(m, X, Y);
+          if (primero) { if (!primeraPasada) L.push(`F${F.trasladar}`, `${VIAJE} Z${cZ(zSeg)}`); L.push(`${VIAJE} X${cX(X)} Y${cY(Y)}`, `F${F.bajar}`, `G01 Z${cZ(z)}`, `F${F.cortar}`); primero = false; primeraPasada = false; }
+          else {
+            // puntos intermedios donde la recta desde el punto anterior pasaría por dentro de la plantilla
+            for (const p of intermedios(altura, m, ant, [X, Y, z], 0)) L.push(`G01 X${cX(p[0])} Y${cY(p[1])} Z${cZ(p[2])}`);
+            L.push(k === 0 ? `G01 X${cX(X)} Y${cY(Y)} Z${cZ(z)}` : `G01 X${cX(X)} Z${cZ(z)}`);
+          }
+          ant = [X, Y, z];
+          puntos++;
+        });
+        sentido = -sentido;
+      }
     }
   });
   const inicioContorno = L.length;
+  // G-code propio antes de cortar los bordes (2026-11-27, como LutraCAD "Comienzo del contorno"): con la fresa ya
+  // arriba, a la altura segura
+  const antesC = zCont.length ? plantillaTexto(antesContorno) : [], despuesC = zCont.length ? plantillaTexto(despuesContorno) : [];
+  if (antesC.length) L.push(`F${F.trasladar}`, `${VIAJE} Z${cZ(zSeg)}`, ...antesC);
   // contornos: una vuelta a Z 15 y otra a Z 1
   if (zCont.length) for (const { m } of datos) {
     const P = contornoFresa(m.borde, r + masAfuera);
@@ -181,14 +229,14 @@ function escribirGcode(datos, op, avisos, zMax) {
     const n = P.length, tx = P[1][0] - P[n - 1][0], ty = P[1][1] - P[n - 1][1], tl = Math.hypot(tx, ty) || 1;
     let cx = 0, cy = 0; for (const [x, y] of P) { cx += x / n; cy += y / n; }
     let nx = ty / tl, ny = -tx / tl; if (nx * (P[0][0] - cx) + ny * (P[0][1] - cy) < 0) { nx = -nx; ny = -ny; }
-    const E = [P[0][0] + 3 * nx, P[0][1] + 3 * ny];
-    L.push(`F${F.trasladar}`, `G01 Z${f2(zSeg)}`, `G01 X${f2(E[0])} Y${f2(E[1])}`);
+    const E = [P[0][0] + entrada * nx, P[0][1] + entrada * ny];
+    L.push(`F${F.trasladar}`, `${VIAJE} Z${cZ(zSeg)}`, `${VIAJE} X${cX(E[0])} Y${cY(E[1])}`);
     for (const zc of zCont) {
-      L.push(`F${F.bajar}`, `G01 Z${f2(zc)}`, `F${F.cortar}`);
-      for (const [x, y] of [...P, P[0], E]) L.push(`G01 X${f2(x)} Y${f2(y)}`);
+      L.push(`F${F.bajar}`, `G01 Z${cZ(zc)}`, `F${F.contorno}`);
+      for (const [x, y] of [...P, P[0], E]) L.push(`G01 X${cX(x)} Y${cY(y)}`);
     }
   }
-  L.push(`G01 Z${f2(zSeg)}`, 'G28', 'M5', '%');
+  L.push(`${VIAJE} Z${cZ(zSeg)}`, ...despuesC, ...plantillaTexto(final));
   const texto = L.join('\n') + '\n';
   return { texto, avisos, lineas: L.length, puntos, alturaMax: zMax, inicioContorno, minutos: minutosGcode(texto) };
 }
@@ -198,7 +246,7 @@ export function minutosGcode(texto) {
   let x = 0, y = 0, z = 0, f = 1, s = 0;
   for (const l of texto.split('\n')) {
     const g = l.match(/^F([\d.]+)/); if (g) { f = +g[1]; continue; }
-    if (!l.startsWith('G01')) continue;
+    if (!/^G0[01]/.test(l)) continue;
     const a = l.match(/X(-?[\d.]+)/), b = l.match(/Y(-?[\d.]+)/), c = l.match(/Z(-?[\d.]+)/);
     const nx = a ? +a[1] : x, ny = b ? +b[1] : y, nz = c ? +c[1] : z; s += Math.hypot(nx - x, ny - y, nz - z) / f; x = nx; y = ny; z = nz;
   }
@@ -237,7 +285,7 @@ function distPoligono(P, X, Y) {
 // Revisa antes de escribir: que cada plantilla con su corte quede dentro del taco con el margen, que la fresa de una no
 // toque a otra (contorno y entrada del contorno a más de un radio de la otra), y que el taco alcance de alto.
 export function gcodeTaco(piezas, op = {}) {
-  const { r, bloque, zSeg, sobre, masAfuera } = parametros(op), margen = op.margen ?? 5, altoEn = op.altoEn ?? (() => bloque.alto);
+  const { r, bloque, zSeg, sobre, masAfuera, entrada } = parametros(op), margen = op.margen ?? 5, altoEn = op.altoEn ?? (() => bloque.alto);
   const avisos = [];
   if (!piezas.length) avisos.push('No hay plantillas en el taco.');
   const datos = piezas.map((p, i) => { const M = colocarPieza(p.g, p); return { nombre: p.nombre ?? `plantilla ${i + 1}`, M, g: p.g, m: mapa(p.g, M, 0.5) }; });
@@ -259,7 +307,7 @@ export function gcodeTaco(piezas, op = {}) {
     let cx = 0, cy = 0; for (const [x, y] of P) { cx += x / n; cy += y / n; }
     const tx = P[1][0] - P[n - 1][0], ty = P[1][1] - P[n - 1][1], tl = Math.hypot(tx, ty) || 1;
     let nx = ty / tl, ny = -tx / tl; if (nx * (P[0][0] - cx) + ny * (P[0][1] - cy) < 0) { nx = -nx; ny = -ny; }
-    const camino = [...P, [P[0][0] + 3 * nx, P[0][1] + 3 * ny]];
+    const camino = [...P, [P[0][0] + entrada * nx, P[0][1] + entrada * ny]];
     let X0 = Infinity, X1 = -Infinity, Y0 = Infinity, Y1 = -Infinity; for (const [x, y] of camino) { X0 = Math.min(X0, x); X1 = Math.max(X1, x); Y0 = Math.min(Y0, y); Y1 = Math.max(Y1, y); }
     for (let j = 0; j < datos.length; j++) {
       if (j === i) continue;
@@ -278,11 +326,12 @@ export function gcodeTaco(piezas, op = {}) {
 // Revisión del G-code de un taco (como revisarTrayecto): cuánto entraría la bola en cada pieza como máximo, mm.
 export function revisarTaco(piezas, texto, op = {}) {
   const r = op.radio ?? 5, mapas = piezas.map(p => mapa(p.g, colocarPieza(p.g, p), 0.5)), peor = piezas.map(() => 0);
+  const { x: cx0, y: cy0, z: cz0 } = parametros(op).cero;   // cero de la pieza de la mesa (2026-11-27)
   let x = 0, y = 0, z = 0;
   for (const l of texto.split('\n').slice(0, op.hasta ?? Infinity)) {
-    if (!l.startsWith('G01')) continue;
+    if (!/^G0[01]/.test(l)) continue;
     const a = l.match(/X(-?[\d.]+)/), b = l.match(/Y(-?[\d.]+)/), c = l.match(/Z(-?[\d.]+)/);
-    const nx = a ? +a[1] : x, ny = b ? +b[1] : y, nz = c ? +c[1] : z;
+    const nx = a ? +a[1] - cx0 : x, ny = b ? +b[1] - cy0 : y, nz = c ? +c[1] - cz0 : z;
     const d = Math.hypot(nx - x, ny - y), n = Math.max(1, Math.ceil(d / 0.2));
     if (Math.min(z, nz) < 40) for (let k = 0; k <= n; k++) {
       const t = k / n, X = x + t * (nx - x), Y = y + t * (ny - y), Z = z + t * (nz - z);
@@ -297,13 +346,14 @@ export function revisarTaco(piezas, texto, op = {}) {
 // ENTRE los puntos, y devuelve cuánto entraría la bola como máximo en cada plantilla (mm) y dónde.
 export function revisarTrayecto(izq, der, texto, op = {}) {
   const r = op.radio ?? 5, sep = op.separacion ?? 7;
+  const { x: cx0, y: cy0, z: cz0 } = parametros(op).cero;   // cero de la pieza de la mesa (2026-11-27)
   const mapas = [['izq', izq, sep], ['der', der, -sep]].filter(p => p[1]).map(([lado, g, y0]) => ({ lado, m: mapa(g, aMaquina(g, lado, y0), 0.5) }));
   const peor = Object.fromEntries(mapas.map(({ lado }) => [lado, { mm: 0, X: 0, Y: 0 }]));
   let x = 0, y = 0, z = 0;
   for (const l of texto.split('\n').slice(0, op.hasta ?? Infinity)) {
-    if (!l.startsWith('G01')) continue;
+    if (!/^G0[01]/.test(l)) continue;
     const a = l.match(/X(-?[\d.]+)/), b = l.match(/Y(-?[\d.]+)/), c = l.match(/Z(-?[\d.]+)/);
-    const nx = a ? +a[1] : x, ny = b ? +b[1] : y, nz = c ? +c[1] : z;
+    const nx = a ? +a[1] - cx0 : x, ny = b ? +b[1] - cy0 : y, nz = c ? +c[1] - cz0 : z;
     const d = Math.hypot(nx - x, ny - y), n = Math.max(1, Math.ceil(d / 0.2));
     if (Math.min(z, nz) < 40) for (let k = 0; k <= n; k++) {
       const t = k / n, X = x + t * (nx - x), Y = y + t * (ny - y), Z = z + t * (nz - z);
