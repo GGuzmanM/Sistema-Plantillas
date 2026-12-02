@@ -498,6 +498,34 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
       await guardarBiblioteca({ ...datosBib, elementos: [...(datosBib.elementos ?? []).filter(e => e.id !== def.id), def] });
     },
     proyecto: () => proyecto,
+    // Varios diseños nuevos del paciente del proyecto abierto, sin abrirlos (2026-12-02: uno por cada muestra de la
+    // carpeta). lista = [{ receta, tipoCalzado }]. Devuelve la clave de cada uno ("diseñador/carpeta").
+    agregarDisenos: async lista => {
+      if (!proyecto || !raiz) throw new Error('primero abra o cree el diseño del paciente en Inicio');
+      const dis = proyecto.disenador, nombre = proyecto.datos.paciente || proyecto.carpeta.split('/')[0];
+      const dirDis = await carpetaEn(raiz, ['Diseños', dis], true);
+      const pac = (await leerPacientes(dirDis)).find(p => mismoNombre(p.nombre, nombre));
+      const nombrePac = pac?.nombre ?? nombre, carpPac = pac?.carpeta ?? nombrePac;
+      const dirPac = await dirDis.getDirectoryHandle(carpPac, { create: true }), claves = [];
+      for (const it of lista) {
+        const ahora = new Date(), sello = ahora.toISOString().slice(0, 16).replace('T', ' ').replace(':', '');
+        let carpeta = `${nombrePac} - ${sello}`;
+        for (let k = 2; await tieneSub(dirPac, carpeta); k++) carpeta = `${nombrePac} - ${sello} (${k})`;
+        const h = await dirPac.getDirectoryHandle(carpeta, { create: true });
+        const datos = { paciente: nombrePac, disenador: dis, creado: ahora.toISOString(), modificado: ahora.toISOString(), estado: 'En diseño',
+                        tipoCalzado: (it.tipoCalzado ?? '').slice(0, 60), exportes: [], receta: { ...it.receta, paciente: nombrePac } };
+        await escribir(h, 'proyecto.json', JSON.stringify(datos, null, 2));
+        claves.push(dis + '/' + carpPac + '/' + carpeta);
+      }
+      return claves;
+    },
+    // tipo de calzado del diseño abierto (lo que se ve en Inicio)
+    ponerTipoCalzado: async v => {
+      if (!proyecto) return;
+      await guardarYa();   // lo que esperaba guardarse va primero (así no se escribe una receta vieja)
+      proyecto.datos.tipoCalzado = String(v ?? '').slice(0, 60);
+      await escribir(proyecto.dir, 'proyecto.json', JSON.stringify(proyecto.datos, null, 2));
+    },
     carpetaProyecto: () => proyecto ? `${raiz?.name ?? ''}\\Diseños\\${proyecto.disenador}\\${proyecto.carpeta.replace(/\//g, '\\')}` : null,
   };
 }

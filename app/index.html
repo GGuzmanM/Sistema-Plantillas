@@ -229,6 +229,7 @@
   .combos { display: grid; grid-template-columns: 1fr auto auto 32px; gap: 4px; margin-top: 8px; }
   .combos button { height: 32px; padding: 0 8px; font-size: 13px; }
   .visor.moviendo canvas#lienzo { cursor: move; }
+  .visor.borrando canvas#lienzo { cursor: crosshair; }
   .visor.soltando::after { content: 'Suelte aquí la carpeta del paciente, el escaneo (STL), la muestra (PDF o PNG) o la receta (JSON)'; position: absolute; inset: 10px; border: 2px dashed var(--acento); border-radius: 12px; background: rgba(29,95,191,.08); display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 600; color: var(--acento-2); pointer-events: none; }
   .panel-corte { position: absolute; left: 12px; right: 12px; bottom: 40px; height: 230px; background: rgba(255,255,255,.96); border: 1px solid var(--linea); border-radius: 10px; box-shadow: 0 4px 14px rgba(20,30,50,.08); }
   .panel-corte[hidden] { display: none; }
@@ -273,6 +274,8 @@
   #panelPlantilla .pp-cab button { border: 0; background: none; font-size: 18px; line-height: 1; cursor: pointer; color: #5d6878; padding: 0 2px; }
   #panelPlantilla .pp-nota { color: #5d6878; font-size: 12px; margin: 4px 0 0; }
   #panelPlantilla .pe-botones button.ancho { grid-column: 1 / -1; }
+  #panelPlantilla .pp-con { display: flex; align-items: center; gap: 6px; font-size: 13px; margin: 8px 0 0; cursor: pointer; }
+  #panelPlantilla .pp-con input { width: auto; height: auto; margin: 0; }
   .mas-ajustes { margin: 6px 0 2px; }
   .mas-ajustes > summary { cursor: pointer; color: #1d5fbf; font-size: 12.5px; padding: 4px 0; }
   .botones-corte { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; margin-top: 10px; }
@@ -356,10 +359,14 @@
         <button id="abrirMuestra">Abrir muestra (PDF o PNG)…</button>
         <input type="file" id="archivoMuestra" accept=".png,image/png,.pdf,application/pdf" hidden>
       </div>
+      <!-- archivos de la carpeta que parecían muestras y no se pudieron leer (2026-12-02) -->
+      <p id="muestrasNoLeidas" class="aviso-muestra" hidden></p>
       <div id="datosMuestra" hidden>
         <div id="filaListaMuestras" class="posicion" style="grid-template-columns: 70px 1fr; margin-top:8px" hidden>
           <label for="listaMuestras">Muestra</label><select id="listaMuestras"></select>
         </div>
+        <!-- varias muestras en la carpeta (2026-12-02): un diseño del paciente por cada una -->
+        <button id="disenoPorMuestra" class="ancho-total" style="margin-top:6px" hidden title="Crea en Inicio un diseño de este paciente por cada otra muestra de la carpeta, igual a este pero con su muestra">Un diseño por cada muestra…</button>
         <p id="avisoMuestra" class="aviso-muestra" hidden>Trazo muy cortado o a lápiz: revise en la vista Arriba que la línea roja siga la muestra antes de usar su forma.</p>
         <label class="auto" style="margin-top:8px"><input type="checkbox" id="verMuestra" checked> Mostrar debajo (vista Arriba)</label>
         <label class="auto"><input type="checkbox" id="muestraEspejo" checked> También en el otro pie (espejo)</label>
@@ -439,6 +446,11 @@
       <div class="fila" id="filaContacto" hidden><label for="contactoPct">Contacto con el pie</label><span class="campo"><input type="number" id="contactoPct" min="0" max="100" step="5" value="100"><span class="unidad">%</span></span>
         <label class="auto"><input type="checkbox" id="contactoActivo" checked> Arco igual al escaneo (contacto total; 100 % = copia la planta del pie)</label>
         <label class="auto">Forma del arco <select id="contactoForma"><option value="natural" selected>Natural (alisada)</option><option value="fiel">Fiel al escaneo</option></select></label></div>
+      <!-- Propuesta del arco desde el escaneo (Ernesto, 2026-12-01): alto de arco y mover ápice que más se parecen al pie -->
+      <div id="filaPropuestaArco" hidden>
+        <button id="proponerArco" class="ancho-total">Proponer arco desde el escaneo</button>
+        <div id="propuestaArco" class="propuesta-arco" hidden aria-live="polite"></div>
+      </div>
     </section>
     <!-- Correcciones como LutraCAD (2026-11-17): se suman a la horma sin reescalarla; izquierdo / derecho -->
     <section data-en="diseno" class="correcciones">
@@ -571,6 +583,7 @@
         <button id="ppCorte" class="ancho" title="Editar el contorno de esta plantilla (y su altura del borde desde el costado), como en LutraCAD">Línea de corte</button>
         <button id="ppReflejar" class="ancho primario"></button>
       </div>
+      <label class="pp-con" title="Copia también los elementos y las zonas de este pie al otro, en espejo"><input type="checkbox" id="ppConElementos" checked> También los elementos y zonas</label>
       <p class="pp-nota" id="ppNota"></p>
     </div>
     <!-- zona dibujada a mano (Ernesto, 2026-11-22): relleno de dedos (prótesis) o descarga hueca -->
@@ -637,8 +650,22 @@
       <div class="modos-corte po-modos" role="group" aria-label="Qué hace arrastrar">
         <button data-modo-obj="mover" class="activo" title="Arrastrar lo corre">Mover</button>
         <button data-modo-obj="girar" title="Arrastrar lo gira alrededor de su centro">Girar</button>
+        <button data-modo-obj="borrar" id="poModoBorrar" title="Arrastrar un rectángulo borra lo del escaneo que queda adentro (manos, restos)">Borrar</button>
       </div>
       <p class="pp-nota" id="poNota"></p>
+      <!-- corregir el escaneo (Ernesto, 2026-12-01): inclinarlo y borrar lo que no es el pie (manos del doctor, restos) -->
+      <div id="poEscaneo" hidden>
+        <div class="po-incl">
+          <label for="poInclX">Inclinar punta/talón</label>
+          <button data-incl="inclX" data-paso="-1" title="Baja el talón">−</button><input type="number" id="poInclX" step="0.5" value="0"><button data-incl="inclX" data-paso="1" title="Baja la punta">+</button><span>°</span>
+          <label for="poInclY">Inclinar a los lados</label>
+          <button data-incl="inclY" data-paso="-1" title="Baja el lado externo">−</button><input type="number" id="poInclY" step="0.5" value="0"><button data-incl="inclY" data-paso="1" title="Baja el lado interno">+</button><span>°</span>
+        </div>
+        <div class="pe-botones">
+          <button id="poSueltas" title="Deja solo la pieza más grande del escaneo (el pie): borra manos y restos que no están pegados al pie">Quitar partes sueltas</button>
+          <button id="poRecuperar" title="Vuelve al escaneo como llegó: sin borrar nada y sin inclinar">Recuperar el escaneo</button>
+        </div>
+      </div>
       <div class="pe-botones">
         <button id="poLugar" title="Deshacer lo corrido y girado a mano">Volver a su lugar</button>
         <button id="poListo" class="primario">Listo</button>

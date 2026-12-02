@@ -64,6 +64,67 @@ export function orientar(tri) {
   return out;
 }
 
+// Piezas del escaneo (2026-12-01, Ernesto: "algunos escaneos salen con las manos de los doctores"): triángulos unidos
+// por sus vértices. Devuelve el número de pieza de cada triángulo y cuántos triángulos tiene cada pieza.
+export function piezasEscaneo(t) {
+  const n = t.length / 9, mapa = new Map(), padre = [];
+  const raiz = a => { while (padre[a] !== a) { padre[a] = padre[padre[a]]; a = padre[a]; } return a; };
+  const vert = new Int32Array(3 * n);
+  for (let k = 0; k < 3 * n; k++) {
+    const c = `${Math.round(t[3 * k] * 100)},${Math.round(t[3 * k + 1] * 100)},${Math.round(t[3 * k + 2] * 100)}`;
+    let v = mapa.get(c); if (v === undefined) { v = padre.length; padre.push(v); mapa.set(c, v); }
+    vert[k] = v;
+  }
+  for (let i = 0; i < n; i++) {
+    const a = raiz(vert[3 * i]);
+    for (const k of [3 * i + 1, 3 * i + 2]) { const b = raiz(vert[k]); if (a !== b) padre[b] = a; }
+  }
+  const pieza = new Int32Array(n), num = new Map(), tam = [];
+  for (let i = 0; i < n; i++) {
+    const r = raiz(vert[3 * i]); let p = num.get(r);
+    if (p === undefined) { p = tam.length; num.set(r, p); tam.push(0); }
+    pieza[i] = p; tam[p]++;
+  }
+  return { pieza, tam };
+}
+
+// Escaneo editado a mano: `quitar` (1 por triángulo del original = se borra), `inclX` (grados, punta hacia abajo
+// positivo: gira alrededor del eje a lo ancho) e `inclY` (grados, lado interno hacia abajo positivo en el izquierdo:
+// gira alrededor del eje a lo largo). Se gira alrededor del medio del pie y después se vuelve a poner el talón en y = 0
+// y el apoyo en z = 0, como al abrirlo. Devuelve los triángulos que quedan y de qué triángulo del original viene cada uno.
+export function editarEscaneo(t0, ed = {}) {
+  const n0 = t0.length / 9, q = ed.quitar;
+  let n = 0; for (let i = 0; i < n0; i++) if (!q || !q[i]) n++;
+  const t = new Float32Array(9 * n), origen = new Int32Array(n);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0, j = 0; i < n0; i++) {
+    if (q && q[i]) continue;
+    for (let k = 0; k < 9; k++) t[9 * j + k] = t0[9 * i + k];
+    origen[j++] = i;
+  }
+  for (let k = 0; k < t.length; k += 3) { x0 = Math.min(x0, t[k]); x1 = Math.max(x1, t[k]); y0 = Math.min(y0, t[k + 1]); y1 = Math.max(y1, t[k + 1]); }
+  const ax = ((ed.inclX ?? 0) * Math.PI) / 180, ay = ((ed.inclY ?? 0) * Math.PI) / 180;
+  if (n && (ax || ay)) {
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cX = Math.cos(ax), sX = Math.sin(ax), cY = Math.cos(ay), sY = Math.sin(ay);
+    for (let k = 0; k < t.length; k += 3) {
+      let x = t[k] - cx, y = t[k + 1] - cy, z = t[k + 2];
+      // a lo ancho (eje X): la punta (+Y) baja con inclX positivo
+      const y2 = y * cX + z * sX, z2 = -y * sX + z * cX; y = y2; z = z2;
+      // a lo largo (eje Y): el lado +X baja con inclY positivo
+      const x2 = x * cY + z * sY, z3 = -x * sY + z * cY; x = x2; z = z3;
+      t[k] = x + cx; t[k + 1] = y + cy; t[k + 2] = z;
+    }
+  }
+  if (!n) return { t, origen };
+  // talón en y = 0 y apoyo en z = 0 (el 2 % más bajo), como en orientar
+  let yMin = Infinity; const zs = [];
+  for (let k = 0; k < t.length; k += 3) { yMin = Math.min(yMin, t[k + 1]); zs.push(t[k + 2]); }
+  zs.sort((a, b) => a - b);
+  const zA = zs[Math.floor(zs.length * 0.02)];
+  for (let k = 0; k < t.length; k += 3) { t[k + 1] -= yMin; t[k + 2] -= zA; }
+  return { t, origen };
+}
+
 // Medidas y referencias del escaneo ya orientado. `centro(f)` = centro a lo ancho en la fracción f del largo.
 export function medirEscaneo(t) {
   const n = t.length / 3;

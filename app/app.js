@@ -1,12 +1,13 @@
 // Pantalla de diseño: lee los valores, genera los dos pies con el motor, los muestra en 3D y exporta.
 import { prepararHorma, hormaConContorno, prepararAcabado, prepararElemento, generar, medidas, solido, volumen, aSTL } from '../motor/plantilla.js';
 import { crearVisor, crearCubo } from './visor.js';
-import { leerSTL, ladoPorNombre, orientar, medirEscaneo, mallaEscaneo } from '../motor/escaneo.js';
+import { leerSTL, ladoPorNombre, orientar, medirEscaneo, mallaEscaneo, piezasEscaneo, editarEscaneo } from '../motor/escaneo.js';
 import { escalaPNG, analizarMuestra, contornoParaReceta, contornoProlijo } from '../motor/muestra.js';
 import { imagenDePDF } from '../motor/pdf.js';
 import { leerIndicacion, LADOS as LADOS_IND } from '../motor/indicacion.js';
 import { crearInicio } from './inicio.js';
 import { gcodeEVA } from '../motor/fresado.js';
+import { proponerArco as buscarArco } from '../motor/arcoEscaneo.js';
 import { listaMaquinas, opcionesGcode, opcionesConAjustes, ajustesDeCinta, TIPOS_RELLENO } from './maquinas.js';
 
 const $ = id => document.getElementById(id);
@@ -899,6 +900,8 @@ function diseno() {
     orden: ordenActual,
     // forma de la muestra (si se usa): contorno como pie izquierdo, en mm, talón en y = 0
     contorno: contornoActual,
+    // archivo de la muestra elegida (2026-12-02): con varias muestras en la carpeta, cada diseño recuerda la suya
+    muestra: muestra?.nombre ?? muestraPedida ?? null,
     // altura del borde editada en la vista de costado: { izq, der } con { interno, externo } (mm a lo largo), o null
     alturaBorde: alturaBordeActual,
     // contacto total en el arco con el escaneo (%), o null; necesita el escaneo abierto
@@ -936,7 +939,8 @@ function hormaDe(idHorma, cont) {
   return hormasMuestra.get(clave);
 }
 
-function generarPies(d) {
+// Datos de cada pie para generar (sin el contacto total). Lo usan generarPies y la propuesta del arco desde el escaneo.
+function prepararPies(d) {
   const p = producto(), idH = hormas[d.horma] ? d.horma : p.horma, h = hormaDe(idH, d.contorno);
   const base = { largo: d.largo, antepie: d.antepie, copa: d.copa, canto: d.canto,
                  acabado: p.acabado ? acabados[p.acabado] : undefined };
@@ -960,7 +964,7 @@ function generarPies(d) {
   // línea de corte propia del pie derecho (editada por separado): su horma sale de su contorno y su largo y ancho
   // guardan la proporción con el izquierdo (el izquierdo es el que marca "Largo" y "Ancho")
   const hDer = d.contorno?.puntosDer ? hormaDe(idH, { puntos: d.contorno.puntosDer }) : h;
-  const pie = lado => {
+  const datos = lado => {
     let b = lado === 'der' && d.der ? { ...base, ...d.der } : base;
     if (lado === 'der' && hDer !== h) {
       b = { ...b, largo: base.largo * hDer.largo / h.largo };
@@ -973,7 +977,15 @@ function generarPies(d) {
     { const k = lado === 'izq' ? 0 : 1, c = d.correcciones; if (c) b = { ...b, arcoMedial: c.arcoMedial?.[k] || 0, moverApice: c.moverApice?.[k] || 0, alza: c.alza?.[k] || 0, alzaTipo: c.alzaTipo }; }
     // zonas dibujadas de este pie; i = su lugar en la lista (para pintarla y elegirla)
     const zs = (d.zonas ?? []).map((z, i) => ({ ...z, i })).filter(z => z.pie === lado);
-    const p = { ...b, lado, elementos: de(lado), alturaBorde: d.alturaBorde?.[lado] ?? undefined, zonas: zs }, es = escaneos[lado];
+    const p = { ...b, lado, elementos: de(lado), alturaBorde: d.alturaBorde?.[lado] ?? undefined, zonas: zs };
+    return { hp, b, p, es: escaneos[lado] };
+  };
+  return { h, datos };
+}
+function generarPies(d) {
+  const { h, datos } = prepararPies(d);
+  const pie = lado => {
+    const { hp, b, p, es } = datos(lado);
     if (!(d.contacto > 0 && es)) return generar(hp, p);
     const al = alinearEscaneo(es, generar(hp, { ...b, lado, lados: 120, anillos: 20 }), b.antepie);
     // arco "natural" (por defecto): se alisa a lo largo y se rellenan los pozos, como el borde prolijo de la muestra;
@@ -1379,6 +1391,7 @@ function actualizar() {
 // plantilla: el talón con el talón, y el eje talón → antepié del pie con el de la plantilla. El pie se apoya
 // sobre el antepié de la plantilla, así se ve dónde el arco del pie queda por encima o por debajo.
 const escaneos = { izq: null, der: null };
+let propuestaArco = null;   // alto y ápice propuestos desde el escaneo, hasta que se usan o se descartan
 function centroPlantilla(g, f) {
   let y1 = 0; for (let q = 0; q < g.y.length; q++) y1 = Math.max(y1, g.y[q]);
   let lo = Infinity, hi = -Infinity;
@@ -1446,11 +1459,58 @@ function escaneoSobre(al, ox, elegido = false) {
 }
 function pintarEscaneo() {
   $('filaContacto').hidden = !(escaneos.izq || escaneos.der);
+  $('filaPropuestaArco').hidden = !(escaneos.izq || escaneos.der); propuestaArco = null; $('propuestaArco').hidden = true;
   // 2026-11-19 (Ernesto): la sección queda solo para abrir el escaneo; las medidas del pie, la sugerida y el botón
   // "Usar las medidas del escaneo" se quitaron. Solo se muestra qué archivo está abierto en cada pie.
+  // 2026-12-01 (Ernesto: "debería ver una opción para corregir y girar los escaneos"): botón por pie que abre el panel
   const filas = [];
-  for (const pie of ['izq', 'der']) { const e = escaneos[pie]; if (e) filas.push([pie === 'izq' ? 'Izquierdo' : 'Derecho', e.nombre]); }
-  $('medidasEscaneo').innerHTML = filas.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('');
+  for (const pie of ['izq', 'der']) { const e = escaneos[pie]; if (e) filas.push([pie, pie === 'izq' ? 'Izquierdo' : 'Derecho', e.nombre + (escaneoEditado(e) ? ' (corregido)' : '')]); }
+  $('medidasEscaneo').innerHTML = filas.map(([p, a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td><td><button class="esc-corregir" data-corregir="${p}" title="Mover, girar, inclinar o borrar partes del escaneo">Corregir…</button></td></tr>`).join('');
+}
+const escaneoEditado = e => !!(e.ed && (e.ed.quitar || e.ed.inclX || e.ed.inclY));
+$('medidasEscaneo').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-corregir]'); if (!b || !escaneos[b.dataset.corregir]) return;
+  if (!$('verEscaneo').checked) { $('verEscaneo').checked = true; pintarVerEscaneo(); }
+  elegirObjeto({ tipo: 'escaneo', pie: b.dataset.corregir });
+});
+// Vuelve a armar el escaneo con lo corregido (borrado e inclinación) desde el original: medidas y malla nuevas
+function rehacerEscaneo(es) {
+  es.t0 ??= es.t; es.ed ??= { quitar: null, inclX: 0, inclY: 0 };
+  const r = editarEscaneo(es.t0, es.ed);
+  if (r.t.length < 9 * 50) { mensaje('Así no queda casi nada del escaneo: no se borró.', false); return false; }
+  es.t = r.t; es.origen = r.origen; es.m = medirEscaneo(es.t); es.malla = mallaEscaneo(es.t);
+  pintarEscaneo(); propuestaArco = null; pedir(); return true;
+}
+// "Quitar partes sueltas": deja solo la pieza más grande (el pie)
+function quitarSueltas(es) {
+  const { pieza, tam } = piezasEscaneo(es.t);
+  let mayor = 0; for (let p = 1; p < tam.length; p++) if (tam[p] > tam[mayor]) mayor = p;
+  const n0 = es.t0.length / 9, q = es.ed.quitar ? new Uint8Array(es.ed.quitar) : new Uint8Array(n0);
+  let quitados = 0;
+  for (let i = 0; i < pieza.length; i++) if (pieza[i] !== mayor) { q[es.origen ? es.origen[i] : i] = 1; quitados++; }
+  if (!quitados) { mensaje('El escaneo es una sola pieza: no hay partes sueltas.'); return; }
+  const antes = es.ed.quitar; es.ed.quitar = q;
+  const np = tam.length - 1;
+  if (rehacerEscaneo(es)) mensaje(`${np === 1 ? 'Se quitó 1 parte suelta' : `Se quitaron ${np} partes sueltas`} (${quitados} triángulos). "Recuperar el escaneo" lo deja como llegó.`);
+  else es.ed.quitar = antes;
+}
+// "Borrar": lo del escaneo cuyo centro, visto en pantalla, cae dentro del rectángulo
+let rectBorrar = null;
+function borrarEnRect(pie, R) {
+  const es = escaneos[pie], v = enVista.find(e => e.pie === pie); if (!es || !v?.al) return;
+  const xa = Math.min(R.x0, R.x1), xb = Math.max(R.x0, R.x1), ya = Math.min(R.y0, R.y1), yb = Math.max(R.y0, R.y1);
+  if (xb - xa < 3 || yb - ya < 3) return;
+  const { P, idx } = v.al, n0 = es.t0.length / 9, q = es.ed.quitar ? new Uint8Array(es.ed.quitar) : new Uint8Array(n0);
+  let quitados = 0;
+  for (let k = 0; k < idx.length; k += 3) {
+    const A = 3 * idx[k], B = 3 * idx[k + 1], C = 3 * idx[k + 2];
+    const s = visor.proyectar([(P[A] + P[B] + P[C]) / 3 + v.ox, (P[A + 1] + P[B + 1] + P[C + 1]) / 3, (P[A + 2] + P[B + 2] + P[C + 2]) / 3]);
+    if (s && s.x >= xa && s.x <= xb && s.y >= ya && s.y <= yb) { const i = k / 3; q[es.origen ? es.origen[i] : i] = 1; quitados++; }
+  }
+  if (!quitados) { mensaje('No había escaneo dentro del rectángulo.'); return; }
+  const antes = es.ed.quitar; es.ed.quitar = q;
+  if (rehacerEscaneo(es)) mensaje(`Se borraron ${quitados} triángulos del escaneo. "Recuperar el escaneo" lo deja como llegó.`);
+  else es.ed.quitar = antes;
 }
 // Largo y ancho que salen del escaneo: la plantilla mide igual que el pie (Ernesto, 2026-11-11), con el pie más
 // grande de los dos para que el par salga igual. Se pueden cambiar a mano después; el escaneo no los vuelve a
@@ -1475,6 +1535,67 @@ function aplicarEscaneo() {
   mensaje(`Del escaneo: largo ${f1(s.largo)} mm y ancho ${f1(s.ancho)} mm, como el pie (cerca de ${s.talla.corta}). El arco del pie está al ${s.arcoPos} % del talón; la plantilla lo pone al ${Math.round(arcoPosDefecto() * 100)} % (se cambia en "Alturas").`);
   pedir();
 }
+// ---- Propuesta del arco desde el escaneo (Ernesto, 2026-12-01) ----
+// Busca, para cada pie con escaneo, el "Alto de arco" y el "Mover ápice" con que el arco de la horma se parece más a la
+// planta del pie (misma zona que el contacto total). No cambia nada hasta que se aprieta "Usar estos valores".
+function calcularPropuestaArco() {
+  const d = diseno(), { datos } = prepararPies(d), r = {};
+  for (const lado of ['izq', 'der']) {
+    const { hp, b, p, es } = datos(lado); if (!es) continue;
+    const k = lado === 'izq' ? 0 : 1;
+    // sin elementos, zonas ni alza: se compara solo el arco de la horma con la planta del pie
+    const q = { ...p, elementos: [], zonas: [], alza: 0, lados: 120, anillos: 20 };
+    const al = alinearEscaneo(es, generar(hp, { ...b, lado, lados: 120, anillos: 20 }), b.antepie);
+    const alto = lado === 'der' && separado.has('arco') ? num('arcoDer') : num('arco');
+    const inicio = { alto: alto > 0 ? alto : generar(hp, q).p.arco, apice: d.correcciones?.moverApice?.[k] || 0 };
+    const c = { largoPie: es.m.largo, interno: lado === 'izq' ? 1 : -1 };
+    r[lado] = { ...buscarArco((arco, moverApice) => generar(hp, { ...q, arco, moverApice }), al.altura, c, inicio), inicio };
+  }
+  return r;
+}
+function pintarPropuestaArco() {
+  const r = propuestaArco, caja = $('propuestaArco'); if (!r) { caja.hidden = true; return; }
+  const mm = v => (Math.round(v * 2) / 2).toString().replace('.', ','), sg = v => (v > 0 ? '+' : '') + Math.round(v);
+  const filas = ['izq', 'der'].filter(l => r[l]).map(l => {
+    const x = r[l], baja = x.alto < x.inicio.alto - 0.25;
+    return `<p><b>${l === 'izq' ? 'Izquierdo' : 'Derecho'}:</b> alto ${mm(x.alto)} mm (ahora ${mm(x.inicio.alto)}), ápice ${sg(x.apice)} mm (ahora ${sg(x.inicio.apice)}).<br>` +
+      `Diferencia con el pie en el arco: ${f1(x.antes.rms)} → <b>${f1(x.rms)} mm</b>.` +
+      (baja ? '<br><span class="pa-aviso">Propone un arco más bajo que el de ahora: si el escaneo es con carga, el pie está aplastado.</span>' : '') + '</p>';
+  });
+  const unSolo = !(r.izq && r.der) && !separado.has('arco'), conContacto = $('contactoActivo').checked && num('contactoPct') > 0;
+  caja.innerHTML = filas.join('') +
+    (unSolo ? '<p class="pa-nota">Hay escaneo de un solo pie: el alto de arco se pone en los dos pies (el candado los separa).</p>' : '') +
+    (conContacto ? '<p class="pa-nota">El contacto total sigue encendido y se suma encima; para ver solo la propuesta, apáguelo.</p>' : '') +
+    '<div class="pa-botones"><button id="usarPropuestaArco" class="primario">Usar estos valores</button><button id="descartarPropuestaArco">Descartar</button></div>';
+  caja.hidden = false;
+  $('usarPropuestaArco').addEventListener('click', usarPropuestaArco);
+  $('descartarPropuestaArco').addEventListener('click', () => { propuestaArco = null; pintarPropuestaArco(); });
+}
+function usarPropuestaArco() {
+  const r = propuestaArco; if (!r) return;
+  $('tipoArco').value = 'mano'; pintarTipoArco();
+  if (r.izq && r.der) {
+    if (Math.abs(r.izq.alto - r.der.alto) >= 1) { ponerSeparado('arco', true); $('arco').value = r.izq.alto; $('arcoDer').value = r.der.alto; }
+    else { ponerSeparado('arco', false); $('arco').value = $('arcoDer').value = Math.round(r.izq.alto + r.der.alto) / 2; }
+  } else {
+    const l = r.izq ? 'izq' : 'der';
+    if (separado.has('arco')) $(l === 'izq' ? 'arco' : 'arcoDer').value = r[l].alto; else $('arco').value = $('arcoDer').value = r[l].alto;
+  }
+  if (r.izq) $('corrApiceIzq').value = r.izq.apice;
+  if (r.der) $('corrApiceDer').value = r.der.apice;
+  propuestaArco = null; pintarPropuestaArco();
+  mensaje('Arco del escaneo puesto en "Alto de arco" y "Mover ápice" (se puede deshacer con Ctrl+Z).');
+  pedir();
+}
+$('proponerArco').addEventListener('click', () => {
+  const caja = $('propuestaArco'), btn = $('proponerArco');
+  caja.innerHTML = '<p>Calculando…</p>'; caja.hidden = false; btn.disabled = true;
+  setTimeout(() => {
+    try { propuestaArco = calcularPropuestaArco(); pintarPropuestaArco(); }
+    catch (e) { caja.innerHTML = `<p class="pa-aviso">No se pudo calcular: ${esc(e.message)}</p>`; }
+    btn.disabled = false;
+  }, 30);
+});
 $('abrirEscaneo').addEventListener('click', () => $('archivoEscaneo').click());
 $('verEscaneo').addEventListener('change', () => { pintarVerEscaneo(); pedir(); });
 // botón "👁 Escaneo" en la barra de vistas (Ernesto, 2026-11-19): ocultar o mostrar el escaneo en cualquier módulo, sin
@@ -1493,7 +1614,8 @@ async function cargarEscaneos(archivos, aplicar = true) {
       // el lado sale del nombre (IZ / DC); si no lo dice, de dónde sube el arco
       const lado = ladoPorNombre(f.name) ?? (m.internoHaciaMasX ? 'izq' : 'der');
       if ((lado === 'izq') !== m.internoHaciaMasX) avisos.push(`${f.name}: el arco no está del lado que dice el nombre, revise.`);
-      escaneos[lado] = { nombre: f.name, t, m, malla: mallaEscaneo(t) };
+      // t0 = el escaneo como llegó (ya orientado); ed = lo corregido a mano (borrado e inclinación)
+      escaneos[lado] = { nombre: f.name, t0: t, ed: { quitar: null, inclX: 0, inclY: 0 }, t, origen: null, m, malla: mallaEscaneo(t) };
     } catch (e) { avisos.push(`${f.name}: ${e.message}`); }
   }
   pintarEscaneo();
@@ -1513,6 +1635,9 @@ $('archivoEscaneo').addEventListener('change', async ev => { await cargarEscaneo
 // Se dibuja debajo de la plantilla en la vista de arriba, alineada como el escaneo (talón con talón y el eje
 // talón → antepié con el de la plantilla). Se puede correr y girar a mano. En el otro pie va en espejo.
 let muestra = null, muestrasCarpeta = [];
+// muestraPedida: nombre del archivo que usaba el diseño abierto (se elige al leer la carpeta); muestrasNoLeidas: los
+// archivos de la carpeta que parecían muestras pero no se pudieron leer, con el motivo (2026-12-02)
+let muestraPedida = null, muestrasNoLeidas = [];
 // Lee una muestra: PNG con su escala (nombre _<dpi>dpi o resolución guardada) o el PDF del escáner tal cual.
 async function leerMuestra(f) {
   const buf = await f.arrayBuffer();
@@ -1551,7 +1676,7 @@ function ponerMuestra(m) {
 }
 async function cargarMuestra(f) {
   try {
-    const m = await leerMuestra(f); ponerMuestra(m); muestrasCarpeta = [m]; pintarListaMuestras();
+    const m = await leerMuestra(f); ponerMuestra(m); muestrasCarpeta = [m]; muestrasNoLeidas = []; muestraPedida = m.nombre; pintarListaMuestras(); pedir();
     mensaje(`Muestra abierta: ${f1(m.a.largo)} × ${f1(m.a.ancho)} mm, pie ${m.a.lado === 'izq' ? 'izquierdo' : 'derecho'}. Se ve en la vista Arriba (tecla 2). ` +
       `"Plantilla con la forma de la muestra" copia su contorno.`, !m.dudosa);
   } catch (e) { mensaje(`${f.name}: ${e.message}`, false); }
@@ -1560,18 +1685,42 @@ function pintarListaMuestras() {
   $('filaListaMuestras').hidden = muestrasCarpeta.length < 2;
   $('listaMuestras').innerHTML = muestrasCarpeta.map((m, i) =>
     `<option value="${i}"${m === muestra ? ' selected' : ''}>${esc(m.nombre.replace(/\.(pdf|png)$/i, ''))} (${f1(m.a.largo)} mm)</option>`).join('');
+  // los que no se pudieron leer, con el motivo (2026-12-02: antes se saltaban sin avisar)
+  $('muestrasNoLeidas').hidden = !muestrasNoLeidas.length;
+  $('muestrasNoLeidas').innerHTML = muestrasNoLeidas.length ? '<b>No se pudieron leer:</b> ' +
+    muestrasNoLeidas.map(x => `${esc(x.nombre)} <span>(${esc(x.motivo)})</span>`).join('; ') : '';
+  $('disenoPorMuestra').hidden = muestrasCarpeta.length < 2 || !proyectoAbierto();
 }
 $('listaMuestras').addEventListener('change', () => {
   const m = muestrasCarpeta[+$('listaMuestras').value]; if (!m) return;
-  ponerMuestra(m);
+  ponerMuestra(m); muestraPedida = m.nombre;
   if (contornoActual) usarContornoMuestra(true);
   mensaje(`Muestra: ${m.nombre}.`);
+  pedir();   // el diseño recuerda la muestra elegida
 });
+// Muestra para el diseño abierto (2026-12-02): la que usaba (por el nombre del archivo); si no tenía, la que dice su
+// tipo de calzado en el nombre ("Botas" → "…BOTAS.pdf"); si no, la primera. Devuelve { m, como }.
+// proyecto abierto en Inicio (o null; también antes de que se cree la pantalla de inicio)
+function proyectoAbierto() { try { return inicio?.proyecto?.() ?? null; } catch { return null; } }
+const sinTildes = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+function muestraParaDiseno(lista) {
+  if (!lista.length) return { m: null, como: '' };
+  const pedida = muestraPedida && lista.find(m => m.nombre === muestraPedida);
+  if (pedida) return { m: pedida, como: 'la que usaba este diseño' };
+  const calzado = proyectoAbierto()?.datos?.tipoCalzado ?? '';
+  const raices = sinTildes(calzado).split(/[^a-z0-9]+/).filter(w => w.length >= 3).map(w => w.replace(/(es|s)$/, ''));
+  if (raices.length) {
+    const puntos = lista.map(m => { const n = sinTildes(m.nombre); return raices.filter(r => r.length >= 3 && n.includes(r)).length; });
+    const max = Math.max(...puntos);
+    if (max > 0 && puntos.filter(p => p === max).length === 1) return { m: lista[puntos.indexOf(max)], como: `por el tipo de calzado "${calzado}"` };
+  }
+  return { m: lista[0], como: lista.length > 1 ? 'la primera; elija la que corresponde' : '' };
+}
 
 // ---- Abrir la carpeta del paciente (la que llena Baro: escaneos del Podoscan y muestras escaneadas) ----
 // El nombre del paciente sale de la carpeta ("Nombre Apellido-DNI"). Se cargan los dos escaneos y todas las
 // muestras que se puedan leer (PDF del escáner o PNG); los reportes, recetas e incidencias no se miran.
-const NO_ES_MUESTRA = /reporte|incidencia|receta|rmn|lesi[oó]n|orden|factura|boleta|solucion/i;
+const NO_ES_MUESTRA = /reporte|incidencia|receta|rmn|lesi[oó]n|orden|factura|boleta|solucion|consentimiento/i;
 async function abrirCarpeta(archivos) {
   // auditoría 2026-11-19: el escaneo o la muestra elegidos se reemplazan: su panel se cierra
   if (objElegido) { objElegido = null; pintarPanelObjeto(); }
@@ -1591,14 +1740,23 @@ async function abrirCarpeta(archivos) {
   for (const f of directos.filter(f => /\.pdf$/i.test(f.name) && f.size < 2e6)) {
     try { const ind = leerIndicacion(await f.arrayBuffer()); if (ind) { indicacion = f; break; } } catch { /* PDF dañado: sigue como posible muestra */ }
   }
-  const cand = directos.filter(f => f !== indicacion && /\.(pdf|png)$/i.test(f.name) && !NO_ES_MUESTRA.test(f.name) && f.size < 8e6);
-  for (const f of cand) { try { muestrasCarpeta.push(await leerMuestra(f)); } catch { /* no es una muestra escaneada */ } }
-  if (muestrasCarpeta.length) ponerMuestra(muestrasCarpeta[0]);
+  muestrasNoLeidas = [];
+  const cand = directos.filter(f => f !== indicacion && /\.(pdf|png|jpe?g|bmp|tiff?|webp)$/i.test(f.name) && !NO_ES_MUESTRA.test(f.name));
+  for (const f of cand) {
+    // fotos (JPG y otras): no traen la escala; se avisan para guardarlas como PDF del escáner o PNG con los dpi
+    if (!/\.(pdf|png)$/i.test(f.name)) { muestrasNoLeidas.push({ nombre: f.name, motivo: 'imagen sin escala: use el PDF del escáner o un PNG que termine en _<dpi>dpi.png' }); continue; }
+    if (f.size >= 8e6) { muestrasNoLeidas.push({ nombre: f.name, motivo: 'archivo muy grande' }); continue; }
+    try { muestrasCarpeta.push(await leerMuestra(f)); }
+    catch (e) { muestrasNoLeidas.push({ nombre: f.name, motivo: /escala/.test(e.message) ? 'PNG sin los dpi en el nombre' : 'no parece una muestra escaneada' }); }
+  }
+  const elegida = muestraParaDiseno(muestrasCarpeta);
+  if (elegida.m) ponerMuestra(elegida.m);
   pintarListaMuestras();
   const partes = [`${$('paciente').value}`,
     stl.length ? `escaneo ${stl.map(f => f.name).join(' y ')}` : 'sin escaneo del Podoscan',
     muestrasCarpeta.length ? `${muestrasCarpeta.length} muestra${muestrasCarpeta.length > 1 ? 's' : ''} (${muestrasCarpeta.map(m => m.nombre).join(', ')})` : 'sin muestras escaneadas'];
-  mensaje(partes.join(' · ') + '.' + (muestrasCarpeta.length > 1 ? ' Elija la muestra en "Escaneo y muestra".' : ''), true);
+  if (muestrasNoLeidas.length) partes.push(`${muestrasNoLeidas.length} sin leer (${muestrasNoLeidas.map(x => x.nombre).join(', ')})`);
+  mensaje(partes.join(' · ') + '.' + (muestrasCarpeta.length > 1 ? ` Muestra puesta: ${elegida.m.nombre} (${elegida.como}); se cambia en "Escaneo y muestra".` : ''), true);
   // con indicación: si el diseño todavía no tiene elementos, se ofrece aplicarla (si ya tiene, se avisa nomás)
   if (indicacion) {
     if (!elegidos.length) await probarIndicacion(indicacion);
@@ -1707,6 +1865,50 @@ function pintarContorno() {
     alturaBordeActual && 'altura del borde editada'].filter(Boolean).join(' + ');
 }
 $('contornoMuestra').addEventListener('click', () => usarContornoMuestra(false));
+
+// ---- Un diseño por cada muestra de la carpeta (Ernesto, 2026-12-02: un paciente con botas, urbanas y tacos) ----
+// calzado que dice el nombre del archivo: lo que queda sin el nombre del paciente ("…AraNYA BOTAS.pdf" → "Botas")
+function calzadoDeMuestra(nombre) {
+  const pac = new Set(sinTildes($('paciente').value).split(/[^a-z0-9]+/).filter(Boolean));
+  const fuera = new Set(['muestra', 'muestras', 'de', 'del', 'la', 'el', 'para', 'pdf', 'png']);
+  return nombre.replace(/\.(pdf|png)$/i, '').replace(/_\d+dpi$/i, '').split(/[\s_-]+/)
+    .filter(w => w && !pac.has(sinTildes(w)) && !fuera.has(sinTildes(w)) && !/^\d+dpi$/i.test(w))
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ').slice(0, 60);
+}
+// receta igual al diseño abierto pero con otra muestra; si este usa la forma de su muestra, la copia toma la forma
+// de la suya (mismo borde), con su largo y ancho
+function recetaConMuestra(base, m) {
+  const r = { ...JSON.parse(JSON.stringify(base)), muestra: m.nombre };
+  if (contornoActual && muestra && contornoActual.archivo === muestra.nombre) {
+    const borde = contornoActual.borde, contorno = { archivo: m.nombre, borde, puntos: contornoParaReceta(contornoProlijo(m.a.contorno.map(p => [...p]), borde)) };
+    const h = hormaDe(hormaId(), contorno), largo = Math.round(h.largo * 10) / 10, t = tallaDeLargo(largo);
+    Object.assign(r, { contorno, alturaBorde: null, medidaDesde: 'muestra', largo, talla: t === 'otra' ? null : t, ancho: Math.round(h.ancho * 10) / 10, escalaTalon: null });
+  } else { r.contorno = null; r.alturaBorde = null; }
+  return r;
+}
+$('disenoPorMuestra').addEventListener('click', async () => {
+  const p = inicio?.proyecto?.(), otras = muestrasCarpeta.filter(m => m !== muestra);
+  if (!p || !muestra || !otras.length) return;
+  const lista = otras.map(m => ({ m, tipoCalzado: calzadoDeMuestra(m.nombre) }));
+  const calzadoEste = p.datos.tipoCalzado || calzadoDeMuestra(muestra.nombre);
+  const conForma = contornoActual && contornoActual.archivo === muestra.nombre;
+  if (!confirm(`Este diseño queda con la muestra ${muestra.nombre}${calzadoEste ? ` (calzado "${calzadoEste}")` : ''}.\n\n` +
+    `Se crean ${lista.length} diseño${lista.length > 1 ? 's' : ''} más de ${p.datos.paciente}, iguales a este (elementos, arco, material), cada uno con su muestra:\n` +
+    lista.map(x => `• ${x.m.nombre} → calzado "${x.tipoCalzado || '—'}"`).join('\n') +
+    `\n\n${conForma ? 'Cada uno toma la forma de su muestra.' : 'La forma de la muestra se pone en cada uno con "Plantilla con la forma de la muestra".'} El tipo de calzado se cambia en Inicio. ¿Crearlos?`)) return;
+  const base = diseno();
+  try {
+    if (!p.datos.tipoCalzado && calzadoEste) await inicio.ponerTipoCalzado(calzadoEste);
+    const claves = await inicio.agregarDisenos(lista.map(x => ({ receta: recetaConMuestra(base, x.m), tipoCalzado: x.tipoCalzado })));
+    // el escaneo y las muestras ya leídos quedan en memoria para esos diseños, y también la carpeta del paciente
+    const h = claveArchivos ? await carpetaPacienteGuardada(claveArchivos) : null;
+    claves.forEach((k, i) => {
+      archivosAbiertos.set(k, { izq: escaneos.izq, der: escaneos.der, muestra: lista[i].m, muestrasCarpeta: [...muestrasCarpeta], muestrasNoLeidas: [...muestrasNoLeidas], verEscaneo: $('verEscaneo').checked });
+      if (h) guardarCarpetaPaciente(k, h);
+    });
+    mensaje(`Listo: ${claves.length} diseño${claves.length > 1 ? 's' : ''} más de ${p.datos.paciente} (${lista.map(x => x.tipoCalzado || x.m.nombre).join(', ')}). Están en Inicio, en la lista de diseños del paciente.`);
+  } catch (e) { mensaje('No se crearon los diseños: ' + e.message, false); }
+});
 $('quitarContorno').addEventListener('click', () => {
   contornoActual = null; alturaBordeActual = null; pintarContorno();
   mensaje('La plantilla vuelve a la forma de la horma del producto (el largo y el ancho no cambian).'); pedir();
@@ -2012,6 +2214,13 @@ function dibujarCapa() {
       }
       c.stroke();
     }
+  }
+  // rectángulo de "Borrar" del escaneo mientras se arrastra
+  if (rectBorrar) {
+    const { x0, y0, x1, y1 } = rectBorrar;
+    c.save(); c.fillStyle = 'rgba(179,38,30,.12)'; c.strokeStyle = '#b3261e'; c.lineWidth = 1.5; c.setLineDash([5, 4]);
+    c.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+    c.strokeRect(Math.min(x0, x1) + 0.5, Math.min(y0, y1) + 0.5, Math.abs(x1 - x0), Math.abs(y1 - y0)); c.restore();
   }
   // con la regla prendida: cruz de guía de lado a lado de la vista por el ratón (como LutraCAD)
   if (reglando && cursorRegla) {
@@ -2980,8 +3189,11 @@ function pintarPanelPlantilla() {
   $('ppNombre').textContent = `Plantilla ${nombrePie(de)}`;
   $('ppReflejar').textContent = `Reflejar en la ${nombrePie(a)}`;
   $('ppReflejar').title = `La plantilla ${nombrePie(a)} queda igual a la ${nombrePie(de)}, en espejo`;
-  $('ppNota').textContent = `Reflejar copia a la ${nombrePie(a)} solo la plantilla: alturas, línea de corte y altura del borde. Los elementos no cambian (cada uno se refleja desde su panel). Se deshace con Ctrl+Z.`;
+  $('ppNota').textContent = $('ppConElementos').checked
+    ? `La ${nombrePie(a)} queda igual a la ${nombrePie(de)}, en espejo: alturas, correcciones, línea de corte, altura del borde, elementos y zonas. El contacto total sigue el escaneo de cada pie. Se deshace con Ctrl+Z.`
+    : `Reflejar copia a la ${nombrePie(a)} solo la plantilla: alturas, correcciones, línea de corte y altura del borde. Los elementos y zonas no cambian. Se deshace con Ctrl+Z.`;
 }
+$('ppConElementos').addEventListener('change', pintarPanelPlantilla);
 
 // ---- Zonas dibujadas a mano (Ernesto, 2026-11-22, propuesta C) ----
 // Relleno = prótesis de dedos (sube); descarga hueca = la hunde. Se dibujan con "Dibujar zona": clic para cada punto
@@ -3133,9 +3345,16 @@ function pintarPanelObjeto() {
   const o = objElegido;
   $('panelObjeto').hidden = !o; if (!o) return;
   $('poNombre').textContent = o.tipo === 'escaneo' ? `Escaneo del pie ${nombrePieO(o.pie)}` : 'Muestra';
-  $('poNota').textContent = o.tipo === 'escaneo'
-    ? 'Arrastre sobre el escaneo para correrlo o girarlo. El contacto total lo sigue. La plantilla no cambia.'
+  const esEsc = o.tipo === 'escaneo';
+  if (!esEsc && modoObj === 'borrar') modoObj = 'mover';
+  $('poNota').textContent = esEsc
+    ? (modoObj === 'borrar'
+      ? 'Arrastre un rectángulo sobre lo que quiere borrar (manos, restos). Borra todo lo que queda adentro, también lo de atrás: gire la vista para encerrar solo eso. La plantilla no cambia.'
+      : 'Arrastre sobre el escaneo para correrlo o girarlo. Inclínelo con los botones de abajo. El contacto total lo sigue. La plantilla no cambia.')
     : 'Mire desde Arriba y arrastre sobre la plantilla para correr o girar el dibujo de la muestra. La plantilla no cambia.';
+  $('poModoBorrar').hidden = !esEsc; $('poEscaneo').hidden = !esEsc;
+  if (esEsc) { const ed = escaneos[o.pie]?.ed; $('poInclX').value = ed?.inclX ?? 0; $('poInclY').value = ed?.inclY ?? 0; }
+  document.querySelector('.visor').classList.toggle('borrando', esEsc && modoObj === 'borrar');
   document.querySelectorAll('[data-modo-obj]').forEach(b => b.classList.toggle('activo', b.dataset.modoObj === modoObj));
 }
 function elegirObjeto(o) {
@@ -3153,7 +3372,16 @@ function escaneoBajo(px, py) {
   return null;
 }
 function agarrarObjeto(px, py) {
-  const o = objElegido, P0 = pisoDelRaton(px, py); if (!P0) return null;
+  const o = objElegido;
+  // Borrar: rectángulo en la pantalla, en cualquier parte de la vista
+  if (o.tipo === 'escaneo' && modoObj === 'borrar') {
+    rectBorrar = { x0: px, y0: py, x1: px, y1: py };
+    return {
+      mover(x, y) { rectBorrar.x1 = x; rectBorrar.y1 = y; visor.pedir(); },
+      soltar() { const R = rectBorrar; rectBorrar = null; visor.pedir(); borrarEnRect(o.pie, R); },
+    };
+  }
+  const P0 = pisoDelRaton(px, py); if (!P0) return null;
   let v, C, poner, leer;
   if (o.tipo === 'escaneo') {
     if (escaneoBajo(px, py) !== o.pie) return null;   // fuera del escaneo elegido: la vista se mueve
@@ -3192,6 +3420,25 @@ function agarrarObjeto(px, py) {
   };
 }
 document.querySelectorAll('[data-modo-obj]').forEach(b => b.addEventListener('click', () => { modoObj = b.dataset.modoObj; pintarPanelObjeto(); }));
+// inclinar el escaneo (grados): con los botones − / + de a 1° o escribiendo el valor
+function ponerInclinacion(clave, valor) {
+  const o = objElegido, es = o?.tipo === 'escaneo' ? escaneos[o.pie] : null; if (!es) return;
+  es.ed ??= { quitar: null, inclX: 0, inclY: 0 };
+  es.ed[clave] = Math.max(-30, Math.min(30, Math.round((valor || 0) * 2) / 2));
+  rehacerEscaneo(es); pintarPanelObjeto();
+}
+document.querySelectorAll('[data-incl]').forEach(b => b.addEventListener('click', () => {
+  const k = b.dataset.incl, id = k === 'inclX' ? 'poInclX' : 'poInclY';
+  ponerInclinacion(k, (parseFloat($(id).value) || 0) + Number(b.dataset.paso));
+}));
+$('poInclX').addEventListener('change', () => ponerInclinacion('inclX', parseFloat($('poInclX').value)));
+$('poInclY').addEventListener('change', () => ponerInclinacion('inclY', parseFloat($('poInclY').value)));
+$('poSueltas').addEventListener('click', () => { const o = objElegido; if (o?.tipo === 'escaneo' && escaneos[o.pie]) quitarSueltas(escaneos[o.pie]); });
+$('poRecuperar').addEventListener('click', () => {
+  const o = objElegido, es = o?.tipo === 'escaneo' ? escaneos[o.pie] : null; if (!es) return;
+  es.ed = { quitar: null, inclX: 0, inclY: 0 }; rehacerEscaneo(es); pintarPanelObjeto();
+  mensaje('Escaneo recuperado: como llegó, sin borrar nada y sin inclinar.');
+});
 $('poListo').addEventListener('click', () => elegirObjeto(null));
 $('poCerrar').addEventListener('click', () => elegirObjeto(null));
 $('poLugar').addEventListener('click', () => {
@@ -3220,7 +3467,7 @@ function elegirPlantilla(px, py) {
   if (p) { activo = -1; refrescarPosiciones(); }
   plantillaElegida = p ? p.pie : null; pintarPanelPlantilla();
 }
-function reflejarPlantilla(de) {
+function reflejarPlantilla(de, conElementos = false) {
   const a = de === 'izq' ? 'der' : 'izq';
   // valores por pie: quedan iguales (los del pie de origen) y el candado se cierra
   for (const id of POR_PIE) if (separado.has(id)) { if (de === 'der') $(id).value = $(id + 'Der').value; ponerSeparado(id, false); }
@@ -3237,10 +3484,26 @@ function reflejarPlantilla(de) {
   }
   // altura del borde editada (va por lado interno/externo: queda en espejo sola)
   if (alturaBordeActual) alturaBordeActual = { ...alturaBordeActual, [a]: alturaBordeActual[de] ? JSON.parse(JSON.stringify(alturaBordeActual[de])) : null };
+  // correcciones por pie (2026-12-01, Ernesto: "no está funcionando reflejar"): corrección del arco medial, mover ápice
+  // y alza también pasan al otro pie; antes quedaban las del otro y las plantillas seguían distintas
+  const sufDe = de === 'izq' ? 'Izq' : 'Der', sufA = a === 'izq' ? 'Izq' : 'Der';
+  for (const base of ['corrArco', 'corrApice', 'alza']) $(base + sufA).value = $(base + sufDe).value;
+  // elementos y zonas (2026-12-01, Ernesto: "quiero darle en reflejar pero no se refleja"): con la casilla marcada
+  // también pasan, igual que "Reflejar al otro pie" de cada elemento y "Copiar al otro pie" de cada zona
+  if (conElementos) {
+    for (const e of elegidos) {
+      e[a] = e[de]; e.mov[a] = [...e.mov[de]]; e.giro[a] = e.giro[de]; e.tam[a] = [...e.tam[de]];
+      if (e.caja?.[de]) e.caja[a] = JSON.parse(JSON.stringify(e.caja[de])); else if (e.caja) { delete e.caja[a]; if (!e.caja.izq && !e.caja.der) delete e.caja; }
+    }
+    zonas = zonas.filter(z => z.pie !== a).concat(zonas.filter(z => z.pie === de).map(z => ({ ...z, pie: a, puntos: z.puntos.map(([x, y]) => [-x, y]) })));
+    if (zonaElegida >= zonas.length) zonaElegida = -1;
+  }
   pintarElementos(); pedir();
-  mensaje(`Plantilla ${nombrePie(de)} reflejada en la ${nombrePie(a)} (alturas, línea de corte y altura del borde; los elementos no cambian). Se deshace con Ctrl+Z.`);
+  mensaje(conElementos
+    ? `Plantilla ${nombrePie(de)} reflejada en la ${nombrePie(a)}, con sus elementos y zonas. Se deshace con Ctrl+Z.`
+    : `Plantilla ${nombrePie(de)} reflejada en la ${nombrePie(a)} (alturas, correcciones, línea de corte y altura del borde; los elementos no cambian). Se deshace con Ctrl+Z.`);
 }
-$('ppReflejar').addEventListener('click', () => { if (plantillaElegida) reflejarPlantilla(plantillaElegida); });
+$('ppReflejar').addEventListener('click', () => { if (plantillaElegida) reflejarPlantilla(plantillaElegida, $('ppConElementos').checked); });
 $('ppCorte').addEventListener('click', () => { if (!lc) empezarCorte(); });
 $('ppCerrar').addEventListener('click', () => { plantillaElegida = null; pintarPanelPlantilla(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && plantillaElegida && !lc) { plantillaElegida = null; pintarPanelPlantilla(); } });
@@ -3332,14 +3595,24 @@ let inicio = null;   // pantalla de inicio y carpeta de trabajo (inicio.js); se 
 function limpiarPaciente() {
   escaneos.izq = null; escaneos.der = null; contornoActual = null; alturaBordeActual = null; pintarContorno();
   elegidos = []; activo = -1; abiertos.clear(); ordenActual = null; pintarOrden(); pintarElementos();
-  muestra = null; muestrasCarpeta = []; $('datosMuestra').hidden = true; pintarListaMuestras();
+  muestra = null; muestrasCarpeta = []; muestrasNoLeidas = []; muestraPedida = null; $('datosMuestra').hidden = true; pintarListaMuestras();
   pintarEscaneo(); document.querySelector('[data-herr=ajuste]').hidden = true;
 }
 const tallaCorta = d => d.talla == null ? d.largo + 'mm' : d.cuadro === 'hombre' ? `US${d.talla}H` : d.cuadro === 'dama' ? `US${d.talla}D` : 'T' + d.talla;
-function nombreBase(d) {
+// Nombre de los archivos: paciente, producto, material y tipo de calzado del diseño (Ernesto, 2026-12-02: "Glam TPU
+// Tacos" en el nombre del STL) y talla. material = false: sin el material (el G-code del EVA lo pone él mismo).
+function nombreMaterial(id) {
+  for (const s of ['materialResina', 'materialEva']) { const o = [...$(s).options].find(o => o.value === id); if (o) return o.textContent; }
+  return '';
+}
+function nombreBase(d, { material = true } = {}) {
   const limpio = s => s.normalize('NFC').replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim();
   const prod = d.producto === 'resina' ? 'resina' : d.producto;
-  return limpio(`${d.paciente || 'sin nombre'} ${prod} ${tallaCorta(d)}`);
+  const mat = material && d.material ? nombreMaterial(d.material) : '', calzado = inicio?.proyecto?.()?.datos?.tipoCalzado ?? '';
+  // sin repetir palabras que ya dice el producto (p. ej. "resina")
+  const extra = [mat, calzado].filter(Boolean).join(' ').split(/\s+/)
+    .filter((w, i, a) => w && w.toLowerCase() !== prod.toLowerCase() && a.findIndex(x => x.toLowerCase() === w.toLowerCase()) === i).join(' ');
+  return limpio(`${d.paciente || 'sin nombre'} ${prod} ${extra} ${tallaCorta(d)}`).slice(0, 150).trim();
 }
 // Los archivos que se generan van a la carpeta del proyecto, en la carpeta de trabajo compartida (OneDrive)
 async function guardar(nombre, cuerpo) { await inicio.guardarArchivo(nombre, cuerpo); }
@@ -3433,7 +3706,7 @@ $('exportarGcode').addEventListener('click', async () => {
   if (!actual || hayFueraDeRango()) return;
   try {
     // auditoría 2026-11-18: vacío o con letras ya no se toma 26 por su cuenta; se pide el alto real del bloque
-    const alto = parseFloat($('altoBloque').value), base = nombreBase(actual.d);
+    const alto = parseFloat($('altoBloque').value), base = nombreBase(actual.d, { material: false });
     if (!Number.isFinite(alto) || alto < 10 || alto > 60) { mensaje('No se generó el G-code: escriba el alto real del bloque de EVA (de 10 a 60 mm).', false); $('altoBloque').focus(); return; }
     const mesa = mesaElegida();
     const destino = await pedirCarpetaDestino();
@@ -3808,6 +4081,8 @@ function aplicarRecetaSinRed(r) {
   elegidos = lista.filter(e => formas[e.id]).map(normalizarElemento);
   ordenActual = r.orden ?? null; pintarOrden();
   contornoActual = r.contorno?.puntos?.length > 20 ? r.contorno : null; pintarContorno();
+  // muestra que usaba este diseño (2026-12-02): se vuelve a elegir al abrir la carpeta del paciente
+  muestraPedida = typeof r.muestra === 'string' ? r.muestra : contornoActual?.borde !== 'editada' ? contornoActual?.archivo ?? null : null;
   alturaBordeActual = r.alturaBorde && (r.alturaBorde.izq || r.alturaBorde.der) ? r.alturaBorde : null;
   zonas = Array.isArray(r.zonas) ? JSON.parse(JSON.stringify(r.zonas)) : [];
   if (zonaElegida >= zonas.length) zonaElegida = -1;
@@ -4074,17 +4349,17 @@ inicio = crearInicio({
     // el escaneo y la muestra del proyecto que se deja quedan en memoria (2026-11-19, Ernesto: al volver a Inicio sin
     // querer y abrir otra vez el proyecto se perdían). Solo mientras la página esté abierta; no se copian a ningún lado.
     if (claveArchivos && (escaneos.izq || escaneos.der || muestra))
-      archivosAbiertos.set(claveArchivos, { izq: escaneos.izq, der: escaneos.der, muestra, muestrasCarpeta: [...muestrasCarpeta], verEscaneo: $('verEscaneo').checked });
+      archivosAbiertos.set(claveArchivos, { izq: escaneos.izq, der: escaneos.der, muestra, muestrasCarpeta: [...muestrasCarpeta], muestrasNoLeidas: [...muestrasNoLeidas], verEscaneo: $('verEscaneo').checked });
     // auditoría 2026-11-19: en memoria solo los últimos 6 proyectos (antes crecía sin límite con cada paciente)
     while (archivosAbiertos.size > 6) archivosAbiertos.delete(archivosAbiertos.keys().next().value);
     const p = inicio?.proyecto?.(); claveArchivos = p ? p.disenador + '/' + p.carpeta : null;
-    if (nuevo) limpiarPaciente(); else { escaneos.izq = null; escaneos.der = null; muestra = null; muestrasCarpeta = []; $('datosMuestra').hidden = true; pintarListaMuestras(); pintarEscaneo(); }
+    if (nuevo) limpiarPaciente(); else { escaneos.izq = null; escaneos.der = null; muestra = null; muestrasCarpeta = []; muestrasNoLeidas = []; $('datosMuestra').hidden = true; pintarListaMuestras(); pintarEscaneo(); }
     aplicarReceta(r);
     const guardado = !nuevo && claveArchivos ? archivosAbiertos.get(claveArchivos) : null;
     if (guardado) {
       escaneos.izq = guardado.izq; escaneos.der = guardado.der; $('verEscaneo').checked = guardado.verEscaneo;
       pintarEscaneo(); document.querySelector('[data-herr=ajuste]').hidden = !(escaneos.izq || escaneos.der);
-      muestrasCarpeta = guardado.muestrasCarpeta;
+      muestrasCarpeta = guardado.muestrasCarpeta; muestrasNoLeidas = guardado.muestrasNoLeidas ?? [];
       if (guardado.muestra) ponerMuestra(guardado.muestra);
       pintarListaMuestras(); pedir();
     }

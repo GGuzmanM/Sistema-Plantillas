@@ -749,6 +749,41 @@ for (const lado of ['izq', 'der']) {
   prueba(`Guardar ${nombre}`, r.status === 204, r.status === 204 ? 'guardado en la carpeta salida' : 'el servidor respondió ' + r.status);
 }
 
+// Propuesta del arco desde el escaneo (2026-12-01): un "pie" que es la misma horma con otro alto de arco y el ápice
+// corrido; partiendo de los valores de fábrica, la búsqueda tiene que encontrar ese alto y ese ápice. En varias hormas
+// y en los dos pies.
+{
+  const { proponerArco } = await import('../motor/arcoEscaneo.js');
+  const casos = [{ alto: 20, apice: 6 }, { alto: 13, apice: -8 }], texto = []; let bien = true;
+  const lista = bib.hormas.filter(m => m.archivo).slice(0, 4);
+  const t0 = performance.now(); let evals = 0;
+  for (const [i, m] of lista.entries()) {
+    let h; try { h = prepararHorma(await leer('../biblioteca/' + m.archivo), m.ref); } catch { continue; }
+    const caso = casos[i % casos.length], lado = i % 2 ? 'der' : 'izq';
+    const p0 = { largo: 250, antepie: 1.5, copa: 10, lado, arcoPos: 0.35, lados: 120, anillos: 20 };
+    // planta del "pie": la plantilla con el arco buscado, en una grilla de 1,5 mm (promedio de los puntos de cada celda)
+    const gp = generar(h, { ...p0, lados: 220, anillos: 40, arco: caso.alto, moverApice: caso.apice });
+    const paso = 1.5, celdas = new Map();
+    for (let q = 0; q < gp.z.length; q++) {
+      const k = Math.round(gp.x[q] / paso) + ',' + Math.round(gp.y[q] / paso), c = celdas.get(k) ?? [0, 0];
+      c[0] += gp.z[q]; c[1]++; celdas.set(k, c);
+    }
+    const altura = (x, y) => {
+      const i0 = Math.round(x / paso), j0 = Math.round(y / paso); let s = 0, n = 0;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const c = celdas.get((i0 + a) + ',' + (j0 + b)); if (c) { s += c[0] / c[1]; n++; } }
+      return n >= 4 ? s / n : null;
+    };
+    const r = proponerArco((arco, moverApice) => generar(h, { ...p0, arco, moverApice }), altura,
+      { largoPie: 250, interno: lado === 'izq' ? 1 : -1 }, { alto: 15, apice: 0 });
+    evals += r.evaluaciones;
+    const ok = Math.abs(r.alto - caso.alto) <= 1 && Math.abs(r.apice - caso.apice) <= 3 && r.rms < r.antes.rms;
+    bien = bien && ok;
+    texto.push(`${m.nombre ?? m.id} (${lado}): busca ${caso.alto}/${caso.apice}, da ${r.alto}/${r.apice} (dif. ${n2(r.antes.rms)} → ${n2(r.rms)} mm)`);
+  }
+  prueba('Propuesta del arco desde el escaneo', bien && texto.length > 0,
+    texto.join(' · ') + ` · ${evals} plantillas en ${Math.round(performance.now() - t0)} ms`);
+}
+
 // ---- Página ----
 const sal = document.getElementById('salida');
 sal.innerHTML = '<table><tr><th>Prueba</th><th>Resultado</th><th>Detalle</th></tr>' +

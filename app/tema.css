@@ -338,6 +338,19 @@ table.proyectos tbody tr:hover td, table.proyectos tbody tr:hover { background: 
 .ventana-par-pie { display: flex; justify-content: flex-end; }
 .ventana-par-pie [data-par] { width: auto; display: inline-block; }
 .pe-caja-cuenta { margin: 2px 0 6px; font-size: 12px; color: #0a6b24; font-weight: 600; } .pe-caja-cuenta:empty { display: none; }
+/* Corregir el escaneo (2026-12-01): inclinar y borrar */
+.po-incl { display: grid; grid-template-columns: 1fr 28px 64px 28px 12px; gap: 4px 4px; align-items: center; margin: 4px 0 8px; font-size: 12.5px; }
+.po-incl button { height: 28px; padding: 0; }
+.po-incl input { height: 28px; width: 100%; text-align: center; }
+.esc-corregir { height: 26px; padding: 0 8px; font-size: 12px; }
+#medidasEscaneo td { padding-right: 8px; } #medidasEscaneo td:last-child { padding-right: 0; text-align: right; }
 /* Máquinas → mesa de trabajo (2026-11-27): inicio y final del programa de la fresadora, como código */
 .maq-codigo { grid-template-columns: 1fr !important; align-items: start; }
 .maq-codigo textarea { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px !important; line-height: 1.35; white-space: pre; width: 100%; }
+/* Propuesta del arco desde el escaneo (2026-12-01) */
+#filaPropuestaArco { margin-top: 8px; }
+.propuesta-arco { margin-top: 8px; padding: 8px 10px; border: 0.5px solid var(--linea-2); border-radius: 8px; background: var(--fondo); font-size: 12px; }
+.propuesta-arco p { margin: 0 0 6px; }
+.propuesta-arco .pa-nota { color: var(--suave); }
+.propuesta-arco .pa-aviso { color: var(--ambar); }
+.propuesta-arco .pa-botones { display: flex; gap: 6px; }
