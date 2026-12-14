@@ -66,6 +66,10 @@ section.cerrada > h2 { margin-bottom: 0; }
 .fila.por-pie { grid-template-columns: 1fr 132px 30px; }
 .fila.por-pie.separado { grid-template-columns: 1fr 160px 30px; }
 .fila.ancha { grid-template-columns: 112px 1fr; }
+/* tipo de calzado (2026-12-11): desplegable y, con "Otro", la casilla para escribirlo debajo */
+.calzado-ctrl { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.calzado-ctrl > select, .calzado-ctrl > input { width: 100%; }
+.calzado-ctrl > [hidden] { display: none; }
 .unidad { font-size: 12px; width: 24px; }
 input[type=text], input[type=number], input[type=search], select {
   height: 34px; border: 1px solid var(--linea-2); border-radius: var(--radio-chico); padding: 0 9px; background: #fff;
@@ -261,6 +265,8 @@ table.disenos .acciones-proyecto { white-space: nowrap; }
 
 /* Ventana "Agregar elemento" con dibujos, como LutraCAD (2026-11-19) */
 .boton-agregar { text-align: left; }
+.dz-botones { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dz-botones button.activo { background: var(--acento); border-color: var(--acento); color: #fff; }
 .ventana-elementos { width: min(860px, calc(100vw - 32px)); max-height: min(720px, calc(100vh - 48px)); padding: 0; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel); color: var(--tinta); box-shadow: 0 12px 40px rgba(23, 32, 43, .25); }
 .ventana-elementos[open] { display: flex; flex-direction: column; }
 .ventana-elementos::backdrop { background: rgba(23, 32, 43, .45); }
@@ -289,8 +295,8 @@ table.disenos .acciones-proyecto { white-space: nowrap; }
 .caja-opcion .co-estado.si { color: var(--acento); }
 .caja-opcion .co-cuerpo { padding: 2px 10px 10px; }
 .caja-opcion .nota { font-size: 12px; color: var(--suave); margin: 4px 0 0; }
-.interruptor { display: flex; align-items: center; gap: 10px; margin: 4px 0 6px; cursor: pointer; }
-.interruptor input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.interruptor { position: relative; display: flex; align-items: center; gap: 10px; margin: 4px 0 6px; cursor: pointer; }
+.interruptor input { position: absolute; left: 0; top: 50%; margin: 0; opacity: 0; width: 1px; height: 1px; }
 .int-pista { position: relative; flex: none; width: 34px; height: 18px; border-radius: 9px; background: var(--linea-2); transition: background .15s; }
 .int-pista::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: left .15s; }
 .interruptor input:checked + .int-pista { background: var(--acento); }

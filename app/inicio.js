@@ -53,9 +53,10 @@ async function subcarpetas(dir) {
 }
 
 import { pintarBiblioteca } from './biblioteca.js';
-import { pintarMaquinas, listaMaquinas } from './maquinas.js';
+import { pintarMaquinas, listaMaquinas, MATERIALES_34, opcionesCalzado, calzadoDeLista, valorCalzado, verCalzado, vaciarCalzado, CALZADO_OTRO } from './maquinas.js';
 import { pintarFresado } from './fresado.js';
 import { pintarImpresion, soltarImpresion } from './impresion.js';
+import { pintarReportes } from './reportes.js';
 
 // Pacientes de un diseñador: { nombre, carpeta (la del paciente, o null si solo tiene diseños de antes), disenos: [{
 // ruta ("Paciente/Diseño" o, los de antes, "Paciente - fecha"), dir, datos }] }. Mismo paciente = mismo nombre.
@@ -79,7 +80,7 @@ async function leerPacientes(dirDis) {
 // biblioteca: { catalogo(), miniatura(def, canvas), aplicar(datos) } — aplicar suma los propios al programa
 // antesDeSalir(): pasa ya al guardado el último cambio del diseño que todavía esperaba (auditoría 2026-11-16)
 // ponerMaterial(id): el material se cambió desde Inicio en el diseño que está abierto (para que la pantalla lo tome)
-export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, biblioteca, antesDeSalir, abrirCarpeta, elegirCarpetaPaciente, olvidarProyecto, ponerMaterial }) {
+export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, biblioteca, antesDeSalir, abrirCarpeta, elegirCarpetaPaciente, olvidarProyecto, renombrarProyecto, ponerMaterial }) {
   let datosBib = { elementos: [], favoritos: [] };   // Biblioteca/elementos.json de la carpeta compartida
   let datosHormas = { hormas: [] };                   // Biblioteca/hormas.json (hormas propias y modificadas, 2026-11-17)
   async function cargarBiblioteca() {
@@ -180,6 +181,7 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
   async function pintar() {
     soltarImpresion();   // la vista 3D de Impresión suelta la placa de video al cambiar de pantalla
     pintarCabecera();
+    contarReportes();
     const cuerpo = $('inicioCuerpo');
     if (!raiz) {
       cuerpo.innerHTML = `<div class="inicio-aviso">
@@ -210,6 +212,11 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
     if (vista === 'impresion') {
       pintarImpresion(cuerpo, { leerCola: colaImpresion.leer, guardarEnCola: colaImpresion.escribir, quitarDeCola: colaImpresion.quitar, guardarGcode: colaImpresion.guardarGcode,
         maquinas: () => listaMaquinas(datosMaquinas), carpeta: () => `${PRUEBA ? '(prueba)' : raiz.name}\\Impresion\\G-code` });
+      return;
+    }
+    if (vista === 'reportes') {
+      pintarReportes(cuerpo, { leer: reportes.leer, guardar: r => reportes.guardar(r), imagen: reportes.imagen, alCambiar: contarReportes,
+        abrirDiseno: abrirDisenoDeReporte });
       return;
     }
     if (!disenador) return pintarDisenadores(cuerpo);
@@ -258,15 +265,37 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
       <table class="proyectos"><thead><tr><th>Paciente</th><th>Diseños</th><th>Creado</th><th>Modificado</th><th></th></tr></thead>
       <tbody>${lista.map((p, i) => `<tr data-buscar="${esc(p.nombre.toLowerCase())}"><td>📁 ${esc(p.nombre)}</td><td>${p.disenos.length}</td>
         <td>${fechaCorta(p.disenos[0]?.datos.creado)}</td><td>${fechaCorta(ultimo(p))}</td>
-        <td class="acciones-proyecto"><button data-paciente="${i}">Abrir</button>${p.disenos.length ? '' : `<button class="peligro" data-quitar="${i}" title="Quitar la carpeta vacía de este paciente">Eliminar</button>`}</td></tr>`).join('')
+        <td class="acciones-proyecto"><button data-paciente="${i}">Abrir</button><button data-renombrar="${i}" title="Cambiar el nombre del paciente (su carpeta y sus diseños)">Renombrar</button><button class="peligro" data-quitar="${i}" title="${p.disenos.length ? 'Mover este paciente con todos sus diseños a la Papelera (de ahí se puede recuperar)' : 'Quitar la carpeta vacía de este paciente'}">Eliminar</button></td></tr>`).join('')
         || '<tr><td colspan="5" class="vacio">Todavía no hay pacientes.</td></tr>'}</tbody></table>`;
     $('inicioDisenadores').onclick = () => { disenador = null; paciente = null; pintar(); };
     $('buscarProyecto').oninput = e => { const q = e.target.value.trim().toLowerCase(); cuerpo.querySelectorAll('[data-buscar]').forEach(tr => { tr.hidden = q && !tr.dataset.buscar.includes(q); }); };
     cuerpo.querySelectorAll('[data-paciente]').forEach(b => b.onclick = () => { paciente = lista[+b.dataset.paciente].nombre; pintar(); });
-    // un paciente sin diseños (se eliminaron todos): se puede quitar su carpeta, que está vacía
+    // Renombrar un paciente (Ernesto, 2026-12-07)
+    cuerpo.querySelectorAll('[data-renombrar]').forEach(b => b.onclick = async () => {
+      const p = lista[+b.dataset.renombrar]; if (!p) return;
+      const r = prompt(`Nuevo nombre para "${p.nombre}":`, p.nombre); if (r == null) return;
+      const nuevo = limpioNombre(r);
+      if (!nuevo || nuevo === p.nombre) return;
+      if (!mismoNombre(nuevo, p.nombre) && lista.some(o => o !== p && mismoNombre(o.nombre, nuevo))) { alert(`Ya hay un paciente "${nuevo}". Elija otro nombre.`); return; }
+      b.disabled = true; b.textContent = 'Renombrando…';
+      try { await renombrarPaciente(disenador, p, nuevo); mensaje(`Paciente renombrado: ${p.nombre} → ${nuevo}.`); }
+      catch (e) { alert('No se pudo renombrar: ' + e.message + `\n\nLos diseños de "${p.nombre}" siguen donde estaban; revise si quedó una carpeta "${nuevo}" a medias.`); }
+      pintar();
+    });
+    // Eliminar un paciente (Ernesto, 2026-12-07: "eliminar carpetas directamente desde acá"): con diseños, el paciente
+    // entero va a la Papelera (de ahí se recupera); sin diseños, se quita su carpeta vacía
     cuerpo.querySelectorAll('[data-quitar]').forEach(b => b.onclick = async () => {
-      const p = lista[+b.dataset.quitar]; if (!p?.carpeta || !confirm(`¿Quitar la carpeta de "${p.nombre}"? No tiene diseños.`)) return;
-      try { await dir.removeEntry(p.carpeta); } catch (e) { alert('No se pudo quitar (¿tiene otros archivos?): ' + e.message); }
+      const p = lista[+b.dataset.quitar]; if (!p) return;
+      const n = p.disenos.length;
+      if (!n) {
+        if (!p.carpeta || !confirm(`¿Quitar la carpeta de "${p.nombre}"? No tiene diseños.`)) return;
+        try { await dir.removeEntry(p.carpeta); } catch (e) { alert('No se pudo quitar (¿tiene otros archivos?): ' + e.message); }
+        return pintar();
+      }
+      if (!confirm(`¿Eliminar al paciente "${p.nombre}" con ${n === 1 ? 'su diseño' : `sus ${n} diseños`}?\n\nSe mueve a la carpeta "Papelera" de la carpeta compartida, con sus STL, hojas y recetas. De ahí se puede recuperar.`)) return;
+      b.disabled = true; b.textContent = 'Eliminando…';
+      try { await eliminarPaciente(disenador, p); mensaje(`Paciente ${p.nombre} movido a la Papelera (${n === 1 ? '1 diseño' : n + ' diseños'}).`); }
+      catch (e) { alert('No se pudo eliminar todo el paciente: ' + e.message + '\n\nLo que ya se movió está en la Papelera.'); }
       pintar();
     });
     // archivos = carpeta del paciente (Nuevo desde carpeta): el nombre sale de la carpeta y después se cargan su escaneo y muestras
@@ -296,9 +325,18 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
     // EVA (fresado) y resinas (impresión 3D, 2026-11-22), en dos grupos
     const { materiales: eva, resinas } = listaMaquinas(datosMaquinas);
     const grupo = (etq, lista, sel) => `<optgroup label="${etq}">${lista.map(m => `<option value="${esc(m.id)}"${m.id === sel ? ' selected' : ''}>${esc(m.nombre)}</option>`).join('')}</optgroup>`;
-    const opciones = sel => '<option value="">—</option>' + grupo('EVA', eva, sel) + grupo('Impresión 3D', resinas, sel);
+    const opciones = sel => '<option value="">—</option>' + grupo('EVA', eva, sel) + grupo('Impresión 3D', resinas, sel) + grupo('3/4', MATERIALES_34, sel);
     // el material del diseño: el elegido (receta.material); en los de antes, el EVA si lo tenían
-    const materialDe = r => r?.material ?? r?.materialEva ?? '';
+    // (2026-12-11) un material de otro método (Class TPU en un fresado EVA, de antes de que fueran juntos) se muestra
+    // como lo abre el diseño: el material de su método (el EVA o la resina que tenía elegidos, o el primero)
+    const materialDe = r => {
+      const m = r?.material ?? r?.materialEva ?? '';
+      if (!r || r.tresCuartos || !m) return m;
+      const eva1 = r.producto === 'eva_urbana', lista = eva1 ? eva : r.producto === 'resina' ? resinas : null;
+      if (!lista || lista.some(x => x.id === m)) return m;
+      const suyo = eva1 ? r.materialEva : r.materialResina;
+      return lista.some(x => x.id === suyo) ? suyo : lista[0]?.id ?? m;
+    };
     cuerpo.innerHTML = `<div class="inicio-titulo">
         <button class="volver" id="inicioPacientes">‹ ${esc(disenador)}</button><h2>${esc(pac.nombre)}</h2>
       </div>
@@ -306,7 +344,8 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
       <div class="tabla-ancha"><table class="proyectos disenos"><thead><tr><th>Diseño</th><th>Paciente</th><th>Material</th><th>Tipo de calzado</th><th>Creado</th><th>Modificado</th><th>Estado</th><th></th></tr></thead>
       <tbody>${pac.disenos.map((d, i) => `<tr><td>Diseño ${i + 1}</td><td>${esc(d.datos.paciente || pac.nombre)}</td>
         <td><select data-material="${i}" aria-label="Material del diseño ${i + 1}">${opciones(materialDe(d.datos.receta))}</select></td>
-        <td><input type="text" data-calzado="${i}" value="${esc(d.datos.tipoCalzado ?? '')}" maxlength="60" placeholder="Zapatilla, botín, escolar…" aria-label="Tipo de calzado del diseño ${i + 1}"></td>
+        <td><div class="calzado-ctrl"><select data-calzado="${i}" aria-label="Tipo de calzado del diseño ${i + 1}"${!calzadoDeLista(d.datos.tipoCalzado) && (d.datos.tipoCalzado ?? '').trim() ? ' hidden' : ''}>${opcionesCalzado(d.datos.tipoCalzado)}</select>
+          <input type="text" data-calzado-otro="${i}" value="${calzadoDeLista(d.datos.tipoCalzado) ? '' : esc(d.datos.tipoCalzado ?? '')}" maxlength="60" placeholder="Escriba el calzado" aria-label="Otro tipo de calzado del diseño ${i + 1}"${!calzadoDeLista(d.datos.tipoCalzado) && (d.datos.tipoCalzado ?? '').trim() ? '' : ' hidden'}></div></td>
         <td>${fechaCorta(d.datos.creado)}</td><td>${fechaCorta(d.datos.modificado)}</td>
         <td><span class="estado ${d.datos.estado === 'Exportado' ? 'ok' : ''}">${esc(d.datos.estado || 'En diseño')}</span></td>
         <td class="acciones-proyecto"><button data-abrir="${i}">Abrir</button><button data-duplicar="${i}" title="Nuevo diseño de este paciente que empieza igual a este (material y calzado incluidos)">Duplicar</button><button class="peligro" data-eliminar="${i}" title="Mover este diseño a la Papelera">Eliminar</button></td></tr>`).join('')
@@ -326,13 +365,30 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
       // también en el campo de su tipo, así el G-code (EVA) o la impresión usan el elegido
       const v = s.value, cambio = { material: v };
       if (eva.some(m => m.id === v)) cambio.materialEva = v; else if (resinas.some(m => m.id === v)) cambio.materialResina = v;
+      // material de 3/4 (2026-12-10): el diseño pasa a ser 3/4 (Motion impreso, polipropileno fresado); con otro material vuelve a ser completo
+      const r0 = d.datos.receta ?? {};
+      const m34 = MATERIALES_34.find(m => m.id === v);
+      if (m34) { cambio.producto = m34.producto; if (!r0.tresCuartos) cambio.tresCuartos = { externo: 0.63, interno: 0.7, mezcla: 30, grosor: 0.9 }; }
+      else if (v && r0.tresCuartos) cambio.tresCuartos = null;
+      // material y método van juntos (2026-12-11): uno de EVA pasa el diseño a fresado EVA, uno de impresión a resina
+      if (!m34 && eva.some(m => m.id === v)) cambio.producto = 'eva_urbana';
+      else if (!m34 && resinas.some(m => m.id === v)) cambio.producto = 'resina';
       try { if (await guardarDatos(d, {}, cambio)) ponerMaterial?.(v); }
       catch (e) { alert('No se pudo guardar el material: ' + e.message); }
     });
-    cuerpo.querySelectorAll('[data-calzado]').forEach(inp => inp.onchange = async () => {
-      const d = pac.disenos[+inp.dataset.calzado], v = inp.value.replace(/\s+/g, ' ').trim().slice(0, 60);
-      inp.value = v;
-      try { await guardarDatos(d, { tipoCalzado: v }); } catch (e) { alert('No se pudo guardar el tipo de calzado: ' + e.message); }
+    // tipo de calzado (2026-12-11): desplegable con la lista y "Otro" que abre la casilla para escribirlo
+    cuerpo.querySelectorAll('[data-calzado]').forEach(sel => {
+      const i = +sel.dataset.calzado, inp = cuerpo.querySelector(`[data-calzado-otro="${i}"]`);
+      const guardar = async () => {
+        const v = valorCalzado(sel, inp);
+        try { await guardarDatos(pac.disenos[i], { tipoCalzado: v }); } catch (e) { alert('No se pudo guardar el tipo de calzado: ' + e.message); }
+      };
+      sel.onchange = () => {
+        verCalzado(sel, inp);
+        if (sel.value === CALZADO_OTRO) { inp.focus(); if (inp.value.trim()) guardar(); } else guardar();
+      };
+      inp.onchange = () => { vaciarCalzado(sel, inp); guardar(); };
+      inp.onblur = () => vaciarCalzado(sel, inp);   // Otro sin escribir nada: vuelve la lista
     });
     cuerpo.querySelectorAll('[data-abrir]').forEach(b => b.onclick = () => abrirProyecto(disenador, pac.disenos[+b.dataset.abrir].ruta));
     cuerpo.querySelectorAll('[data-duplicar]').forEach(b => b.onclick = () => {
@@ -403,6 +459,60 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
     if (esEse(pendiente?.p)) { pendiente = null; clearTimeout(tGuardar); }
     if (esEse(proyecto)) { proyecto = null; pintarCabecera(); }
   }
+  // Un paciente entero a la Papelera: cada diseño como en eliminarProyecto (así queda Papelera/<diseñador>/<paciente>/
+  // <diseño>) y después lo que quede suelto en la carpeta del paciente (si había otros archivos, también se copian)
+  async function eliminarPaciente(dis, pac) {
+    for (const d of pac.disenos) await eliminarProyecto(dis, d.ruta);
+    if (!pac.carpeta) return;
+    const dirDis = await carpetaEn(raiz, ['Diseños', dis]), h = await dirDis.getDirectoryHandle(pac.carpeta);
+    let hay = false; for await (const _ of h.entries()) { hay = true; break; }
+    if (hay) await copiarCarpeta(h, await carpetaEn(raiz, ['Papelera', dis, pac.carpeta], true));
+    await dirDis.removeEntry(pac.carpeta, { recursive: true });
+  }
+  // Renombrar un paciente: la carpeta del paciente y la de cada diseño ("Paciente - fecha") pasan a llevar el nombre
+  // nuevo, y también el paciente de cada proyecto.json. El navegador no deja renombrar carpetas: se copia todo a la
+  // carpeta nueva y recién al final se quitan las de antes (si algo falla a mitad, lo de antes queda entero).
+  // Los STL, hojas y recetas ya exportados conservan su nombre de archivo.
+  async function renombrarPaciente(dis, pac, nuevo) {
+    antesDeSalir?.(); await guardarYa();   // lo pendiente del diseño abierto va primero
+    const dirDis = await carpetaEn(raiz, ['Diseños', dis]);
+    // solo cambian mayúsculas: en Windows es la misma carpeta, así que se pasa por una carpeta temporal
+    const soloMayus = mismoNombre(pac.nombre, nuevo), tmp = `${nuevo} (renombrando)`;
+    const destino = await dirDis.getDirectoryHandle(soloMayus ? tmp : nuevo, { create: true });
+    const cambios = [];   // [ruta vieja, nombre de la carpeta del diseño nueva]
+    for (const d of pac.disenos) {
+      const nd = d.ruta.split('/').pop();
+      const nn = nd.toLocaleLowerCase('es').startsWith(pac.nombre.toLocaleLowerCase('es')) ? nuevo + nd.slice(pac.nombre.length) : nd;
+      const h = await destino.getDirectoryHandle(nn, { create: true });
+      await copiarCarpeta(d.dir, h);
+      const datos = await leerJSON(h, 'proyecto.json');
+      if (datos) { datos.paciente = nuevo; if (datos.receta) datos.receta.paciente = nuevo; await escribir(h, 'proyecto.json', JSON.stringify(datos, null, 2)); }
+      cambios.push([d.ruta, nn]);
+    }
+    if (pac.carpeta) {   // archivos sueltos en la carpeta del paciente
+      const h = await dirDis.getDirectoryHandle(pac.carpeta);
+      for await (const [n, x] of h.entries()) if (x.kind === 'file') { const w = await (await destino.getFileHandle(n, { create: true })).createWritable(); await w.write(await x.getFile()); await w.close(); }
+    }
+    // todo copiado: se quita lo de antes
+    for (const d of pac.disenos) if (!d.ruta.includes('/')) await dirDis.removeEntry(d.ruta, { recursive: true });   // diseños de antes, sueltos
+    if (pac.carpeta) await dirDis.removeEntry(pac.carpeta, { recursive: true });
+    let final = destino;
+    if (soloMayus) {
+      final = await dirDis.getDirectoryHandle(nuevo, { create: true });
+      await copiarCarpeta(destino, final); await dirDis.removeEntry(tmp, { recursive: true });
+    }
+    // el diseño abierto, el escaneo en memoria y la carpeta del paciente recordada siguen al nombre nuevo
+    for (const [vieja, nn] of cambios) {
+      const nueva = nuevo + '/' + nn;
+      if (proyecto?.disenador === dis && proyecto.carpeta === vieja) {
+        proyecto.carpeta = nueva; proyecto.dir = await final.getDirectoryHandle(nn);
+        proyecto.datos.paciente = nuevo; if (proyecto.datos.receta) proyecto.datos.receta.paciente = nuevo;
+      }
+      await renombrarProyecto?.(dis + '/' + vieja, dis + '/' + nueva, nuevo);
+    }
+    if (paciente && mismoNombre(paciente, pac.nombre)) paciente = nuevo;
+    pintarCabecera();
+  }
   async function abrirProyecto(dis, carpeta) {
     antesDeSalir?.(); await guardarYa();   // lo pendiente del proyecto anterior va a su carpeta, no a este
     const h = await carpetaEn(raiz, ['Diseños', dis, ...carpeta.split('/')]), datos = await leerJSON(h, 'proyecto.json');
@@ -421,13 +531,43 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
   // `pendiente` = { p: proyecto al que pertenece, receta }: así un cambio que espera nunca se escribe en otro
   // proyecto abierto después (auditoría 2026-11-16)
   let tGuardar = null, pendiente = null;
+  // Escribe en la carpeta del diseño. Si el acceso guardado ya no la encuentra (NotFoundError: OneDrive la volvió a
+  // crear al sincronizar, o se movió, renombró o eliminó, por ejemplo desde otra pestaña), se la busca de nuevo por su
+  // ruta y se reintenta una vez; si de verdad ya no está, el mensaje dice qué hacer (Ernesto, 2026-12-03).
+  // Ruta muy larga (2026-12-03): Windows no deja pasar de 260 caracteres en total y la carpeta de un diseño ya ocupa
+  // ~190 (OneDrive + carpeta compartida + diseñador + paciente + diseño). Con el nombre completo del archivo (paciente,
+  // material, calzado, talla) se pasaba y Chrome daba NotFoundError. Si la carpeta sí está, se acorta el comienzo del
+  // nombre (se conserva el final: " izq.stl", " receta.json"...) hasta que entre. Devuelve el nombre con que quedó.
+  const finalNombre = n => n.match(/( (izq|der|receta|hoja))?\.[A-Za-z0-9]+$/)?.[0] ?? '';
+  async function escribirEnProyecto(p, nombre, cuerpo) {
+    try { await escribir(p.dir, nombre, cuerpo); return nombre; }
+    catch (e) { if (e?.name !== 'NotFoundError') throw e; }
+    // ¿está la carpeta? (si OneDrive la volvió a crear, el acceso viejo ya no sirve: se la busca por su ruta)
+    let dir = null;
+    try { if (raiz) dir = await carpetaEn(raiz, ['Diseños', p.disenador, ...p.carpeta.split('/')]); } catch { /* ya no está */ }
+    if (!dir) throw new Error(`no se encontró la carpeta de este diseño ("${p.carpeta}"): se eliminó, se movió o se le cambió el nombre, quizá desde otra pestaña. Vuelva a abrir el diseño desde Inicio (si se eliminó, está en la Papelera).`);
+    p.dir = dir;
+    try { await escribir(dir, nombre, cuerpo); return nombre; }
+    catch (e) { if (e?.name !== 'NotFoundError') throw e; }
+    // la carpeta está pero el archivo no entra: ruta demasiado larga
+    const fin = finalNombre(nombre), cuerpoNombre = nombre.slice(0, nombre.length - fin.length);
+    for (const largo of [60, 45, 32, 20, 10]) {
+      if (cuerpoNombre.length <= largo) continue;
+      let c = cuerpoNombre.slice(0, largo);
+      if (cuerpoNombre[largo] !== ' ' && c.lastIndexOf(' ') > 0) c = c.slice(0, c.lastIndexOf(' '));   // sin cortar palabras
+      const corto = c.trim() + fin;
+      try { await escribir(dir, corto, cuerpo); return corto; }
+      catch (e) { if (e?.name !== 'NotFoundError') throw e; }
+    }
+    throw new Error(`la ruta de la carpeta de este diseño es demasiado larga para Windows (más de 260 caracteres) y "${nombre}" no entra ni acortado.`);
+  }
   async function guardarYa() {
     clearTimeout(tGuardar); if (!pendiente) return;
     const { p, receta } = pendiente; pendiente = null;
     if (!p) return;
     const d = p.datos;
     d.receta = receta; d.modificado = new Date().toISOString(); if (receta.paciente) d.paciente = receta.paciente;
-    try { await escribir(p.dir, 'proyecto.json', JSON.stringify(d, null, 2)); if (p === proyecto) $('proyectoActual').title = 'Guardado ' + fechaCorta(d.modificado); }
+    try { await escribirEnProyecto(p, 'proyecto.json', JSON.stringify(d, null, 2)); if (p === proyecto) $('proyectoActual').title = 'Guardado ' + fechaCorta(d.modificado); }
     catch (e) { mensaje('No se pudo guardar el proyecto: ' + e.message, false); }
     pintarCabecera();
   }
@@ -442,13 +582,13 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
   // Archivos que se generan (STL, hoja, receta): van a la carpeta del proyecto. Sin proyecto no se guarda.
   async function guardarArchivo(nombre, cuerpo) {
     if (!proyecto) throw new Error('primero abra o cree el proyecto del paciente en Inicio (los archivos se guardan en su carpeta)');
-    await escribir(proyecto.dir, nombre, cuerpo);
+    return escribirEnProyecto(proyecto, nombre, cuerpo);
   }
   async function exportado(archivos) {
     if (!proyecto) return;
     const d = proyecto.datos; d.estado = 'Exportado'; d.exportes = [...(d.exportes ?? []), { fecha: new Date().toISOString(), archivos }];
     d.modificado = new Date().toISOString();
-    await escribir(proyecto.dir, 'proyecto.json', JSON.stringify(d, null, 2));
+    await escribirEnProyecto(proyecto, 'proyecto.json', JSON.stringify(d, null, 2));
   }
 
   // ---- Cola de fresado (módulo Fresado, beta; Ernesto 2026-11-23) ----
@@ -482,6 +622,42 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
     return { leer, escribir: escribirItem, quitar, guardarGcode, enviar };
   }
   const colaFresado = crearCola('Fresado', 'fresado'), colaImpresion = crearCola('Impresion', 'impresa');
+
+  // ---- Reportes de problemas (2026-12-07, app/reportes.js): Reportes/<id>.json y Reportes/<id> vista.png ----
+  const reportes = {
+    dir: () => carpetaEn(raiz, ['Reportes'], true),
+    async leer() {
+      if (!raiz) return [];
+      const d = await reportes.dir(), r = [];
+      for await (const [n, h] of d.entries()) {
+        if (h.kind !== 'file' || !n.endsWith('.json')) continue;
+        try { const j = JSON.parse(await (await h.getFile()).text()); if (j?.id) r.push(j); } catch { /* archivo dañado o a medio sincronizar: se salta */ }
+      }
+      return r;
+    },
+    async guardar(r, imagen = null) {
+      if (!raiz) throw new Error('primero elija la carpeta de trabajo en Inicio (ahí se guardan los reportes)');
+      const d = await reportes.dir();
+      if (imagen) await escribir(d, `${r.id} vista.png`, await (await fetch(imagen)).blob());
+      await escribir(d, r.id + '.json', JSON.stringify(r, null, 2));
+    },
+    async imagen(id) {
+      try { return URL.createObjectURL(await (await (await reportes.dir()).getFileHandle(`${id} vista.png`)).getFile()); } catch { return null; }
+    },
+  };
+  // los pendientes se cuentan en la pestaña "Reportes" de Inicio
+  async function contarReportes() {
+    const b = document.querySelector('[data-inicio-vista="reportes"] .rep-cuenta'); if (!b) return;
+    const n = raiz ? (await reportes.leer().catch(() => [])).filter(r => r.estado !== 'resuelto').length : 0;
+    b.textContent = n || ''; b.hidden = !n;
+  }
+  // "Abrir el diseño" de un reporte: si ya no está (se eliminó o movió), se avisa en vez de fallar
+  async function abrirDisenoDeReporte(dis, carpeta) {
+    try { await carpetaEn(raiz, ['Diseños', dis, ...carpeta.split('/')]); }
+    catch { alert(`El diseño de este reporte ya no está en Diseños\\${dis}\\${carpeta.replace(/\//g, '\\')}.\n\nSi se eliminó, está en la carpeta Papelera de la carpeta compartida.`); return; }
+    if (proyecto?.disenador === dis && proyecto?.carpeta === carpeta) { mostrar(false); mensaje(`Diseño del reporte: ${proyecto.datos.paciente} (${dis}), ya estaba abierto.`); return; }
+    await abrirProyecto(dis, carpeta);
+  }
   const enviarACola = colaFresado.enviar, enviarAColaImpresion = colaImpresion.enviar;
 
   // al volver a Inicio desde un diseño se ven los diseños de ese paciente
@@ -492,6 +668,8 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
 
   return {
     guardarArchivo, exportado, alCambiar, guardarAhora, enviarACola, enviarAColaImpresion,
+    // reporte de un problema (app/reportes.js): se guarda en Reportes de la carpeta compartida
+    enviarReporte: async (r, imagen) => { await reportes.guardar(r, imagen); contarReportes(); },
     // "Añadir a la biblioteca" desde el diseño (necesita la carpeta de trabajo)
     agregarABiblioteca: async def => {
       if (!raiz) throw new Error('primero elija la carpeta de trabajo en Inicio');
@@ -524,7 +702,7 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
       if (!proyecto) return;
       await guardarYa();   // lo que esperaba guardarse va primero (así no se escribe una receta vieja)
       proyecto.datos.tipoCalzado = String(v ?? '').slice(0, 60);
-      await escribir(proyecto.dir, 'proyecto.json', JSON.stringify(proyecto.datos, null, 2));
+      await escribirEnProyecto(proyecto, 'proyecto.json', JSON.stringify(proyecto.datos, null, 2));
     },
     carpetaProyecto: () => proyecto ? `${raiz?.name ?? ''}\\Diseños\\${proyecto.disenador}\\${proyecto.carpeta.replace(/\//g, '\\')}` : null,
   };

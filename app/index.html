@@ -188,7 +188,7 @@
   .barra button { height: 30px; border: 0; background: transparent; padding: 0 10px; border-radius: 5px; }
   .barra button:hover, .barra button.activo { background: #e9eff8; color: var(--acento-2); }
   .barra .sep { width: 1px; background: var(--linea); margin: 4px 2px; }
-  .barra button[data-ver-pie]:not(.activo), .barra #verMuestraBarra:not(.activo), .barra #verEscaneoBarra:not(.activo) { color: #9aa3af; text-decoration: line-through; }
+  .barra button[data-ver-pie]:not(.activo), .barra #verMuestraBarra:not(.activo), .barra #verEscaneoBarra:not(.activo), .barra #verPisoBarra:not(.activo) { color: #9aa3af; text-decoration: line-through; }
   .visor canvas.cubo-vistas { position: absolute; inset: auto; top: 56px; right: 12px; left: auto; bottom: auto; width: 120px; height: 120px; cursor: grab; touch-action: none; z-index: 3; }
   #capa { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   /* la muestra se mezcla multiplicando: el papel blanco no tapa la plantilla, solo se ve el trazo */
@@ -226,7 +226,8 @@
   .elemento .posicion .cab-pie { text-align: center; font-size: 11.5px; }
   .elemento .centrar { height: 24px; font-size: 12px; padding: 0 8px; margin-top: 6px; color: var(--suave); }
   .juntos { margin-top: 8px; }
-  .combos { display: grid; grid-template-columns: 1fr auto auto 32px; gap: 4px; margin-top: 8px; }
+  .combos { display: grid; grid-template-columns: 1fr 1fr 32px; gap: 4px; margin-top: 8px; }
+  .combos select { grid-column: 1 / -1; width: 100%; min-width: 0; }  /* en su propia fila: se lee el nombre completo (2026-12-11) */
   .combos button { height: 32px; padding: 0 8px; font-size: 13px; }
   .visor.moviendo canvas#lienzo { cursor: move; }
   .visor.borrando canvas#lienzo { cursor: crosshair; }
@@ -286,6 +287,10 @@
   /* si el visor es angosto, las herramientas bajan una fila para no pisar las vistas */
   @media (max-width: 1240px) { .herramientas { top: 54px; } .leyenda { top: 98px; } }
   @media (max-width: 820px) { main { grid-template-columns: 1fr; height: auto; } .visor { height: 60vh; } }
+  /* 2026-12-05 (Ernesto): al poner el margen para pulir se bajaba toda la ventana. En pantalla grande la página
+     ocupa justo la ventana: lo que flota en el visor no alarga la página y la ventana no se corre nunca
+     (el panel izquierdo sigue bajando solo). */
+  @media (min-width: 821px) { html, body { overflow: hidden; } main { overflow: clip; } }
 </style>
 <!-- estética (2026-11-16): quitar esta línea vuelve al aspecto anterior -->
 <link rel="stylesheet" href="estilo.css">
@@ -304,8 +309,10 @@
       <button data-inicio-vista="maquinas">Máquinas</button>
       <button data-inicio-vista="fresado">Fresado <span class="etq-beta">beta</span></button>
       <button data-inicio-vista="impresion">Impresión <span class="etq-beta">beta</span></button>
+      <button data-inicio-vista="reportes">Reportes <span class="rep-cuenta" hidden></span></button>
     </nav>
     <span id="inicioCarpeta" class="inicio-carpeta"></span>
+    <button class="reportar" data-reportar title="Mandar a Ernesto un error: qué pasó, cómo llegó y cómo debería solucionarse">⚑ Reportar problema</button>
     <button id="inicioVolver" class="primario" hidden>Volver al diseño</button>
   </div>
   <div id="inicioCuerpo" class="inicio-cuerpo"></div>
@@ -316,6 +323,7 @@
   <span id="proyectoActual" class="proyecto-actual sin-proyecto">Sin proyecto (no se guarda)</span>
   <a href="orden.html" target="_blank" rel="noopener" id="irIndicacion" title="Armar la indicación con clics y generar el PDF que el programa lee">Indicación del doctor <span class="etq-beta">beta</span></a>
   <span class="estado" id="estado">Cargando…</span>
+  <button class="reportar" data-reportar title="Mandar a Ernesto un error: qué pasó, cómo llegó y cómo debería solucionarse (si hay un diseño abierto, va vinculado a él)">⚑ Reportar problema</button>
   <span class="historial">
     <button id="deshacer" title="Deshacer (Ctrl+Z)" disabled>↶ Deshacer</button>
     <button id="rehacer" title="Rehacer (Ctrl+Y)" disabled>↷ Rehacer</button>
@@ -362,8 +370,8 @@
       <!-- archivos de la carpeta que parecían muestras y no se pudieron leer (2026-12-02) -->
       <p id="muestrasNoLeidas" class="aviso-muestra" hidden></p>
       <div id="datosMuestra" hidden>
-        <div id="filaListaMuestras" class="posicion" style="grid-template-columns: 70px 1fr; margin-top:8px" hidden>
-          <label for="listaMuestras">Muestra</label><select id="listaMuestras"></select>
+        <div id="filaListaMuestras" class="posicion" style="grid-template-columns: 70px minmax(0, 1fr); margin-top:8px" hidden>
+          <label for="listaMuestras">Muestra</label><select id="listaMuestras" style="width:100%; min-width:0"></select>
         </div>
         <!-- varias muestras en la carpeta (2026-12-02): un diseño del paciente por cada una -->
         <button id="disenoPorMuestra" class="ancho-total" style="margin-top:6px" hidden title="Crea en Inicio un diseño de este paciente por cada otra muestra de la carpeta, igual a este pero con su muestra">Un diseño por cada muestra…</button>
@@ -393,15 +401,53 @@
     </section>
     <section data-en="base">
       <h2>Plantilla</h2>
-      <div class="fila ancha"><label for="medidaDesde">Medida desde</label><select id="medidaDesde" title="Guía de tallas: el largo sale del cuadro según la talla. Muestra o escaneo: el largo sale del pie o de la muestra.">
-        <option value="guia">Guía de tallas</option><option value="muestra">Muestra o escaneo</option></select></div>
-      <div class="fila ancha"><label for="producto">Método de producción</label><select id="producto" title="Como LutraCAD: el módulo 3 es EVA (fresado) o Imprimir (impresión 3D)."></select></div>
+      <!-- 2026-12-10 (Ernesto): lo primero es el método de producción: fresado EVA, impresión en resina o plantilla 3/4.
+           Con 3/4 se elige aparte el material (Motion o Polipropileno) en "Material de la 3/4" -->
+      <div class="fila ancha"><label for="metodo">Método de producción</label><select id="metodo" title="Fresado EVA o impresión 3D en resina (el módulo 3 es EVA o Imprimir). Plantilla 3/4: termina antes de los dedos; abajo se elige si se fresa en EVA o se imprime en resina."></select></div>
+      <!-- material de la 3/4 (2026-12-10): Motion (poliamida, impreso en la Fuse 30W) o Polipropileno (fresado); el #producto oculto sigue al material -->
+      <!-- 2026-12-11 (Ernesto): un solo "Material" según el método (EVA: Relax, Protection…; impresión 3D: Class TPU…;
+           3/4: Motion o Polipropileno). Es el mismo material de la lista de diseños en Inicio -->
+      <div class="fila ancha"><label for="materialPlantilla">Material</label><select id="materialPlantilla" title="El material de la plantilla. Cambia con el método de producción y es el mismo que se ve en Inicio, en la lista de diseños del paciente."></select></div>
+      <!-- tipo de calzado (Ernesto, 2026-12-11): el mismo de Inicio; va en el nombre de los archivos -->
+      <div class="fila ancha"><label for="calzadoSel">Tipo de calzado</label><span class="calzado-ctrl"><select id="calzadoSel" title="Va en el nombre de los archivos. Es el mismo que se ve en Inicio, en la lista de diseños del paciente."></select>
+        <input type="text" id="calzadoOtro" maxlength="60" placeholder="Escriba el calzado" aria-label="Otro tipo de calzado" hidden></span></div>
+      <div class="fila ancha" id="filaMaterial34" hidden style="display:none"><label for="material34">Material de la 3/4</label><select id="material34" title="Motion: poliamida, se imprime en la Formlabs Fuse 30W (módulo Imprimir). Polipropileno: se fresa (módulo de fresado)."></select></div>
+      <select id="producto" hidden aria-hidden="true" tabindex="-1"></select>
       <!-- tipo de diseño con botones, como LutraCAD: un clic elige (Ernesto, 2026-11-16); el desplegable queda oculto -->
       <div class="fila tipo-diseno"><span class="etiqueta" id="etTipoDiseno">Tipo de diseño</span>
         <div class="botones-tipo" role="radiogroup" aria-labelledby="etTipoDiseno" id="botonesTipo"></div>
         <select id="tipoDiseno" hidden aria-hidden="true" tabindex="-1"></select></div>
       <div class="fila ancha"><label for="horma">Horma</label><select id="horma" title="Forma de la plantilla según el calzado. Una horma delgada o estándar pone ese tipo de diseño."></select></div>
-      <!-- 2026-11-21 (Ernesto): sin la fila "Cuadro de tallas"; el cuadro (Hombre, Dama, EU) se elige arriba de la lista de tallas -->
+    </section>
+    <!-- 2026-11-19 (Ernesto): fuera de 3. EVA/Imprimir y 4. Exportar, donde ya no se edita -->
+    <!-- 2026-11-19 (Ernesto): solo en 2. Diseño (antes también en 1. Base) -->
+    <section data-en="diseno" class="medidas-alturas">
+      <h2 id="tituloMedidas">Medidas y alturas</h2>
+      <!-- Plantilla 3/4 (Ernesto, 2026-12-10; en 2. Diseño desde el mismo día, se elige en Base → Método de producción): como el diseño 3/4 de LutraCAD, con su "Frente delgado". La talla sigue
+           siendo la del pie completo; solo se corta adelante, en diagonal -->
+      <details class="caja-opcion" id="cajaTresCuartos" hidden><summary><span class="co-titulo">Plantilla 3/4</span><span class="co-estado" id="estadoTresCuartos">no</span></summary>
+        <div class="co-cuerpo">
+          <label class="interruptor" style="display:none"><input type="checkbox" id="tresCuartosActivo" role="switch"><span class="int-pista" aria-hidden="true"></span> Plantilla 3/4 (termina antes de los dedos)</label>
+          <!-- forma (2026-12-10, con la 3/4 de LutraCAD): llena o cascarón de espesor parejo -->
+          <div class="fila"><label for="tcForma">Forma</label><select id="tcForma" title="Llena: la cara de abajo es la base de siempre (plana o curva). Cascarón: espesor parejo, la cara de abajo copia la de arriba y debajo del arco y la copa queda hueco (como en LutraCAD).">
+            <option value="llena">Llena (base de siempre)</option><option value="cascaron">Cascarón (espesor parejo)</option></select></div>
+          <div class="fila" id="filaTcEspesor"><label for="tcEspesor">Espesor del cascarón</label><span class="campo"><input type="number" id="tcEspesor" min="1" max="6" step="0.1" value="2"><span class="unidad">mm</span></span></div>
+          <!-- nervaduras (2026-12-10, como las 3/4 de PA11 de antes): solo con cascarón -->
+          <label class="interruptor" id="filaTcNervaduras" title="Como las 3/4 de PA11: de la mitad del largo hasta el frente, de lado a lado, la plantilla va llena hasta 3,2 mm y por debajo lleva ranuras de lado a lado cada 5,5 mm que la comen hasta 1,5 mm. La cara de arriba no cambia."><input type="checkbox" id="tcNervaduras" role="switch"><span class="int-pista" aria-hidden="true"></span> Nervaduras por debajo</label>
+          <!-- corte (2026-12-10): diagonal como LutraCAD o redondeado como las 3/4 de PA11 -->
+          <div class="fila"><label for="tcCorte">Corte</label><select id="tcCorte" title="Diagonal: recto en diagonal con las esquinas redondeadas (como LutraCAD). Redondeado: una curva abombada hacia adelante con esquinas anchas (como las 3/4 de PA11 de antes).">
+            <option value="diagonal">Diagonal</option><option value="redondeado">Redondeado</option></select></div>
+          <div class="fila"><label for="tcExterno">Termina, lado externo</label><span class="campo"><input type="number" id="tcExterno" min="50" max="85" step="0.5" value="63"><span class="unidad">%</span></span></div>
+          <div class="fila"><label for="tcInterno">Termina, lado interno</label><span class="campo"><input type="number" id="tcInterno" min="50" max="88" step="0.5" value="70"><span class="unidad">%</span></span></div>
+          <label class="interruptor"><input type="checkbox" id="tcFrente" role="switch" checked><span class="int-pista" aria-hidden="true"></span> Frente delgado</label>
+          <div class="fila"><label for="tcMezcla">Distancia de mezcla</label><span class="campo"><input type="number" id="tcMezcla" min="5" max="50" step="1" value="30"><span class="unidad">mm</span></span></div>
+          <div class="fila"><label for="tcGrosor">Grosor</label><span class="campo"><input type="number" id="tcGrosor" min="0.5" max="3" step="0.1" value="0.9"><span class="unidad">mm</span></span></div>
+          <p class="nota" id="notaTresCuartos">Porcentaje del largo de la talla, desde el talón: el corte va en diagonal detrás de las cabezas de los metatarsianos, más largo del lado interno. Con frente delgado, en la distancia de mezcla la plantilla baja en curva hasta el grosor en el corte, sin escalón. El talón, la copa y el arco no cambian. Cascarón: la plantilla tiene el mismo espesor en toda la cara (medido perpendicular a la superficie) y por debajo sigue la forma de arriba. Sin frente delgado, la punta queda cortada con el espesor del antepié. Corte redondeado: el frente es una curva abombada, como las 3/4 de PA11 de antes. Nervaduras (solo con cascarón): de la mitad del largo hasta el frente, de lado a lado, la plantilla va llena hasta 3,2 mm y por debajo lleva ranuras de lado a lado que la comen hasta 1,5 mm, como las 3/4 de PA11. Donde el frente delgado ya dejó la plantilla más fina, no se notan.</p>
+        </div></details>
+      <!-- 2026-12-11 (Ernesto): "Medida desde" y "Talla" pasan de 1. Base a aquí, junto al largo, que es donde se edita la medida.
+           2026-11-21: sin la fila "Cuadro de tallas"; el cuadro (Hombre, Dama, EU) se elige arriba de la lista de tallas -->
+      <div class="fila ancha"><label for="medidaDesde">Medida desde</label><select id="medidaDesde" title="Guía de tallas: el largo sale del cuadro según la talla. Muestra o escaneo: el largo sale del pie o de la muestra.">
+        <option value="guia">Guía de tallas</option><option value="muestra">Muestra o escaneo</option></select></div>
       <div class="fila ancha"><span class="etiqueta" id="etTalla">Talla</span>
         <select id="talla" hidden aria-hidden="true" tabindex="-1"></select>
         <select id="cuadro" hidden aria-hidden="true" tabindex="-1"></select>
@@ -409,7 +455,22 @@
           <button type="button" class="st-boton" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="etTalla"><span class="st-actual"></span><span class="st-flecha" aria-hidden="true">▾</span></button>
           <ul class="st-lista" role="listbox" aria-labelledby="etTalla" hidden></ul>
         </div></div>
-      <!-- Margen para pulir (Ernesto, 2026-11-19): desplegable con interruptor, como "Aplanar el antepié" de LutraCAD.
+      <div class="fila"><label for="largo">Largo</label><span class="campo"><input type="number" id="largo" min="150" max="360" step="0.5"><span class="unidad">mm</span></span>
+        <p class="auto nota-largo" id="notaLargo" hidden></p></div>
+      <div class="fila"><label for="anchoAntepie">Ancho antepié</label><span class="campo"><input type="number" id="anchoAntepie" min="40" max="140" step="0.5"><span class="unidad">mm</span></span>
+        <!-- 2026-12-11 (Ernesto): casillas ocultas; el ancho se edita en el número y vuelve a automático al cambiar de talla -->
+        <label class="auto" style="display:none"><input type="checkbox" id="anchoAuto" checked> Proporcional al largo</label><input type="hidden" id="ancho"></div>
+      <div class="fila"><label for="anchoTalon">Ancho talón</label><span class="campo"><input type="number" id="anchoTalon" min="30" max="110" step="0.5"><span class="unidad">mm</span></span>
+        <label class="auto" style="display:none"><input type="checkbox" id="anchoTalonAuto" checked> Como la horma</label></div>
+      <div class="fila"><label for="copa">Copa</label><span class="campo"><input type="number" id="copa" min="4" max="25" step="0.5"><span class="unidad">mm</span></span></div>
+      <!-- tipo de arco con botones (Ernesto, 2026-11-16); clic en el alto de arco lo desbloquea para escribirlo a mano -->
+      <div class="fila tipo-diseno"><span class="etiqueta" id="etTipoArco">Tipo de arco</span>
+        <div class="botones-tipo tres" role="radiogroup" aria-labelledby="etTipoArco" id="botonesArco"></div>
+        <select id="tipoArco" hidden aria-hidden="true" tabindex="-1"></select></div>
+      <div class="fila"><label for="arco">Alto de arco</label><span class="campo"><input type="number" id="arco" min="4" max="35" step="0.5"><span class="unidad">mm</span></span></div>
+      <p id="avisoArcoSube" class="aviso-muestra" hidden></p>
+      <div class="fila"><label for="antepie">Antepié (espesor)</label><span class="campo"><input type="number" id="antepie" min="0.8" max="6" step="0.1"><span class="unidad">mm</span></span></div>
+      <!-- Margen para pulir (Ernesto, 2026-11-19; en 2. Diseño desde 2026-12-11, antes en Base): desplegable con interruptor, como "Aplanar el antepié" de LutraCAD.
            Alarga solo la punta; el largo de arriba sigue siendo el de la talla -->
       <details class="caja-opcion" id="cajaMargen"><summary><span class="co-titulo">Margen para pulir</span><span class="co-estado" id="estadoMargen">no</span></summary>
         <div class="co-cuerpo">
@@ -419,32 +480,16 @@
           <div class="fila"><label for="margenTalon">Retropié (costados y atrás)</label><span class="campo"><input type="number" id="margenTalon" min="0" max="10" step="0.5" value="0"><span class="unidad">mm</span></span></div>
           <p class="nota">Se suma para pulir al armar (muestras en EVA o impresas), con guía de tallas o con muestra. El borde sale como una banda seguida: a los costados del retropié y atrás del talón, la medida del retropié; a los costados del antepié y en la punta, las del antepié; en el arco pasa suave de una a otra. El relieve no cambia.</p>
         </div></details>
-    </section>
-    <!-- 2026-11-19 (Ernesto): fuera de 3. EVA/Imprimir y 4. Exportar, donde ya no se edita -->
-    <!-- 2026-11-19 (Ernesto): solo en 2. Diseño (antes también en 1. Base) -->
-    <section data-en="diseno" class="medidas-alturas">
-      <h2 id="tituloMedidas">Medidas y alturas</h2>
-      <div class="fila"><label for="largo">Largo</label><span class="campo"><input type="number" id="largo" min="150" max="360" step="0.5"><span class="unidad">mm</span></span>
-        <p class="auto nota-largo" id="notaLargo" hidden></p></div>
-      <div class="fila"><label for="anchoAntepie">Ancho antepié</label><span class="campo"><input type="number" id="anchoAntepie" min="40" max="140" step="0.5"><span class="unidad">mm</span></span>
-        <label class="auto"><input type="checkbox" id="anchoAuto" checked> Proporcional al largo</label><input type="hidden" id="ancho"></div>
-      <div class="fila"><label for="anchoTalon">Ancho talón</label><span class="campo"><input type="number" id="anchoTalon" min="30" max="110" step="0.5"><span class="unidad">mm</span></span>
-        <label class="auto"><input type="checkbox" id="anchoTalonAuto" checked> Como la horma</label></div>
-      <div class="fila"><label for="copa">Copa</label><span class="campo"><input type="number" id="copa" min="4" max="25" step="0.5"><span class="unidad">mm</span></span></div>
-      <!-- tipo de arco con botones (Ernesto, 2026-11-16); clic en el alto de arco lo desbloquea para escribirlo a mano -->
-      <div class="fila tipo-diseno"><span class="etiqueta" id="etTipoArco">Tipo de arco</span>
-        <div class="botones-tipo tres" role="radiogroup" aria-labelledby="etTipoArco" id="botonesArco"></div>
-        <select id="tipoArco" hidden aria-hidden="true" tabindex="-1"></select></div>
-      <div class="fila"><label for="arco">Alto de arco</label><span class="campo"><input type="number" id="arco" min="4" max="35" step="0.5"><span class="unidad">mm</span></span></div>
-      <p id="avisoArcoSube" class="aviso-muestra" hidden></p>
-      <div class="fila"><label for="antepie">Antepié (espesor)</label><span class="campo"><input type="number" id="antepie" min="0.8" max="6" step="0.1"><span class="unidad">mm</span></span></div>
       <details class="mas-ajustes" id="masAjustes"><summary>Más ajustes</summary>
         <div class="fila"><label for="arcoPos">Ubicación del arco</label><span class="campo"><input type="number" id="arcoPos" min="28" max="52" step="1"><span class="unidad">%</span></span>
           <label class="auto"><input type="checkbox" id="arcoPosAuto" checked> Como la horma (% del largo desde el talón)</label></div>
+        <!-- largo del arco (Ernesto, 2026-12-04): el arco siempre es una loma pareja; esto la abre o la cierra -->
+        <div class="fila"><label for="largoArco">Largo del arco</label><span class="campo"><input type="number" id="largoArco" min="60" max="160" step="5" value="100"
+          title="100 % = como la horma. Más de 100 abre la loma del arco (más larga y suave); menos la cierra. La cima y el alto no cambian."><span class="unidad">%</span></span></div>
         <div class="fila"><label for="canto">Canto del borde</label><span class="campo"><input type="number" id="canto" min="0.8" max="4" step="0.1"><span class="unidad">mm</span></span></div>
       </details>
       <div class="fila" id="filaContacto" hidden><label for="contactoPct">Contacto con el pie</label><span class="campo"><input type="number" id="contactoPct" min="0" max="100" step="5" value="100"><span class="unidad">%</span></span>
-        <label class="auto"><input type="checkbox" id="contactoActivo" checked> Arco igual al escaneo (contacto total; 100 % = copia la planta del pie)</label>
+        <label class="auto" title="Contacto total: el arco copia la planta del pie del escaneo (100 % = igual al pie)"><input type="checkbox" id="contactoActivo"> Arco en base al escaneo</label>
         <label class="auto">Forma del arco <select id="contactoForma"><option value="natural" selected>Natural (alisada)</option><option value="fiel">Fiel al escaneo</option></select></label></div>
       <!-- Propuesta del arco desde el escaneo (Ernesto, 2026-12-01): alto de arco y mover ápice que más se parecen al pie -->
       <div id="filaPropuestaArco" hidden>
@@ -478,6 +523,11 @@
       <!-- 2026-11-19 (Ernesto): ventana con los dibujos de los elementos, como LutraCAD; la lista queda oculta y la usa la ventana -->
       <button id="abrirElementos" class="ancho-total boton-agregar" aria-haspopup="dialog">+ Agregar elemento…</button>
       <select id="agregarElemento" hidden aria-hidden="true" tabindex="-1"><option value="">+ Agregar elemento…</option></select>
+      <!-- dibujar una zona a mano (2026-11-22); de la barra del 3D pasa aquí, con un botón por uso (Ernesto, 2026-12-11) -->
+      <div class="dz-botones" role="group" aria-label="Dibujar una descarga o una prótesis">
+        <button type="button" data-zona-nueva="descarga" aria-pressed="false" title="Descarga hueca: hunde la plantilla dentro del contorno que dibuje. Clic para poner puntos; clic en el primero o Enter para cerrar, Retroceso borra el último, Esc cancela (tecla Z)">Descarga</button>
+        <button type="button" data-zona-nueva="relleno" aria-pressed="false" title="Prótesis: sube la plantilla dentro del contorno que dibuje, por ejemplo donde faltan dedos. Clic para poner puntos; clic en el primero o Enter para cerrar, Retroceso borra el último, Esc cancela">Prótesis</button>
+      </div>
       <div class="combos">
         <select id="combinacion" aria-label="Combinaciones guardadas"><option value="">Combinaciones guardadas…</option></select>
         <button id="aplicarCombo" title="Poner los elementos de la combinación elegida">Aplicar</button>
@@ -542,7 +592,7 @@
         <button id="enviarCola" hidden title="Manda este par a la cola de fresado (Inicio → Fresado), para fresarlo junto con otros en un mismo taco">Enviar a cola de fresado</button>
         <!-- 2026-11-24 (Ernesto): módulo Impresión (beta): varias plantillas de resina en la cinta y un solo G-code -->
         <button id="enviarColaImpresion" hidden title="Manda este par a la cola de impresión (Inicio → Impresión), para imprimirlo junto con otros en la impresora de cinta">Enviar a cola de impresión <span class="etq-beta">beta</span></button>
-        <button id="hojaDiseno">Hoja del diseño (imprimir / PDF)</button>
+        <button id="hojaDiseno" title="BETA: el formato de la hoja todavía se está definiendo. Revisarla antes de usarla.">Hoja del diseño (imprimir / PDF) <span class="etq-beta">beta</span></button>
         <button id="guardarReceta">Guardar receta</button>
         <button id="abrirReceta">Abrir receta…</button>
         <input type="file" id="archivoReceta" accept=".json,application/json,.pdf,application/pdf" hidden>
@@ -559,10 +609,9 @@
     <div class="leyenda" id="leyenda" hidden></div>
     <div class="herramientas" role="toolbar" aria-label="Herramientas">
       <button data-herr="medir" title="Clic en la plantilla para ver la altura en ese punto">Medir</button>
-      <button data-herr="regla" title="Regla: clic en un punto y clic en otro para ver la distancia en mm (tecla R). Con Mayús la línea queda recta en la vista; Esc cancela.">Regla</button>
+      <button data-herr="regla" title="Regla: clic en un punto y clic en otro para ver la distancia en mm (tecla R). Con Mayús la línea queda recta en la vista; Esc apaga la regla.">Regla</button>
       <button id="lineaCorte" hidden title="Editar la línea de corte (el contorno de la plantilla), como en LutraCAD">Línea de corte</button>
       <button data-herr="corte" title="Clic en la plantilla para ver su perfil a lo ancho y a lo largo por ese punto">Corte</button>
-      <button data-herr="zona" title="Dibujar una zona a mano: relleno (prótesis de dedos) o descarga hueca. Clic para poner puntos; clic en el primero o Enter para cerrar, Retroceso borra el último, Esc cancela (tecla Z)">Dibujar zona</button>
       <button data-herr="mapa" title="Pintar la plantilla según su altura">Mapa de alturas</button>
       <button data-herr="ajuste" title="Pintar dónde la plantilla toca, deja hueco o presiona el pie del escaneo" hidden>Ajuste al pie</button>
       <button id="borrarMedidas" hidden>Borrar medidas</button>
@@ -573,6 +622,7 @@
       <span class="sep"></span>
       <button data-ver-pie="izq" class="activo" title="Mostrar u ocultar el pie izquierdo">👁 Izquierdo</button>
       <button data-ver-pie="der" class="activo" title="Mostrar u ocultar el pie derecho">👁 Derecho</button>
+      <button id="verPisoBarra" class="activo" aria-pressed="true" title="Mostrar u ocultar la línea del contorno en el piso: de costado se ve dónde empieza la plantilla desde abajo">👁 Piso</button>
       <button id="verEscaneoBarra" class="activo" aria-pressed="true" title="Mostrar u ocultar el escaneo del pie sobre la plantilla" hidden>👁 Escaneo</button>
       <button id="verMuestraBarra"class="activo" aria-pressed="true" title="Mostrar u ocultar la muestra debajo de la plantilla (se ve en la vista Arriba)" hidden>👁 Muestra</button>
     </div>
@@ -590,7 +640,7 @@
     <div class="accion-corte" id="panelZona" hidden>
       <div class="pp-cab"><b id="pzNombre">Zona</b><button id="pzCerrar" title="Dejar de elegir la zona (Esc)" aria-label="Cerrar">×</button></div>
       <div class="modos-corte pz-tipos" role="group" aria-label="Tipo de zona">
-        <button data-tipo-zona="relleno" title="Sube la plantilla en la zona: relleno de dedos que faltan (prótesis)">Relleno</button>
+        <button data-tipo-zona="relleno" title="Sube la plantilla en la zona: relleno de dedos que faltan (prótesis)">Prótesis (relleno)</button>
         <button data-tipo-zona="descarga" title="Hunde la plantilla en la zona (descarga hueca), sin pasar del espesor mínimo">Descarga hueca</button>
       </div>
       <p id="pzAyuda"></p>

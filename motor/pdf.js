@@ -25,7 +25,10 @@ export async function imagenDePDF(buf) {
   const img = imgs.reduce((a, c) => (c.W * c.H > a.W * a.H ? c : a));
   const ppi = img.W / anchoPag, dpi = Math.round(ppi / 10) * 10;
   if (dpi < 100 || dpi > 1200) throw new Error('la imagen no ocupa la hoja (no es una muestra escaneada)');
-  const { dic, datos, W, H } = img;
+  const { dic, W, H } = img;
+  // 2026-12-10 (muestras que mandan los doctores, hechas con ReportLab): la imagen viene además en ASCII85
+  // (/Filter [ /ASCII85Decode /FlateDecode ]): primero se pasa a bytes y después sigue como siempre
+  const datos = /\/ASCII85Decode|\/A85\b/.test(dic) ? deASCII85(img.datos) : img.datos;
   let bmp;
   if (/\/DCTDecode/.test(dic)) {
     bmp = await createImageBitmap(new Blob([datos], { type: 'image/jpeg' }));
@@ -54,6 +57,29 @@ export async function imagenDePDF(buf) {
     });
   } else throw new Error('la imagen del PDF tiene un formato que todavía no se lee');
   return { bmp, ppmm: dpi / 25.4, ancho: W, alto: H };
+}
+
+// ASCII85: cada 5 letras (de "!" a "u") son 4 bytes; "z" son 4 ceros; termina en "~>". Se saltan los espacios.
+export function deASCII85(t) {
+  const out = []; let g = [];
+  const vaciar = n => { // n letras juntadas (2 a 5): se completan con "u" y salen n - 1 bytes
+    while (g.length < 5) g.push(84);
+    let v = 0; for (const c of g) v = v * 85 + c;
+    const bytes = [(v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255];
+    for (let k = 0; k < n - 1; k++) out.push(bytes[k]);
+    g = [];
+  };
+  let i = 0; if (t[0] === 60 && t[1] === 126) i = 2;   // "<~" al comienzo
+  for (; i < t.length; i++) {
+    const c = t[i];
+    if (c === 126) break;                               // "~>"
+    if (c <= 32) continue;
+    if (c === 122 && !g.length) { out.push(0, 0, 0, 0); continue; }   // "z"
+    if (c < 33 || c > 117) throw new Error('la imagen del PDF tiene un ASCII85 dañado');
+    g.push(c - 33); if (g.length === 5) vaciar(5);
+  }
+  if (g.length) vaciar(g.length);
+  return Uint8Array.from(out);
 }
 
 function latin1(b) {

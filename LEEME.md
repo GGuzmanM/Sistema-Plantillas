@@ -629,6 +629,8 @@ Enter cierra, Retroceso borra el último, Esc cancela. Clic en una zona la elige
 por defecto) o Descarga hueca (hunde; 3 mm, nunca deja menos de 1 mm de piso), borde suave, copiar al otro pie,
 redibujar y eliminar (Supr). Se guarda en la receta como `zonas` ({ pie, tipo, puntos [[x, y]] mm como se ve, altura,
 borde }); el motor la aplica después del margen (paso 5 de `generar`) y devuelve `distZonas` para pintarla.
+Desde el 2026-12-11 ya no está en la barra del 3D: se prende en 2. Diseño → Elementos, con un botón
+para Descarga y otro para Prótesis (relleno). La tecla Z vale solo en 2. Diseño.
 Zonas, 2.ª vuelta (2026-11-22): una zona cerrada se arrastra entera (agarrándola por adentro, sin cambiar su forma) o
 de a un punto (los puntos blancos de la elegida); la plantilla se recalcula al soltar. Con zonas la malla lleva 80
 anillos en vez de 44 y las esquinas del dibujo se redondean hasta 2,5 mm: la pared de una descarga angosta ya no sale

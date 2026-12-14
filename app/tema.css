@@ -248,6 +248,7 @@ table.proyectos tbody tr:hover td, table.proyectos tbody tr:hover { background: 
 .maq-form { padding: 10px 14px; gap: 6px; }
 .maq-nombre { grid-template-columns: auto minmax(0, 340px); justify-content: start; font-size: 13px; }
 .maq-nombre input { height: 28px !important; }
+.maq-beta { margin: 0; padding: 6px 10px; border: 1px solid #e8c56a; border-radius: 6px; background: #fff7e0; color: #6b4e00; font-size: 12.5px; }
 .maq-grupos { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 8px; }
 .maq-grupo { padding: 4px 10px 8px; gap: 3px; }
 .maq-grupo legend { font-size: 10.5px; }
@@ -354,3 +355,61 @@ table.proyectos tbody tr:hover td, table.proyectos tbody tr:hover { background: 
 .propuesta-arco .pa-nota { color: var(--suave); }
 .propuesta-arco .pa-aviso { color: var(--ambar); }
 .propuesta-arco .pa-botones { display: flex; gap: 6px; }
+
+/* Reportes de problemas (2026-12-07, app/reportes.js): botón "⚑ Reportar problema", su ventana y la bandeja en Inicio */
+button.reportar { height: 30px; padding: 0 12px; border-radius: 8px; background: #fff; border: 0.5px solid var(--linea-2); color: #9a3412; font-weight: 500; cursor: pointer; white-space: nowrap; }
+button.reportar:hover { background: #fff7ed; border-color: #fdba74; }
+.inicio-barra button.reportar { margin-left: 8px; }
+.rep-cuenta { display: inline-block; min-width: 18px; height: 18px; line-height: 18px; padding: 0 5px; margin-left: 4px; border-radius: 9px; background: #dc2626; color: #fff; font-size: 11px; font-weight: 600; text-align: center; vertical-align: 1px; }
+.rep-cuenta[hidden] { display: none; }
+.ventana-reporte { border: 0; border-radius: 14px; padding: 18px 20px; width: min(600px, calc(100% - 32px)); max-height: calc(100vh - 40px); box-shadow: 0 20px 60px rgba(0,0,0,.25); color: var(--tinta); }
+.ventana-reporte::backdrop { background: rgba(10,16,40,.35); }
+.rep-form { display: grid; gap: 10px; }
+.rep-form h3 { margin: 0; font-size: 17px; }
+.rep-intro, .rep-nota { margin: -4px 0 2px; color: var(--suave); font-size: 13px; }
+.rep-form > label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.rep-form label small { font-weight: 400; color: var(--tercero); }
+.rep-form input[type=text], .rep-form textarea, .rep-form select { font: inherit; font-weight: 400; font-size: 13.5px; padding: 7px 9px; border: 0.5px solid var(--linea-2); border-radius: 8px; background: #fff; color: var(--tinta); resize: vertical; }
+.rep-form input:focus, .rep-form textarea:focus, .rep-form select:focus { border-color: #7fb7ff; outline: 3px solid rgba(0, 122, 255, .22); }
+.rep-form label.rep-check { display: block; font-weight: 400; line-height: 1.4; }
+.rep-form label.rep-check input { margin: 0 6px 0 0; vertical-align: -2px; }
+.rep-mini { max-width: 180px; max-height: 110px; border: 0.5px solid var(--linea); border-radius: 8px; background: #fafafa; }
+.rep-auto { font-size: 12.5px; color: var(--suave); }
+.rep-auto summary { cursor: pointer; }
+.rep-auto ul, .rep-auto ol { margin: 6px 0; padding-left: 20px; max-height: 180px; overflow: auto; }
+.rep-auto li span { color: var(--tercero); font-variant-numeric: tabular-nums; margin-right: 4px; }
+.rep-auto pre { margin: 2px 0 4px; white-space: pre-wrap; font-size: 11.5px; color: var(--tinta); }
+.rep-error { margin: 0; padding: 6px 8px; border-radius: 8px; background: #fef2f2; color: #b91c1c; font-size: 13px; }
+.rep-pie { display: flex; justify-content: flex-end; gap: 8px; }
+.rep-pie button { height: 34px; padding: 0 14px; border-radius: 8px; border: 0.5px solid var(--linea-2); background: #fff; cursor: pointer; font: inherit; }
+.rep-pie button.primario { background: var(--tinta); color: #fff; border-color: var(--tinta); }
+.rep-pie button:disabled { opacity: .6; cursor: default; }
+.rep-filtros { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--gris-2); margin-left: auto; }
+.rep-filtros button { height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--suave); cursor: pointer; font: inherit; font-size: 13px; }
+.rep-filtros button.activo { background: #fff; color: var(--tinta); box-shadow: 0 0.5px 2px rgba(0,0,0,.12); }
+.rep-lista { display: grid; gap: 10px; max-width: 980px; }
+.rep-item { background: #fff; border: 0.5px solid var(--linea); border-left: 4px solid #d4d4d8; border-radius: 12px; padding: 12px 14px; }
+.rep-item.grav-frena { border-left-color: #f59e0b; }
+.rep-item.grav-bloquea { border-left-color: #dc2626; }
+.rep-item.est-resuelto { border-left-color: #22c55e; opacity: .85; }
+.rep-cab { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.rep-titulo { font-size: 14.5px; flex: 1 1 300px; }
+.rep-meta { color: var(--tercero); font-size: 12.5px; }
+.rep-estado { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 10px; background: #fee2e2; color: #b91c1c; }
+.rep-estado.est-revision { background: #fef3c7; color: #92400e; }
+.rep-estado.est-resuelto { background: #e3f6e8; color: #15803d; }
+.rep-diseno { margin: 8px 0 4px; font-size: 13px; color: var(--suave); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.rep-diseno button { height: 28px; padding: 0 12px; border-radius: 7px; }
+.rep-item > details > summary { cursor: pointer; font-size: 12.5px; color: var(--suave); margin-top: 4px; }
+.rep-item h4 { margin: 10px 0 2px; font-size: 12px; font-weight: 600; color: var(--tercero); text-transform: uppercase; letter-spacing: .03em; }
+.rep-texto { margin: 0; white-space: pre-wrap; font-size: 13.5px; }
+.rep-texto.vacio { color: var(--tercero); font-style: italic; }
+.rep-img { max-width: 100%; max-height: 320px; border: 0.5px solid var(--linea); border-radius: 8px; background: #fafafa; }
+.rep-tec { font-size: 11px; color: var(--tercero); word-break: break-all; }
+.rep-respuesta { display: grid; grid-template-columns: 170px 1fr auto; gap: 8px; align-items: end; margin-top: 12px; padding-top: 10px; border-top: 0.5px solid var(--linea); }
+.rep-respuesta label { display: grid; gap: 3px; font-size: 12px; color: var(--suave); }
+.rep-respuesta select, .rep-respuesta textarea { font: inherit; font-size: 13px; padding: 6px 8px; border: 0.5px solid var(--linea-2); border-radius: 8px; background: #fff; resize: vertical; }
+.rep-respuesta button { height: 32px; padding: 0 14px; border-radius: 8px; border: 0.5px solid var(--linea-2); background: #fff; cursor: pointer; }
+.rep-respuesta small { grid-column: 1 / -1; color: var(--tercero); font-size: 11.5px; }
+.rep-vacio, .rep-cargando { color: var(--tercero); padding: 20px; }
+@media (max-width: 820px) { header button.reportar { padding: 0 8px; font-size: 0; } header button.reportar::before { content: '⚑'; font-size: 14px; } .rep-respuesta { grid-template-columns: 1fr; } }

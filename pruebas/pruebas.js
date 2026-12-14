@@ -370,7 +370,8 @@ for (const lado of ['izq', 'der']) {
   {
     const m = bib.hormas.find(x => x.id === 'guia_tallas'), b = bib.hormas.find(x => x.id === m.base);
     const h = prepararHorma(await leer('../biblioteca/' + b.archivo), b.ref, b.op);
-    const g = generar(h, { largo: 268, canto: 1.2, lado: 'izq', copa: 13, antepie: 2, arco: 20.1, arcoPos: m.valores.arcoPos });
+    // la horma tal cual (formaArco 'horma'): el STL de referencia tiene el arco de LutraCAD, no la loma pareja (2026-12-04)
+    const g = generar(h, { largo: 268, canto: 1.2, lado: 'izq', copa: 13, antepie: 2, arco: 20.1, arcoPos: m.valores.arcoPos, formaArco: 'horma' });
     const buf = await (await fetch('../biblioteca/hormas/referencias/guia_de_talla_L_optimizada_v2.stl')).arrayBuffer(), dv = new DataView(buf), nt = dv.getUint32(80, true);
     const R = 0.5, X0 = -146, Y0 = -1, NX = 186, NY = 542, Hm = new Float32Array(NX * NY).fill(-1);
     for (let t = 0; t < nt; t++) {
@@ -428,7 +429,8 @@ for (const lado of ['izq', 'der']) {
   // Mesa de trabajo (2026-11-19, Inicio → Máquinas): la de fábrica da el mismo G-code de siempre; giro, dejar de más
   // arriba, contorno apagado y corte más afuera cambian lo que corresponde
   const { opcionesGcode, MESAS_FABRICA } = await import('../app/maquinas.js');
-  const fab = gcodeEVA(gi, gd, { ...opcionesGcode(MESAS_FABRICA[0], 26), nombre: 'prueba' });
+  // 2026-12-04: los avances salen de la mesa (de fábrica, acabado 6600); con 6000 da el G-code de siempre
+  const fab = gcodeEVA(gi, gd, { ...opcionesGcode({ ...MESAS_FABRICA[0], fAcabado: 6000 }, 26), nombre: 'prueba' });
   const zMax = t => Math.max(...t.split('\n').filter(l => /^G01 X.* Z/.test(l)).map(l => +l.match(/Z(-?[\d.]+)/)[1]));
   const otra = gcodeEVA(gi, gd, { ...opcionesGcode({ ...MESAS_FABRICA[0], husillo: 18000, sobreespesor: 0.5, contorno: false }, 26), nombre: 'prueba' });
   const afuera = gcodeEVA(gi, gd, { ...opcionesGcode({ ...MESAS_FABRICA[0], margenContorno: 3 }, 26), nombre: 'prueba' });
@@ -445,8 +447,9 @@ for (const lado of ['izq', 'der']) {
   {
     // cero como en LutraCAD: lado X− y lado Y− del bloque (la esquina) y arriba; contorno con su velocidad y su G-code
     const mesa = { ...MESAS_FABRICA[0], inicio: '(({nombre}))\n%\nG90 G17 G21\nM03 S{S}\nM08', final: 'M09\nM5\nM30\n%', espera: 3, trasladarG00: true, decimales: 3,
-      ceroModoX: 'menos', ceroModoY: 'menos', ceroModoZ: 'arriba', desbaste: 8, entradaContorno: 6, antesContorno: '(CONTORNO)\nM00', despuesContorno: '(FIN CONTORNO)' };
-    const op = { ...opcionesGcode(mesa, 26, { cortar: 1500, relieve: 6000, contorno: 1200 }), nombre: 'tecnico' }, t = gcodeEVA(gi, gd, op), T = t.texto.trim().split('\n');
+      ceroModoX: 'menos', ceroModoY: 'menos', ceroModoZ: 'arriba', desbasteTipo: 'niveles', desbaste: 8, desbastePaso: 0.5, desbasteSobre: 0, entradaContorno: 6, antesContorno: '(CONTORNO)\nM00', despuesContorno: '(FIN CONTORNO)',
+      fEntrada: 1500, fAcabado: 6000, fContorno: 1200 };
+    const op = { ...opcionesGcode(mesa, 26), nombre: 'tecnico' }, t = gcodeEVA(gi, gd, op), T = t.texto.trim().split('\n');
     const iC = T.indexOf('(CONTORNO)'), contF = T.slice(iC).filter(l => /^F\d/.test(l) && l !== 'F14400' && l !== 'F900');
     const okContorno = iC > 0 && T[iC + 1] === 'M00' && T[iC - 1] === 'G00 Z29.000' && contF.length > 0 && contF.every(l => l === 'F1200') && T.indexOf('(FIN CONTORNO)') === T.length - 5;
     const okIni = okContorno && T.slice(0, 6).join('|') === '((tecnico))|%|G90 G17 G21|M03 S24000|M08|G04 P3' && T.slice(-4).join('|') === 'M09|M5|M30|%';
@@ -456,10 +459,32 @@ for (const lado of ['izq', 'der']) {
     const [x0, x1] = rango('X'), [y0, y1] = rango('Y'), [z0, z1] = rango('Z');
     const okCero = x0 > 0 && x1 < 350 && y0 > 0 && y1 < 260 && z0 > -26 && z1 <= 29.0001;
     const okDec = T.filter(l => /^G01 X/.test(l)).every(l => /X-?\d+\.\d{3}\b/.test(l));
-    const sinDesb = gcodeEVA(gi, gd, { ...op, desbaste: 0 }), rev = revisarTrayecto(gi, gd, t.texto, { ...op, hasta: t.inicioContorno });
-    const okDesb = t.lineas > sinDesb.lineas * 1.5 && t.minutos > sinDesb.minutos && Math.max(rev.izq.mm, rev.der.mm) < 0.06;
+    const sinDesb = gcodeEVA(gi, gd, { ...op, desbasteTipo: 'ninguno' }), rev = revisarTrayecto(gi, gd, t.texto, { ...op, hasta: t.inicioContorno });
+    const okDesb = t.lineas > sinDesb.lineas * 1.2 && t.minutos > sinDesb.minutos && Math.max(rev.izq.mm, rev.der.mm) < 0.06;
     const okTec = okIni && okG0 && okCero && okDec && okDesb;
     prueba('Mesa de trabajo: ajustes del técnico', okTec, `contorno con F1200 y su G-code antes y después: ${okContorno ? 'sí' : 'no'}; inicio y final propios con pausa: ${okIni ? 'sí' : 'no'}; traslados en G00: ${okG0 ? 'sí' : 'no'}; cero corrido a la esquina y arriba: ${okCero ? 'sí' : 'no'}; 3 decimales: ${okDec ? 'sí' : 'no'}; desbaste de 8 mm: ${t.lineas} líneas (sin desbaste ${sinDesb.lineas}), ≈${Math.round(t.minutos)} min (sin desbaste ${Math.round(sinDesb.minutos)}), la bola entra ${n2(Math.max(rev.izq.mm, rev.der.mm, 0))} mm`);
+  }
+  // 2026-12-03 (Ernesto: que la configuración dé un G-code como el de Aspire, "prueba (3).nc": 12 min en la VX1R): la mesa
+  // "estilo Aspire" hace desbaste paralelo solo en la mitad del talón, acabado offset, contorno desde la piel de 2 mm en
+  // vueltas de 9,5 con entrada y salida en arco (G2/G3) por el talón, formato compacto (G0/G1 modales, F en la línea),
+  // aproximación a 1,5 mm sobre el bloque, vuelve a X0 Y0 y M30. La bola no entra, el tiempo en la máquina queda cerca de
+  // los 12 min de Aspire y con menos líneas que la mesa de LutraCAD. Una mesa guardada antes (dos Z del contorno y
+  // desbaste de una sola cifra) sigue igual.
+  {
+    const { migrarMesa } = await import('../app/maquinas.js');
+    const asp = MESAS_FABRICA.find(x => x.id === 'vx1r_aspire'), opA = { ...opcionesGcode(asp, 30), nombre: 'aspire' };
+    const a = gcodeEVA(gi, gd, opA), A = a.texto.trim().split('\n'), revA = revisarTrayecto(gi, gd, a.texto, { ...opA, hasta: a.inicioContorno });
+    const zDe = l => +(l.match(/Z(-?[\d.]+)/)?.[1] ?? NaN);
+    // vueltas del contorno: la Z de cada bajada a F254
+    const vueltas = A.filter(l => /F254$/.test(l)).map(zDe);
+    const okForm = A[0] === '(aspire)' && A[3] === 'S24000M3' && A[4] === 'G0Z50.000' && A.slice(-3).join('|') === 'X0.000Y0.000|M5|M30' && !A.some(l => /^F\d/.test(l)) && A.some(l => /^G1Z[\d.]+F5000$/.test(l));
+    // 2026-12-04 (Ernesto): piel de 2 mm, vueltas de 14 → Z 16 y Z 2 en cada pie
+    const okCont = vueltas.length === 4 && vueltas.slice(0, 2).join('/') === '16/2' && A.filter(l => /^G[23]X/.test(l)).length >= 12 && A.some(l => /^G0Z31\.500$/.test(l));
+    // desbaste solo en la mitad del talón: lo que va a F1800 antes del acabado queda en X < 0
+    let xD = -Infinity, f = 0, x = 0, g = 0; for (const l of A.slice(0, a.inicioContorno)) { const G = l.match(/^G(\d)/); if (G) g = +G[1]; const F = l.match(/F(\d+)/); if (F) f = +F[1]; const X = l.match(/X(-?[\d.]+)/); if (X) x = +X[1]; if (f === 5000) break; if (g === 1 && f === 1800 && X && x > xD) xD = x; }
+    const vieja = migrarMesa({ id: 'x', zContorno1: 15, zContorno2: 1, desbaste: 4 }), okMig = vieja.piel === 1 && vieja.pasadaContorno === 14 && vieja.desbasteTipo === 'niveles';
+    const ok = !a.avisos.length && okForm && okCont && xD < 0.01 && Math.max(revA.izq.mm, revA.der.mm) < 0.06 && a.lineas < fab.lineas * 0.6 && a.minutosReales < 16 && okMig;
+    prueba('Mesa estilo Aspire (offset, contorno en arco, compacto)', ok, `${a.lineas} líneas (mesa LutraCAD ${fab.lineas}), ≈${n1(a.minutosReales)} min en la máquina (LutraCAD ≈${n1(fab.minutosReales)}); formato compacto con X0 Y0 y M30: ${okForm ? 'sí' : 'no'}; contorno a Z ${vueltas.slice(0, 2).join(' / ')} con arcos: ${okCont ? 'sí' : 'no'}; desbaste hasta X ${n1(xD)}; la bola entra ${n2(Math.max(revA.izq.mm, revA.der.mm, 0))} mm; mesa vieja migrada: ${okMig ? 'sí' : 'no'}`);
   }
   const tray = revisarTrayecto(gi, gd, r.texto, { hasta: r.inicioContorno });
   const Lc = r.texto.split('\n').slice(r.inicioContorno), bajadas = [];
@@ -475,9 +500,13 @@ for (const lado of ['izq', 'der']) {
   // filas distintas (Y) cortadas a F1800 en el relieve (los puntos intermedios no cuentan como filas)
   const filasLentas = new Set(r.texto.split('\n').slice(0, r.inicioContorno).reduce((a, l) => { if (/^F/.test(l)) a.f = l; else if (a.f === 'F1800' && /Y/.test(l) && /Z/.test(l)) a.y.push(Math.round(+l.match(/Y(-?[\d.]+)/)[1] * 2)); return a; }, { f: '', y: [] }).y).size;
   const { MATERIALES_FABRICA } = await import('../app/maquinas.js'), mat = id => MATERIALES_FABRICA.find(x => x.id === id);
+  // 2026-12-04 (Ernesto): los avances del material están en beta y no se usan: el acabado sale de la mesa (de fábrica
+  // 6600) aunque se elija Dynamic S50 (5400); con la mesa en 5400 sí cambia
   const dyn = gcodeEVA(gi, gd, { ...opcionesGcode(MESAS_FABRICA[0], 26, mat('dynamic')) }).texto, rel = gcodeEVA(gi, gd, { ...opcionesGcode(MESAS_FABRICA[0], 26, mat('relax')) }).texto;
-  const okVel = (r.texto.match(/^F6000$/gm) || []).length === 2 && minutos(lento.texto) > 2.5 * minutos(r.texto) && /^F5400$/m.test(dyn) && /^F6600$/m.test(rel) && minutos(dyn) > minutos(r.texto) && minutos(rel) < minutos(r.texto) && filasLentas >= 10 && filasLentas <= 20 && fab.texto === r.texto;
-  prueba('G-code: relieve más rápido (punto medio) y por material', okVel, `tiempo teórico ${n1(minutos(r.texto))} min a F6000 (todo a F1800 serían ${n1(minutos(lento.texto))}); Relax S20 ${n1(minutos(rel))}, Dynamic S50 ${n1(minutos(dyn))} min; ${filasLentas} filas a F1800 al entrar`);
+  const mesa54 = gcodeEVA(gi, gd, { ...opcionesGcode({ ...MESAS_FABRICA[0], fAcabado: 5400 }, 26, mat('relax')) }).texto;
+  const okVel = (r.texto.match(/^F6000$/gm) || []).length === 2 && minutos(lento.texto) > 2.5 * minutos(r.texto) && dyn === rel && /^F6600$/m.test(rel) && !/^F5400$/m.test(dyn) &&
+    /^F5400$/m.test(mesa54) && minutos(mesa54) > minutos(r.texto) && minutos(rel) < minutos(r.texto) && filasLentas >= 10 && filasLentas <= 20 && fab.texto === r.texto;
+  prueba('G-code: relieve más rápido y avances de la mesa (material en beta)', okVel, `tiempo teórico ${n1(minutos(r.texto))} min a F6000 (todo a F1800 serían ${n1(minutos(lento.texto))}); mesa de fábrica F6600 ${n1(minutos(rel))} min, igual con Relax o Dynamic: ${dyn === rel ? 'sí' : 'no'}; mesa en F5400 ${n1(minutos(mesa54))} min; ${filasLentas} filas a F1800 al entrar`);
   // Módulo Fresado (beta, Ernesto 2026-11-23): varias plantillas en un taco, un solo G-code. Un par de 200 mm acostado
   // (talón en X negativo) y un pie de 150 mm atravesado (girado 90°) en lo que sobra. La bola no entra en ninguna,
   // todo queda dentro del taco con 5 mm de margen desde el corte, y avisa si se juntan, se salen o el taco no alcanza.
@@ -687,8 +716,10 @@ for (const lado of ['izq', 'der']) {
 }
 
 // 26. Mover ápice (2026-11-19, Ernesto: el arco entero, también su comienzo): con 10 mm la cima y la mitad de la subida
-// (del lado del talón) se corren ~10 mm hacia los dedos; la copa del talón (antes del 12 %) y el antepié (después del
-// 65 %) no cambian; sólido cerrado y sin pliegues nuevos.
+// (del lado del talón) se corren ~10 mm hacia los dedos; la copa del talón (antes del 12 %) no cambia; sólido cerrado y
+// sin pliegues nuevos. 2026-12-05 (Ernesto: "siento que se deforma el arco"; con negativo "el degradado debería
+// retroceder también"): la loma se corre entera con su forma, también la bajada (+10 y −10 mm); el antepié cambia solo
+// esos mm más adelante (o más atrás) de donde terminaba el arco.
 {
   const L = 250, p0 = { largo: L, antepie: 1.5, copa: 10, arco: 20, lado: 'izq', acabado };
   const g0 = generar(horma, p0), g = generar(horma, { ...p0, moverApice: 10 });
@@ -698,14 +729,44 @@ for (const lado of ['izq', 'der']) {
     let ap = Math.round(0.25 * L); for (let k = ap; k <= 0.55 * L; k++) if (s[k] > s[ap]) ap = k;
     let mn = ap; for (let k = Math.round(0.12 * L); k < ap; k++) if (s[k] < s[mn]) mn = k;
     const mitad = (s[mn] + s[ap]) / 2; let k = ap; while (k > mn && s[k] > mitad) k--;
-    return { ap, sube: k };
+    // mitad de la bajada (hacia el antepié, al 80 %)
+    const fin = s[Math.round(0.8 * L)], mb = (fin + s[ap]) / 2; let kb = ap; while (kb < 0.8 * L && s[kb] > mb) kb++;
+    return { ap, sube: k, baja: kb };
   };
   const s0 = perfil(g0), s1 = perfil(g), a = lugares(s0), b = lugares(s1);
-  let fuera = 0; for (let k = 0; k <= L; k++) if (k < 0.1 * L || k > 0.67 * L) fuera = Math.max(fuera, Math.abs(s1[k] - s0[k]));
-  const rev = revisarSolido(solido(g)), l = lisura(g), l0 = lisura(g0);
-  const dA = b.ap - a.ap, dS = b.sube - a.sube;
-  const bien = Math.abs(dA - 10) <= 2 && Math.abs(dS - 10) <= 2 && fuera < 0.05 && rev.cerrado && l.pliegueArriba <= l0.pliegueArriba + 1;
-  prueba('Mover ápice: corre todo el arco', bien, `cima ${a.ap} → ${b.ap} mm (${dA}), mitad de la subida ${a.sube} → ${b.sube} mm (${dS}), copa y antepié cambian ${n2(fuera)} mm, ${rev.cerrado ? 'cerrado' : 'abierto'}, pliegues ${n1(l.pliegueArriba)} (antes ${n1(l0.pliegueArriba)})`);
+  const gN = generar(horma, { ...p0, moverApice: -10 }), sN = perfil(gN), c = lugares(sN);
+  let fuera = 0; for (let k = 0; k <= L; k++) if (k < 0.1 * L || k > 0.72 * L + 10) fuera = Math.max(fuera, Math.abs(s1[k] - s0[k]), Math.abs(sN[k] - s0[k]));
+  const rev = revisarSolido(solido(g)), l = lisura(g), l0 = lisura(g0), lN = lisura(gN);
+  const dA = b.ap - a.ap, dS = b.sube - a.sube, dB = b.baja - a.baja, nA = c.ap - a.ap, nB = c.baja - a.baja;
+  const bien = Math.abs(dA - 10) <= 2 && Math.abs(dS - 10) <= 2 && Math.abs(dB - 10) <= 2 && Math.abs(nA + 10) <= 2 && Math.abs(nB + 10) <= 2
+    && fuera < 0.05 && rev.cerrado && l.pliegueArriba <= l0.pliegueArriba + 1 && lN.pliegueArriba <= l0.pliegueArriba + 1;
+  prueba('Mover ápice: corre todo el arco', bien, `+10: cima ${a.ap} → ${b.ap} mm (${dA}), mitad de la subida ${dS}, de la bajada ${dB} · −10: cima ${nA}, bajada ${nB} · copa y antepié lejos cambian ${n2(fuera)} mm, ${rev.cerrado ? 'cerrado' : 'abierto'}, pliegues ${n1(l.pliegueArriba)} / ${n1(lN.pliegueArriba)} (antes ${n1(l0.pliegueArriba)})`);
+}
+
+// 26b. Mover ápice con contacto total (2026-12-11, reportes R-20261210-1641 y -1643: "en el izquierdo
+// sale bien, en el derecho sale mal"). Con un pie cuyo arco queda 4 mm más alto que la plantilla, el contacto lo copia;
+// al mover el ápice ±15 mm la cima con contacto se corre casi lo mismo que sin contacto (a 4 mm o menos), en los dos
+// pies. Antes el contacto dejaba el arco donde estaba el del pie: −15 corría la cima solo 6 mm y +15, 1 mm.
+{
+  const L = 250, p0 = { largo: L, antepie: 1.5, copa: 10, arco: 20, acabado };
+  const perfil = gg => { const s = new Array(L + 1).fill(0); for (let q = 0; q < gg.y.length; q++) { const k = Math.round(gg.y[q]); if (k >= 0 && k <= L) s[k] = Math.max(s[k], gg.z[q]); } return s; };
+  const cima = s => { let ap = Math.round(0.25 * L); for (let k = ap; k <= 0.55 * L; k++) if (s[k] > s[ap]) ap = k; return ap; };
+  const texto = []; let bien = true;
+  for (const lado of ['izq', 'der']) {
+    const s0 = perfil(generar(horma, { ...p0, lado })), c0 = cima(s0);
+    // planta del pie de prueba: el borde de la plantilla sin mover el ápice + una loma de 4 mm en su cima
+    const pie = (x, y) => { const k = Math.round(y); if (k < 0 || k > L) return null; return s0[k] + 4 * Math.exp(-(((y - c0) / 30) ** 2)); };
+    // como lo pide la pantalla con "Natural (alisada)"
+    const contacto = { altura: pie, pct: 1, interno: lado === 'izq' ? 1 : -1, largoPie: L, sx: 5, sy: 15, desde: 0.24, transicion: 0.1, hasta: 0.66, alisar: 25, alisarAncho: 6, extender: true, soloSubir: true };
+    for (const ap of [-15, 15]) {
+      const sin = cima(perfil(generar(horma, { ...p0, lado, moverApice: ap }))) - c0;
+      const g = generar(horma, { ...p0, lado, moverApice: ap, contacto }), s = perfil(g), con = cima(s) - c0, sube = s[cima(s)] - s0[c0];
+      const rev = revisarSolido(solido(g)), ok = Math.abs(con - sin) <= 4 && sube > 3 && rev.cerrado;
+      bien = bien && ok;
+      texto.push(`${lado} ${ap > 0 ? '+' : ''}${ap}: cima ${con > 0 ? '+' : ''}${con} mm con contacto (sin contacto ${sin > 0 ? '+' : ''}${sin}), sube ${n1(sube)} mm${rev.cerrado ? '' : ', ABIERTO'}`);
+    }
+  }
+  prueba('Mover ápice con contacto total: el arco del pie se corre con la cima', bien, texto.join(' · '));
 }
 
 // 27. Subir la copa no corre el arco (2026-11-19, Ernesto con Chimpunes: "cuando aumento la copa el arco se va para
@@ -722,6 +783,88 @@ for (const lado of ['izq', 'der']) {
     texto.push(`${m.nombre}: cima a ${cimas.join(' / ')} mm`);
   }
   prueba('Subir la copa no corre el arco', bien, texto.join(' · ') + ' (copa 10 / 14 / 18)');
+}
+
+// 28. El arco siempre es una loma pareja (REGLA de Ernesto, 2026-12-04: "siempre se mantenga esa forma curva", antes
+// en Chimpunes y Crocs subía desde el talón casi recto y bajaba curvo). En todas las hormas de la biblioteca y en una
+// muestra, con arco 16, 24 y 30: de la cima hacia cada lado el borde solo baja (sin escalones) y es una curva redonda:
+// donde cruza el 85, 70, 50, 30 y 15 % de lo que baja ese lado queda a menos de 2 mm de donde lo cruzaría una curva
+// coseno (una rampa recta se aparta); y la cima queda en el mismo lugar y con el mismo alto que copiando la horma (el
+// arco solo se mueve con Mover ápice, la línea de corte o la altura). La loma va del 12 % del largo (después de la copa
+// del talón) al 65 % (antes del antepié): se mide cada lado hasta ahí.
+{
+  const { hormaConContorno } = await import('../motor/plantilla.js');
+  const L = 244, texto = []; let bien = true;
+  // borde interno (pie izquierdo: x > 0), justo dentro del canto
+  const perfil = gg => {
+    const s = new Array(L + 1).fill(null);
+    for (let i = 0; i < gg.ns; i++) { const q = i * gg.nr + 1, k = Math.round(gg.y[q]); if (gg.x[q] > 0 && k >= 0 && k <= L) s[k] = Math.max(s[k] ?? -1, gg.z[q]); }
+    for (let k = 1; k <= L; k++) if (s[k] == null) s[k] = s[k - 1];
+    for (let k = L - 1; k >= 0; k--) if (s[k] == null) s[k] = s[k + 1];
+    return s;
+  };
+  const cima = s => { let ap = 40; for (let k = 40; k < 160; k++) if (s[k] > s[ap]) ap = k; return ap; };
+  // un lado de la loma, de la cima (a) hacia paso = ±1: si sube algo antes de bajar al 15 % (escalón), cuánto se aparta
+  // de una curva coseno (mm) y dónde cruza la mitad (mm desde la cima)
+  const NIV = [0.85, 0.7, 0.5, 0.3, 0.15], ac = h => Math.acos(2 * h - 1);
+  const lado = (s, a, paso) => {
+    const base = s[Math.round((paso < 0 ? 0.12 : 0.65) * L)];
+    const x = {}; let sube = 0;
+    for (let k = a + paso, i = 0; k > 0 && k < L && i < NIV.length; k += paso) {
+      sube = Math.max(sube, s[k] - s[k - paso]);
+      while (i < NIV.length && (s[k] - base) / (s[a] - base) <= NIV[i]) x[NIV[i++]] = Math.abs(k - a);
+    }
+    if (NIV.some(h => x[h] == null)) return { sube, dev: 99, mitad: 0 };
+    const w = x[0.15] - x[0.85];
+    const dev = Math.max(...NIV.map(h => Math.abs(x[h] - x[0.85] - w * (ac(h) - ac(0.85)) / (ac(0.15) - ac(0.85)))));
+    return { sube, dev, mitad: x[0.5] };
+  };
+  const casos = [];
+  for (const m of bib.hormas.filter(x => !x.oculta)) {
+    const b = m.base ? bib.hormas.find(x => x.id === m.base) : m; if (!b?.archivo) continue;
+    casos.push([m.nombre, prepararHorma(await leer('../biblioteca/' + b.archivo), b.ref, { ...b.op, copaLado: m.copaLado, relieve: m.relieve })]);
+  }
+  // muestra sintética: el contorno de la primera horma, 10 % más ancho, con el relieve de la última
+  { const h0 = casos[0][1], pts = []; for (let i = 0; i < h0.cont.n; i += 8) pts.push([h0.cont.x[i] * 1.1, h0.cont.y[i]]);
+    casos.push(['muestra (' + casos.at(-1)[0] + ')', hormaConContorno(casos.at(-1)[1], pts)]); }
+  for (const [nombre, h] of casos) {
+    const r = [];
+    for (const arco of [16, 24, 30]) {
+      const p = { largo: L, antepie: 1.5, copa: 10, arco, lado: 'izq' };
+      const s = perfil(generar(h, p)), s0 = perfil(generar(h, { ...p, formaArco: 'horma' })), a = cima(s), a0 = cima(s0);
+      const at = lado(s, a, -1), ad = lado(s, a, 1), viejo = Math.max(lado(s0, a0, -1).dev, lado(s0, a0, 1).dev);
+      const ok = Math.abs(a - a0) <= 3 && Math.abs(s[a] - s0[a0]) < 0.3 && Math.max(at.sube, ad.sube) < 0.05 && Math.max(at.dev, ad.dev) < 2;
+      bien = bien && ok;
+      r.push(`${arco}: curva a ${n1(Math.max(at.dev, ad.dev))} (antes ${n1(viejo)}) mm${ok ? '' : ` [cima ${a} vs ${a0}, alto ${n1(s[a])} vs ${n1(s0[a0])}]`}`);
+    }
+    texto.push(`${nombre} ${r.join(', ')}`);
+  }
+  // largo del arco: 1,25 abre la bajada y 0,8 la cierra, sin mover la cima
+  { const h = casos[0][1], p = { largo: L, antepie: 1.5, copa: 10, arco: 24, lado: 'izq' };
+    const n = k => { const s = perfil(generar(h, { ...p, largoArco: k })); return [cima(s), lado(s, cima(s), 1).mitad]; };
+    const [c1, n1_] = n(1), [cA, nA] = n(1.25), [cC, nC] = n(0.8), ok = nA > n1_ && nC < n1_ && Math.abs(cA - c1) <= 2 && Math.abs(cC - c1) <= 2;
+    bien = bien && ok; texto.push(`largo del arco 0,8 / 1 / 1,25: la bajada cruza la mitad a ${nC} / ${n1_} / ${nA} mm de la cima`); }
+  prueba('El arco es una loma pareja en todas las hormas', bien, texto.join(' · '));
+
+  // 29. Con la cuña interna de retropié el arco sigue siendo una loma pareja (Ernesto, 2026-12-05: "cuando se pone ese
+  // tipo de cuña interna siempre pasa ese detalle": la subida quedaba con escalón y ondas). La cuña sube el talón y se
+  // apaga a medida que sube el arco: del 12 % a la cima el borde no baja y es una curva coseno (< 2 mm, como la 28), y
+  // la cima queda en el mismo lugar y con el mismo alto que sin la cuña.
+  const { prepararElemento } = await import('../motor/plantilla.js');
+  const cunaInt = (await leer('../biblioteca/elementos.json')).elementos.find(e => e.id === 'cuna_int_retropie');
+  const elementos = [{ forma: prepararElemento(cunaInt), altura: cunaInt.altura }], texto2 = []; let bien2 = true;
+  for (const [nombre, h] of casos) {
+    const r = [];
+    for (const arco of [20, 26]) {
+      const p = { largo: L, antepie: 1.5, copa: 10, arco, lado: 'izq' };
+      const s0 = perfil(generar(h, p)), s = perfil(generar(h, { ...p, elementos })), a = cima(s), a0 = cima(s0), at = lado(s, a, -1);
+      const ok = Math.abs(a - a0) <= 3 && Math.abs(s[a] - s0[a0]) < 0.3 && at.sube < 0.05 && at.dev < 2;
+      bien2 = bien2 && ok;
+      r.push(`${arco}: curva a ${n1(at.dev)} mm, talón ${n1(s[Math.round(0.12 * L)])}${ok ? '' : ` [cima ${a} vs ${a0}, alto ${n1(s[a])} vs ${n1(s0[a0])}, escalón ${n1(at.sube)}]`}`);
+    }
+    texto2.push(`${nombre} ${r.join(', ')}`);
+  }
+  prueba('La cuña interna de retropié no deja escalón en el arco', bien2, texto2.join(' · ') + ' (copa 10)');
 }
 
 // 25. Caja del elemento en el diseño (Ernesto, 2026-11-19): con conUV el motor dice de qué (u, v) del elemento viene cada
@@ -747,6 +890,61 @@ for (const lado of ['izq', 'der']) {
   const nombre = `prueba_resina_240_${lado}.stl`;
   const r = await fetch('../salida/' + nombre, { method: 'PUT', body: aSTL(pies[lado].tri, nombre) });
   prueba(`Guardar ${nombre}`, r.status === 204, r.status === 204 ? 'guardado en la carpeta salida' : 'el servidor respondió ' + r.status);
+}
+
+// Muestra como silueta rellena (2026-12-02): una plantilla de zapato escaneada toda negra, con letras blancas
+// adentro, se lee como muestra y mide lo que mide la plantilla de donde se dibujó.
+{
+  const { analizarMuestra } = await import('../motor/muestra.js');
+  const largo = 270, g = generar(horma, { largo, antepie: 1.5, copa: 10, lado: 'izq' }), ppmm = 200 / 25.4;
+  const cv = document.createElement('canvas'); cv.width = Math.round(150 * ppmm); cv.height = Math.round((largo + 30) * ppmm);
+  const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
+  c.fillStyle = '#111'; c.beginPath();
+  for (let i = 0; i < g.ns; i++) { const q = i * g.nr; c.lineTo(cv.width / 2 + g.x[q] * ppmm, cv.height - (15 + g.y[q]) * ppmm); }
+  c.closePath(); c.fill();
+  c.save(); c.translate(cv.width / 2, cv.height - 60 * ppmm); c.rotate(-Math.PI / 2); c.fillStyle = '#eee'; c.font = `${Math.round(6 * ppmm)}px sans-serif`;
+  c.fillText('Marca Prueba', -20 * ppmm, 2 * ppmm); c.restore();
+  let r = null, error = '';
+  try { r = analizarMuestra(c.getImageData(0, 0, cv.width, cv.height), ppmm); } catch (e) { error = e.message; }
+  const ok = r && r.tinta === 'relleno' && Math.abs(r.largo - largo) < 3 && r.lado === 'izq';
+  prueba('Muestra como silueta rellena', !!ok, r ? `largo ${n1(r.largo)} mm (dibujada de ${largo}), ancho ${n1(r.ancho)} mm, pie ${r.lado}, tipo ${r.tinta}` : 'no se leyó: ' + error);
+}
+
+// La muestra es exacta (2026-12-07, Ernesto: "debe ser exacta la muestra"; el borde que vale es el de AFUERA de la
+// línea): el contorno de cada horma dibujado a 200 dpi con trazos de lápiz, lapicero azul y lápiz tenue, girado. El
+// largo y el ancho del antepié (60–80 %, en el eje del pie) del contorno leído y del borde prolijo quedan a menos de
+// 0,3 mm de la línea por fuera.
+{
+  const M = await import('../motor/muestra.js'), texto = []; let bien = true, peor = 0;
+  const ppmm = 200 / 25.4, W = Math.round(210 * ppmm), H = Math.round(320 * ppmm);
+  for (const m of bib.hormas.filter(x => x.archivo && x.id !== 'base_easycad')) {
+    let h; try { h = prepararHorma(await leer('../biblioteca/' + m.archivo), m.ref, m.op ?? {}); } catch { continue; }
+    const k = 290 / h.largo, pol = []; for (let i = 0; i < h.cont.n; i += 4) pol.push([h.cont.x[i] * k, h.cont.y[i] * k]);
+    // eje del pie como lo toma la lectura (PCA del área), con los dedos arriba
+    const dentro = (x, y) => { let c = false; for (let i = 0, j = pol.length - 1; i < pol.length; j = i++) { const [xi, yi] = pol[i], [xj, yj] = pol[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+    const P = []; for (let y = -5; y < 300; y += 0.7) for (let x = -70; x < 70; x += 0.7) if (dentro(x, y)) P.push([x, y]);
+    let mx = 0, my = 0; for (const [x, y] of P) { mx += x; my += y; } mx /= P.length; my /= P.length;
+    let sxx = 0, syy = 0, sxy = 0; for (const [x, y] of P) { sxx += (x - mx) ** 2; syy += (y - my) ** 2; sxy += (x - mx) * (y - my); }
+    const g = Math.PI / 2 - 0.5 * Math.atan2(2 * sxy, sxx - syy);
+    let Q = pol.map(([x, y]) => { const a = x - mx, b = y - my; return [a * Math.cos(g) - b * Math.sin(g), a * Math.sin(g) + b * Math.cos(g)]; });
+    const medir = C => { let a = Infinity, b = -Infinity; for (const [, y] of C) { a = Math.min(a, y); b = Math.max(b, y); }
+      const an = (f0, f1) => { let l = Infinity, u = -Infinity; for (const [x, y] of C) { const f = (y - a) / (b - a); if (f >= f0 && f <= f1) { l = Math.min(l, x); u = Math.max(u, x); } } return u - l; };
+      return { largo: b - a, ancho: an(0.6, 0.8), anchoAtras: an(0.1, 0.3) }; };
+    const v = medir(Q); if (v.anchoAtras > v.ancho) Q = Q.map(([x, y]) => [-x, -y]);
+    const verdad = medir(Q);
+    for (const [gr, color, giro] of [[0.6, '#999', 30], [0.6, '#2a4fd0', -10], [0.4, '#c0c0c0', 5]]) {
+      const cv = new OffscreenCanvas(W, H), c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+      c.translate(W / 2, H / 2); c.rotate(giro * Math.PI / 180); c.scale(ppmm, -ppmm); c.translate(0, -145);
+      c.beginPath(); pol.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.lineWidth = gr; c.strokeStyle = color; c.stroke();
+      const a = M.analizarMuestra(c.getImageData(0, 0, W, H), ppmm);
+      for (const C of [a.contorno, M.contornoProlijo(a.contorno, 'prolijo')]) {
+        const r = medir(C), e = Math.max(Math.abs(r.largo - verdad.largo - gr), Math.abs(r.ancho - verdad.ancho - gr));
+        peor = Math.max(peor, e); if (e >= 0.3) bien = false;
+      }
+    }
+    texto.push(`${m.id.replace('base_', '')} ${n1(verdad.largo)} × ${n1(verdad.ancho)}`);
+  }
+  prueba('La muestra es exacta (borde de afuera de la línea)', bien && texto.length > 0, `${texto.join(' · ')}; mayor diferencia ${peor.toFixed(2)} mm (tolerancia 0,3)`);
 }
 
 // Propuesta del arco desde el escaneo (2026-12-01): un "pie" que es la misma horma con otro alto de arco y el ápice
@@ -782,6 +980,102 @@ for (const lado of ['izq', 'der']) {
   }
   prueba('Propuesta del arco desde el escaneo', bien && texto.length > 0,
     texto.join(' · ') + ` · ${evals} plantillas en ${Math.round(performance.now() - t0)} ms`);
+}
+
+// Plantilla 3/4 (2026-12-10, como el diseño 3/4 de LutraCAD): termina en diagonal antes de los dedos (externo 63 %,
+// interno 70 % del largo de la talla) con el frente delgado (30 mm de mezcla hasta 0,9 mm). En resina y en EVA, los
+// dos pies: sólido cerrado, cada lado termina donde se pidió, el frente llega a 0,9 mm sin escalón y el talón, la
+// copa y el arco quedan iguales que en la plantilla completa. Con una barra metatarsal que pasa la línea, se avisa.
+{
+  const { prepararElemento } = await import('../motor/plantilla.js');
+  const tc = { externo: 0.63, interno: 0.7, mezcla: 30, grosor: 0.9 }, L = 250, texto = [];
+  let bien = true;
+  const casos = [['resina', { largo: L, antepie: 1.5, copa: 10, canto: 1.2, acabado }], ['EVA', { largo: L, antepie: 2, copa: 14, margenPunta: 5 }]];
+  for (const [nom, base] of casos) for (const lado of ['izq', 'der']) {
+    const g0 = generar(horma, { ...base, lado }), g = generar(horma, { ...base, lado, tresCuartos: tc });
+    const m0 = medidas(g0), m = medidas(g), rev = revisarSolido(solido(g)), l = lisura(g);
+    // hasta dónde llega cada lado por el borde de la plantilla completa (los puntos del contorno que siguen sobre él)
+    const borde0 = []; for (let i = 0; i < g0.ns; i++) borde0.push([g0.x[i * g0.nr], g0.y[i * g0.nr]]);
+    let yExt = 0, yInt = 0;
+    for (let i = 0; i < g.ns; i++) {
+      const q = i * g.nr, X = g.x[q], Y = g.y[q];
+      let d = Infinity; for (const [a, b] of borde0) d = Math.min(d, (a - X) ** 2 + (b - Y) ** 2);
+      if (d > 0.25 || Y < 0.4 * L) continue;
+      const interno = lado === 'der' ? X < 0 : X > 0;
+      if (interno) yInt = Math.max(yInt, Y); else yExt = Math.max(yExt, Y);
+    }
+    const apoyoEVA = nom === 'EVA' ? m.apoyo > 0.999 : true;
+    const ok = rev.cerrado && yExt <= tc.externo * L + 0.5 && yInt <= tc.interno * L + 0.5 && yInt > yExt + 10 &&
+      Math.abs(m.largo - tc.interno * L) < 6 && Math.abs(m.frente - 0.9) < 0.05 && Math.abs(m.copa - m0.copa) < 0.05 &&
+      Math.abs(m.arco - m0.arco) < 0.05 && Math.abs(m.antepie - m0.antepie) < 0.05 && m.canto >= Math.min(m0.canto, 1.19) &&
+      l.pliegueArriba < 12 && l.pliegueAbajo < 30 && l.quiebreContorno < 10 && apoyoEVA;
+    bien &&= ok;
+    texto.push(`${nom} ${lado}: ${ok ? 'bien' : 'MAL'} (largo ${n1(m.largo)} mm, externo hasta ${n1(yExt)} e interno hasta ${n1(yInt)} mm por el borde, ` +
+      `frente ${n2(m.frente)} mm, copa ${n2(m.copa)}/${n2(m0.copa)}, arco ${n2(m.arco)}/${n2(m0.arco)}, pliegues ${n1(l.pliegueArriba)}°/${n1(l.pliegueAbajo)}°, quiebre ${n1(l.quiebreContorno)}°, ${rev.cerrado ? 'cerrado' : rev.aristasMalas + ' aristas abiertas'})`);
+  }
+  const barra = (await leer('../biblioteca/elementos.json')).elementos.find(e => e.id === 'barra_metatarsal');
+  const gb = generar(horma, { ...casos[1][1], lado: 'izq', tresCuartos: tc, elementos: [{ forma: prepararElemento(barra), altura: 4 }] }), mb = medidas(gb);
+  const okB = gb.cortados.includes(0) && revisarSolido(solido(gb)).cerrado && Math.abs(mb.frente - 0.9) < 0.05;
+  bien &&= okB;
+  texto.push(`barra metatarsal de 4 mm en EVA: ${gb.cortados.includes(0) ? 'avisa que pasa la línea' : 'NO avisa'}, frente ${n2(mb.frente)} mm`);
+  prueba('Plantilla 3/4 (resina y EVA)', bien, texto.join(' · '));
+}
+
+// 3/4 en cascarón (2026-12-10, como la 3/4 de LutraCAD): espesor parejo de 2 mm; la cara de abajo sigue a la de arriba
+// y debajo del arco queda hueco. Sólido cerrado, mucho menos material, nunca más delgado que el canto, el frente sigue
+// llegando a 0,9 mm y la cara de arriba (copa y arco) es la misma que en la 3/4 llena.
+{
+  const tc = { externo: 0.63, interno: 0.7, mezcla: 30, grosor: 0.9 }, tcC = { ...tc, forma: 'cascaron', espesor: 2 }, texto = [];
+  let bien = true;
+  for (const [nom, base] of [['resina', { largo: 250, antepie: 1.5, copa: 10, canto: 1.2, acabado }], ['EVA', { largo: 250, antepie: 2, copa: 14 }]])
+    for (const lado of ['izq', 'der']) {
+      const gL = generar(horma, { ...base, lado, tresCuartos: tc }), g = generar(horma, { ...base, lado, tresCuartos: tcC });
+      const mL = medidas(gL), m = medidas(g), rev = revisarSolido(solido(g)), vL = volumen(solido(gL)), v = volumen(solido(g));
+      let eMin = Infinity, hueco = 0;
+      for (let q = 0; q < g.z.length; q++) { if (!(g.bisel?.[q] > 0.02)) eMin = Math.min(eMin, g.z[q] - g.zb[q]); hueco = Math.max(hueco, g.zb[q]); }
+      const ok = rev.cerrado && v < 0.7 * vL && eMin >= Math.min(1.2, base.canto ?? 1.2) - 0.02 && hueco > 5 &&
+        Math.abs(m.frente - 0.9) < 0.05 && Math.abs(m.copa - mL.copa) < 0.05 && Math.abs(m.arco - mL.arco) < 0.05;
+      bien &&= ok;
+      texto.push(`${nom} ${lado}: ${ok ? 'bien' : 'MAL'} (${n1(v)} contra ${n1(vL)} cm³ llena, espesor mínimo ${n2(eMin)} mm, hueco hasta ${n1(hueco)} mm, frente ${n2(m.frente)} mm, ${rev.cerrado ? 'cerrado' : rev.aristasMalas + ' aristas abiertas'})`);
+    }
+  prueba('Plantilla 3/4 en cascarón', bien, texto.join(' · '));
+}
+
+// 3/4 con corte redondeado y nervaduras (2026-12-10, como las 3/4 de PA11 de antes). Corte redondeado: el frente se
+// abomba hacia adelante (en el medio llega más lejos que el diagonal), sin cambiar copa, arco ni el frente de 0,9 mm.
+// Nervaduras (como el STL de PA11, de la mitad del largo hasta el frente y de lado a lado): solo por debajo (la cara
+// de arriba es la misma); por la espina el espesor sube y baja varias veces entre 3,2 mm (nervadura) y 1,5 mm (ranura "comida"), nunca menos que el canto ni bajo el piso, y
+// el sólido sigue cerrado.
+{
+  const tc = { externo: 0.63, interno: 0.7, mezcla: 30, grosor: 0.9, forma: 'cascaron', espesor: 2 }, texto = [];
+  let bien = true;
+  const frenteMedio = g => { let xa = Infinity, xb = -Infinity; for (let i = 0; i < g.ns; i++) { const q = i * g.nr; if (g.y[q] > 120) { xa = Math.min(xa, g.x[q]); xb = Math.max(xb, g.x[q]); } }
+    const xm = (xa + xb) / 2; let m = 0; for (let i = 0; i < g.ns; i++) { const q = i * g.nr; if (Math.abs(g.x[q] - xm) < 3) m = Math.max(m, g.y[q]); } return m; };
+  for (const [nom, base] of [['resina', { largo: 250, antepie: 1.5, copa: 10, canto: 1.2, acabado }], ['EVA', { largo: 250, antepie: 2, copa: 14 }]])
+    for (const lado of ['izq', 'der']) {
+      const gD = generar(horma, { ...base, lado, tresCuartos: tc }), gR = generar(horma, { ...base, lado, tresCuartos: { ...tc, corte: 'redondeado' } });
+      // con nervaduras la malla lleva 110 anillos (si no, adelante salían dentadas): se compara con el cascarón solo de 110
+      const gN = generar(horma, { ...base, lado, tresCuartos: { ...tc, nervaduras: true } }), gS = generar(horma, { ...base, lado, anillos: 110, tresCuartos: tc });
+      const mD = medidas(gD), mR = medidas(gR), mN = medidas(gN), rR = revisarSolido(solido(gR)), rN = revisarSolido(solido(gN));
+      const yD = frenteMedio(gD), yR = frenteMedio(gR);
+      const okR = rR.cerrado && yR > yD + 3 && Math.abs(mR.frente - 0.9) < 0.05 && Math.abs(mR.copa - mD.copa) < 0.05 && Math.abs(mR.arco - mD.arco) < 0.05;
+      // nervaduras: misma malla que el cascarón solo (mismo corte), así se compara punto a punto
+      let dArriba = 0, eMin = Infinity, eMax = 0, bajo0 = false;
+      for (let q = 0; q < gN.z.length; q++) {
+        dArriba = Math.max(dArriba, Math.abs(gN.z[q] - gS.z[q]));
+        const e = gN.z[q] - gN.zb[q]; if (!(gN.bisel?.[q] > 0.02)) eMin = Math.min(eMin, e);
+        if (Math.abs(gN.zb[q] - gS.zb[q]) > 1e-4) eMax = Math.max(eMax, e); if (gN.zb[q] < -1e-6) bajo0 = true;
+      }
+      // a lo largo de la espina (punto más adentro de cada fila): cuántas nervaduras (≥ 2,9 mm) con ranura (≤ 1,7 mm)
+      const perfil = []; for (let i = 0; i < gN.ns; i++) { const q = i * gN.nr + gN.nr - 1; perfil.push([gN.y[q], gN.z[q] - gN.zb[q]]); }
+      perfil.sort((a, b) => a[0] - b[0]);
+      let crestas = 0, ranuras = 0, arriba = false; for (const [, e] of perfil) { if (!arriba && e > 2.9) { crestas++; arriba = true; } else if (arriba && e < 1.7) { ranuras++; arriba = false; } }
+      const okN = rN.cerrado && dArriba < 1e-6 && eMax < 3.22 && eMin >= Math.min(1.2, base.canto ?? 1.2) - 0.02 && !bajo0 && crestas >= 5 && ranuras >= 4 && Math.abs(mN.frente - 0.9) < 0.05;
+      bien &&= okR && okN;
+      texto.push(`${nom} ${lado}: redondeado ${okR ? 'bien' : 'MAL'} (frente en el medio ${n1(yR)} contra ${n1(yD)} mm del diagonal, ${rR.cerrado ? 'cerrado' : rR.aristasMalas + ' aristas abiertas'}), ` +
+        `nervaduras ${okN ? 'bien' : 'MAL'} (${crestas} nervaduras y ${ranuras} ranuras por la espina, espesor ${n2(eMin)} a ${n2(eMax)} mm, arriba igual ${dArriba < 1e-6 ? 'sí' : 'NO'}, ${rN.cerrado ? 'cerrado' : rN.aristasMalas + ' aristas abiertas'})`);
+    }
+  prueba('Plantilla 3/4: corte redondeado y nervaduras', bien, texto.join(' · '));
 }
 
 // ---- Página ----

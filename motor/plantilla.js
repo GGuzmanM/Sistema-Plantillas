@@ -650,7 +650,7 @@ export function prepararElemento(def) {
 export function generar(h, p) {
   // con zonas dibujadas (2026-11-22) la malla lleva más anillos: a lo ancho, en el medio de la plantilla, los anillos
   // quedan a ~1,8 mm y la pared de una descarga angosta salía en escalones (foto de Ernesto)
-  const ny = p.lados ?? 300, na = p.arcos ?? 72, nr = p.anillos ?? (p.zonas?.length ? 80 : 44), canto = p.canto ?? 1.2;
+  const ny = p.lados ?? 300, na = p.arcos ?? 72, nr = p.anillos ?? (p.zonas?.length ? 80 : p.tresCuartos?.nervaduras && p.tresCuartos?.forma === 'cascaron' ? 110 : 44), canto = p.canto ?? 1.2;
   const sL = p.largo / h.largo, sW = p.ancho ? p.ancho / h.ancho : sL, W = h.ancho * sW;
   const L = h.largo, C = h.cont;
   // por capas si la horma las trae (todas las de la biblioteca); curvaAlturas queda para hormas sin capas
@@ -660,8 +660,33 @@ export function generar(h, p) {
     if (!fc) return f(h.altura(px, py, yH));
     const [c, a, v] = h.partes(px, py, yH); return fc(c, a, yH / L, v);
   };
-  // la espina va de A (centro del talón) a B (centro de la punta); los lados se cortan en las mismas alturas Y
-  const yA = 0.11 * L, yB = 0.9 * L, centro = y => { const [a, b] = h.borde(y); return (a + b) / 2; };
+  // Plantilla 3/4 (Ernesto, 2026-12-10, como el diseño 3/4 de LutraCAD): termina antes de los dedos, detrás de las
+  // cabezas de los metatarsianos. p.tresCuartos = { externo, interno } = dónde termina cada lado (fracción del largo de
+  // la talla, desde el talón: el corte va en diagonal, más largo del lado interno), mezcla (mm del "frente delgado":
+  // en ese tramo la cara de arriba baja en curva hasta `grosor` mm en el corte; 0 = punta cortada en seco). Todo lo
+  // demás (talón, copa, arco, elementos) se calcula igual que en la plantilla completa: solo se recorta adelante.
+  const lim = (v, a, b, d) => Math.min(Math.max(Number.isFinite(v) ? v : d, a), b);
+  const tc = p.tresCuartos ? {
+    externo: lim(p.tresCuartos.externo, 0.5, 0.85, 0.63), interno: lim(p.tresCuartos.interno, 0.5, 0.88, 0.7),
+    mezcla: lim(p.tresCuartos.mezcla, 0, 50, 30), grosor: lim(p.tresCuartos.grosor, 0.5, 3, 0.9),
+    // forma (2026-12-10, Ernesto con la 3/4 de LutraCAD): 'llena' = la de siempre (base plana o curva); 'cascaron' =
+    // espesor parejo (`espesor` mm, medido perpendicular a la cara de arriba): la cara de abajo copia la de arriba y
+    // debajo del arco y de la copa queda hueco, como el polipropileno o la poliamida
+    forma: p.tresCuartos.forma === 'cascaron' ? 'cascaron' : 'llena', espesor: lim(p.tresCuartos.espesor, 1, 6, 2),
+    // corte (2026-12-10, con las 3/4 de PA11 que se hacían antes): 'diagonal' = como LutraCAD (esquinas, apenas
+    // abombado); 'redondeado' = una curva abombada hacia adelante con esquinas anchas, como las de PA11
+    corte: p.tresCuartos.corte === 'redondeado' ? 'redondeado' : 'diagonal',
+    // nervaduras (2026-12-10, como las 3/4 de PA11): solo con cascarón. Ranuras por debajo, de lado a lado, cada
+    // `paso` mm: el espesor va de `nervadura` a `ranura` mm; la cara de arriba no cambia
+    nervaduras: p.tresCuartos.forma === 'cascaron' && !!p.tresCuartos.nervaduras,
+    paso: lim(p.tresCuartos.paso, 3, 12, 5.5), nervadura: lim(p.tresCuartos.nervadura, 1, 8, 3.2), ranura: lim(p.tresCuartos.ranura, 0.8, 4, 1.5) } : null;
+  if (tc) Object.assign(tc, tc.corte === 'redondeado' ? { radioExterno: 22, radioInterno: 16, curva: 0.14 }
+    // esquinas como en LutraCAD: la externa bien redondeada, la interna con un radio chico; el corte apenas abombado
+    : { radioExterno: 15, radioInterno: 8, curva: 0.03 });
+  // la espina va de A (centro del talón) a B (centro de la punta); los lados se cortan en las mismas alturas Y.
+  // En la 3/4 la espina termina detrás del corte (antes de donde empieza la esquina redondeada más atrasada).
+  const yA = 0.11 * L, centro = y => { const [a, b] = h.borde(y); return (a + b) / 2; };
+  const yB = tc ? Math.min(0.9 * L, Math.min(tc.externo, tc.interno) * L - (Math.max(tc.radioExterno, tc.radioInterno) + 8) / sL) : 0.9 * L;
   const ys = Array.from({ length: ny }, (_, j) => yA + ((yB - yA) * j) / (ny - 1));
   const A = [centro(yA), yA], B = [centro(yB), yB];
   // puntos del contorno (cx, cy) con su punto de espina (ex, ey), en orden: lado externo, punta, lado interno, talón
@@ -680,15 +705,84 @@ export function generar(h, p) {
   let mB = C.iD; while (C.y[mB] > yB) mB++;
   let mA = mB; while (mA < C.n && C.y[mA] >= yA) mA++;
   for (let j = 0; j < ny; j++) pone(h.borde(ys[j])[0], ys[j], centro(ys[j]), ys[j]);
-  arco(lB, mB, [h.borde(yB)[0], yB], [h.borde(yB)[1], yB], B);
+  // corte 3/4 en mm (sin espejar), para el frente delgado: del comienzo de la esquina externa al final de la interna
+  let corte = null, nFrente = na;
+  if (tc) corte = frente34(); else arco(lB, mB, [h.borde(yB)[0], yB], [h.borde(yB)[1], yB], B);
   for (let j = ny - 1; j >= 0; j--) pone(h.borde(ys[j])[1], ys[j], centro(ys[j]), ys[j]);
   arco(mA % C.n, lA, [h.borde(yA)[1], yA], [h.borde(yA)[0], yA], A);
   const ns = cx.length;
+  // Frente de la 3/4: borde externo hasta el corte, el corte en diagonal (apenas abombado hacia adelante) y el borde
+  // interno de vuelta; las dos esquinas redondeadas. Se arma en mm y se reparte parejo como la punta de siempre.
+  function frente34() {
+    const P = [], nS = 30, yE = tc.externo * L, yI = tc.interno * L;
+    for (let s = 0; s <= nS; s++) { const yy = yB + ((yE - yB) * s) / nS; P.push([h.borde(yy)[0] * sW, yy * sL]); }
+    const cE = P.length - 1, PE = P[cE], PI = [h.borde(yI)[1] * sW, yI * sL];
+    const dx = PI[0] - PE[0], dy = PI[1] - PE[1], lc = Math.hypot(dx, dy) || 1, nx = -dy / lc, nyv = dx / lc, sag = tc.curva * lc;
+    for (let s = 1; s < 40; s++) { const t = s / 40, b = 4 * t * (1 - t) * sag; P.push([PE[0] + dx * t + nx * b, PE[1] + dy * t + nyv * b]); }
+    const cI = P.length;
+    for (let s = 0; s <= nS; s++) { const yy = yI + ((yB - yI) * s) / nS; P.push([h.borde(yy)[1] * sW, yy * sL]); }
+    // esquina redondeada: desde r mm antes hasta r mm después de la esquina, una curva que toca los dos tramos
+    const redondear = (Q, c, r) => {
+      const hasta = dir => {
+        let acc = 0, i = c;
+        for (;;) {
+          const j = i + dir; if (j < 0 || j >= Q.length) return [i, Q[i]];
+          const l = Math.hypot(Q[j][0] - Q[i][0], Q[j][1] - Q[i][1]);
+          if (acc + l >= r) { const f = (r - acc) / (l || 1); return [j, [Q[i][0] + f * (Q[j][0] - Q[i][0]), Q[i][1] + f * (Q[j][1] - Q[i][1])]]; }
+          acc += l; i = j;
+        }
+      };
+      const [ia, a] = hasta(-1), [ib, b] = hasta(1), k = Q[c], curva = [];
+      for (let s = 0; s <= 16; s++) { const t = s / 16, u = 1 - t; curva.push([u * u * a[0] + 2 * u * t * k[0] + t * t * b[0], u * u * a[1] + 2 * u * t * k[1] + t * t * b[1]]); }
+      return { Q: [...Q.slice(0, ia + 1), ...curva, ...Q.slice(ib)], desde: ia + 1, fin: ia + curva.length };
+    };
+    const rI = redondear(P, cI, tc.radioInterno), rE = redondear(rI.Q, cE, tc.radioExterno);
+    const Q = rE.Q, corrido = Q.length - rI.Q.length;
+    // el frente de la 3/4 es más largo y tiene dos esquinas: lleva el triple de puntos que la punta de siempre
+    const nf = 3 * na, r = repartir(Q.map(q => q[0] / sW), Q.map(q => q[1] / sL), nf + 2, false);
+    for (let i = 1; i <= nf; i++) pone(r.x[i], r.y[i], B[0], B[1]);
+    nFrente = nf;
+    return Q.slice(rE.desde, rI.fin + corrido + 1);
+  }
   // posición en el contorno (0 = punta del talón, hacia el lado externo), para el acabado
   const ac = new Float64Array(ns + 1);
   for (let i = 0; i < ns; i++) ac[i + 1] = ac[i] + Math.hypot((cx[(i + 1) % ns] - cx[i]) * sW, (cy[(i + 1) % ns] - cy[i]) * sL);
   let iT = 0; for (let i = 1; i < ns; i++) if (cy[i] < cy[iT]) iT = i;
-  const sFrac = i => (((ac[i] - ac[iT]) / ac[ns]) % 1 + 1) % 1;
+  let sFrac = i => (((ac[i] - ac[iT]) / ac[ns]) % 1 + 1) % 1;
+  // En la 3/4 el acabado (base curva de resina) se lee como en la plantilla completa: cada punto del borde toma la
+  // posición del punto más cercano del contorno entero; en el corte (que no está en el contorno entero) se reparte
+  // parejo entre las dos esquinas. Si no, con el contorno más corto la base curva quedaba corrida hacia el talón.
+  if (tc && p.acabado) {
+    const F = [];   // contorno entero, en el mismo orden (externo, punta, interno, talón), en mm
+    for (let j = 0; j < ny; j++) { const yy = 0.11 * L + ((0.9 * L - 0.11 * L) * j) / (ny - 1); F.push([h.borde(yy)[0] * sW, yy * sL]); }
+    let f1 = lA; while (C.y[f1] <= 0.9 * L) f1++;
+    let f2 = C.iD; while (C.y[f2] > 0.9 * L) f2++;
+    for (let i = f1; i !== f2; i = (i + 1) % C.n) F.push([C.x[i] * sW, C.y[i] * sL]);
+    for (let j = ny - 1; j >= 0; j--) { const yy = 0.11 * L + ((0.9 * L - 0.11 * L) * j) / (ny - 1); F.push([h.borde(yy)[1] * sW, yy * sL]); }
+    let f3 = f2; while (f3 < C.n && C.y[f3] >= 0.11 * L) f3++;
+    for (let i = f3 % C.n; i !== lA; i = (i + 1) % C.n) F.push([C.x[i] * sW, C.y[i] * sL]);
+    const nF = F.length, aF = new Float64Array(nF + 1);
+    for (let i = 0; i < nF; i++) aF[i + 1] = aF[i] + Math.hypot(F[(i + 1) % nF][0] - F[i][0], F[(i + 1) % nF][1] - F[i][1]);
+    let jT = 0; for (let i = 1; i < nF; i++) if (F[i][1] < F[jT][1]) jT = i;
+    const sF = new Float64Array(ns), lejos = new Uint8Array(ns);
+    for (let i = 0; i < ns; i++) {
+      const X = cx[i] * sW, Y = cy[i] * sL; let best = Infinity, bs = 0;
+      for (let j = 0; j < nF; j++) {
+        const a = F[j], b = F[(j + 1) % nF], ux = b[0] - a[0], uy = b[1] - a[1], l2 = ux * ux + uy * uy || 1;
+        const t = Math.min(Math.max(((X - a[0]) * ux + (Y - a[1]) * uy) / l2, 0), 1), d2 = (X - a[0] - t * ux) ** 2 + (Y - a[1] - t * uy) ** 2;
+        if (d2 < best) { best = d2; bs = aF[j] + t * (aF[j + 1] - aF[j]); }
+      }
+      sF[i] = (((bs - aF[jT]) / aF[nF]) % 1 + 1) % 1; lejos[i] = best > 1;
+    }
+    // en el corte: parejo entre el último punto sobre el borde externo y el primero sobre el interno
+    let i0 = ny; while (i0 < ny + nFrente && !lejos[i0]) i0++;
+    let i1 = ny + nFrente - 1; while (i1 > i0 && !lejos[i1]) i1--;
+    if (i0 <= i1) {
+      const a = i0 - 1, b = i1 + 1, sa = sF[a], sb = sF[b];
+      for (let i = i0; i <= i1; i++) sF[i] = sa + ((ac[i] - ac[a]) / (ac[b] - ac[a] || 1)) * (sb - sa);
+    }
+    sFrac = i => sF[i];
+  }
 
   // Ubicación del arco (p.arcoPos, fracción del largo desde el talón): el relieve de la horma entre el 15 % y el
   // 65 % del largo se estira o se encoge para que su punto más alto quede donde se pide. Fuera de ese tramo
@@ -712,17 +806,19 @@ export function generar(h, p) {
     // dedos sin cambiar su forma. Atrás, entre la copa del talón (12 %) y el comienzo del arco, se estira o se encoge;
     // adelante, entre la cima y el 65 %, también. La copa y el antepié no cambian. Pendiente 1 en todos los nudos y
     // tramos con pendiente media entre 0,5 y 2: monótona, sin pliegues.
-    let correr = t => t;
+    let correr = t => t, dAp = 0;
     const d0 = (p.moverApice ?? 0) / (p.largo || L);
     if (Math.abs(d0) > 1e-5) {
       cambia = true;
       const a = 0.12, b = 0.65, S = Math.max(T - 0.12, a + 0.02);
-      const d = Math.min(Math.max(d0, -0.5 * (S - a)), Math.min(S - a, 0.6 * (b - T)));
+      const d = dAp = Math.min(Math.max(d0, -0.5 * (S - a)), Math.min(S - a, 0.6 * (b - T)));
       // de la plantilla nueva (t) a la de antes: nudos (a, a), (S + d, S), (T + d, T), (b, b)
       correr = t => (t <= a || t >= b ? t : t < S + d ? herm(t, a, S + d, a, S, 1, 1) : t <= T + d ? t - d : herm(t, T + d, b, T, b, 1, 1));
     }
-    if (!cambia) return y => y;
-    return y => L * ubicar(correr(y / L));
+    // formaArco usa `correr` y `d` para medir la loma como era antes de mover el ápice y correrla entera
+    const fn = cambia ? y => L * ubicar(correr(y / L)) : y => y;
+    fn.correr = correr; fn.d = dAp;
+    return fn;
   })();
   const espejo = p.lado === 'der';
   // Ancho del talón propio (Ernesto, 2026-11-16): p.escalaTalon agranda o achica a lo ancho solo el talón, alrededor
@@ -790,8 +886,116 @@ export function generar(h, p) {
     if (abreLados) xa = abreLados(px, py, xa);
     x[q] = (espejo ? -xa : xa) * sW; y[q] = py * sL; z[q] = alturaEn(px, py);
   }
+  // 1b) Forma del arco, REGLA de Ernesto (2026-12-04, eligió la "propuesta 2" entre imágenes): en toda horma y muestra
+  // el arco es una loma redonda y pareja. Antes copiaba la horma: en Chimpunes y Crocs subía desde el talón casi en
+  // línea recta y bajaba curvo ("un lado más alto que otro"). Ahora el borde interno sube desde la copa y baja al
+  // antepié con la misma curva (coseno), sin rampa ni pozo. La cima queda donde estaba y con su alto (el arco solo se
+  // mueve con Mover ápice, la línea de corte o la altura); cada fila se corrige más hacia el lado interno, sin tocar
+  // el lado externo. p.largoArco (1 = como la horma) abre o cierra la loma. p.formaArco = 'horma' = como antes (solo
+  // para comparar en las pruebas). Va antes del contacto total, de la línea de corte editada y del arco medial.
+  // arcoEn(px, py, z0): lo que formaArco le hace a la altura z0 de la horma en ese punto (null = no cambió nada).
+  // Los elementos que miran la subida del arco (cuña interna, absorbeArco) leen la loma nueva con alturaArriba, no
+  // la horma cruda (2026-12-05, Ernesto: con la cuña interna el arco salía con escalón y ondas).
+  let arcoEn = null;
+  const alturaArriba = (px, py) => { const z0 = alturaEn(px, py); return arcoEn ? arcoEn(px, py, z0) : z0; };
+  if (p.formaArco !== 'horma') formaArco();
+  function formaArco() {
+    // bq = posición de cada punto en tramos, con decimales: el ajuste se interpola entre tramos (2026-12-05: redondeado
+    // al tramo más cercano dejaba escalones de fila a fila donde el ajuste cambia rápido, p. ej. con Mover ápice −10)
+    const NB = 400, M = new Float64Array(NB).fill(-Infinity), vq = new Float32Array(ns * nr), bq = new Float32Array(ns * nr);
+    const enTramo = py => Math.min(NB - 1, Math.max(0, (py / L) * (NB - 1)));
+    for (let i = 0; i < ns; i++) for (let k = 0; k < nr; k++) {
+      const px = cx[i] + rk[k] * (ex[i] - cx[i]), py = cy[i] + rk[k] * (ey[i] - cy[i]), q = i * nr + k;
+      const [xi, xd] = h.borde(Math.min(Math.max(py, 0.02 * L), 0.98 * L));
+      const v = xd > xi ? Math.min(Math.max((px - xi) / (xd - xi), 0), 1) : 0.5, bf = enTramo(py), b = Math.round(bf);
+      vq[q] = v; bq[q] = bf; if (v > 0.6) M[b] = Math.max(M[b], z[q]);
+    }
+    for (let b = 1; b < NB; b++) if (!Number.isFinite(M[b])) M[b] = M[b - 1];
+    for (let b = NB - 2; b >= 0; b--) if (!Number.isFinite(M[b])) M[b] = M[b + 1];
+    const U = b => b / (NB - 1), B = u => Math.round(u * (NB - 1));
+    let bA = B(0.2); for (let b = B(0.2); b <= B(0.6); b++) if (M[b] > M[bA]) bA = b;
+    const ua = U(bA), Za = M[bA];
+    let Zc = 0, nz = 0; for (let b = B(0.08); b <= B(0.14); b++) { Zc += M[b]; nz++; } Zc /= nz;
+    // sin arco por encima de la copa no hay campana que dibujar
+    if (Za < Zc + 1) return;
+    let Zf = Infinity; for (let b = bA; b <= B(0.85); b++) Zf = Math.min(Zf, M[b]);
+    // largo de la bajada (2026-12-04, Ernesto: "se ve ajustado"): la curva pasa por la mitad de la altura donde la
+    // horma ya pasaba, así la bajada queda tan larga como hoy. p.largoArco (1 = la de la horma) la abre o la cierra.
+    let bH = bA; while (bH < B(0.9) && M[bH] - Zf > 0.5 * (Za - Zf)) bH++;
+    const kL = Math.min(Math.max(p.largoArco ?? 1, 0.6), 1.6);
+    // Mover ápice corre la loma ENTERA, con la misma forma (2026-12-05, Ernesto: "cuando muevo el ápice quisiera que
+    // se mueva el arco pero siguiendo la regla de la forma de arco; siento que se deforma"). Antes la bajada no podía
+    // pasar del 65 % y con 10 mm se acortaba ~11 mm (más empinada que la subida). Ahora los largos de la subida y de la
+    // bajada se miden en la horma sin correr (la cima en ua0 y la mitad de la bajada vuelta atrás con correrArco.correr)
+    // y la loma se pone en la cima corrida: el antepié plano empieza los mismos mm más adelante; la copa no cambia.
+    const ua0 = ua - (correrArco.d ?? 0), atras = correrArco.correr ?? (t => t);
+    // la bajada no pasa del 65 % del largo (sin correr); abriendo el arco, del 75 %; corrida, del 85 %
+    const nat = Math.max(2 * (atras(U(bH)) - ua0), 0.12), wf0 = Math.min(nat, 0.65 - ua0);
+    const wf = Math.min(kL > 1 ? Math.min(wf0 * kL, 0.75 - ua0) : wf0 * kL, 0.85 - ua);
+    const bell = d => (d >= 1 ? 0 : (1 + Math.cos(Math.PI * d)) / 2);
+    // la subida usa la misma curva desde el 12 % del largo (antes no: es la copa del talón). Probado 2026-12-04:
+    // empezarla en el 18 % dejaba un hombro en Chimpunes y Crocs (la horma ya viene subiendo desde el talón). Por eso
+    // medidas() mide la copa del lado interno solo hasta el 12 %. (Se probó también una campana entera medida desde el
+    // antepié: dejaba un pozo detrás; Ernesto no la eligió.) Con el ápice hacia el talón la subida se acorta para no
+    // meterse en la copa: nunca empieza antes del 12 % (2026-12-05: con −10 mm empezaba al 10,6 % y tomaba la altura
+    // de un punto bajo de la copa; hundía el talón con un pliegue de 7°).
+    const wr = Math.max(Math.min(Math.min(nat, 0.65 - ua0) * kL, ua0 - 0.12, ua - 0.12), 0.06);
+    // Fuera de la loma (las colas de la subida y de la bajada) con Mover ápice el borde también se corre entero
+    // (2026-12-05, Ernesto: con valor negativo "debería retroceder con la parte que se eleva, el degradado"): base(b) es
+    // el borde como era sin mover el ápice, corrido dAp. Antes quedaba la horma estirada o apretada por correrArco y
+    // la cola de la bajada seguía terminando en el mismo lugar. La copa del talón (antes del 12 %) no cambia; si el
+    // ápice va hacia los dedos, entre el 12 % y el 12 % + dAp sigue la altura de la copa.
+    const dAp = correrArco.d ?? 0, tb = Float64Array.from({ length: NB }, (_, b) => atras(U(b)));
+    const M0 = x => {   // borde sin mover el ápice en la fracción x (M en el punto que correrArco lleva a x)
+      let lo = 0, hi = NB - 1;
+      if (x <= tb[0]) return M[0]; if (x >= tb[hi]) return M[hi];
+      while (hi - lo > 1) { const m = (lo + hi) >> 1; if (tb[m] <= x) lo = m; else hi = m; }
+      return M[lo] + ((x - tb[lo]) / (tb[hi] - tb[lo] || 1)) * (M[hi] - M[lo]);
+    };
+    // (con el ápice hacia el talón el corrimiento entra suave desde el 12 %: de golpe dejaba un escalón en la copa)
+    const corrido = u => dAp > 0 ? Math.max(u - dAp, 0.12) : u - dAp * suave((u - 0.12) / Math.max(0.08, -3 * dAp));
+    const base = Float64Array.from({ length: NB }, (_, b) => !dAp || U(b) <= 0.12 ? M[b] : M0(Math.min(corrido(U(b)), 1)));
+    // cada lado termina en la altura que el borde ya tiene ahí: sin escalón en las puntas
+    const Ze = base[Math.min(B(ua + wf), NB - 1)], Zs = base[Math.max(B(ua - wr), 0)];
+    const dz = new Float64Array(NB);
+    for (let b = 0; b < NB; b++) {
+      const u = U(b);
+      const T = u >= ua ? (u <= ua + wf ? Ze + (Za - Ze) * bell((u - ua) / wf) : base[b])
+        : (u >= ua - wr ? Zs + (Za - Zs) * bell((ua - u) / wr) : base[b]);
+      // en las puntas la curva entra suave (en Chimpunes y Crocs el borde ya viene subiendo desde el talón: un cambio
+      // seco dejaba un quiebre donde empieza la curva)
+      const ent = u < ua ? suave((u - (ua - wr)) / (0.35 * wr)) : suave((ua + wf - u) / (0.35 * wf));
+      dz[b] = base[b] - M[b] + (T - base[b]) * ent;
+    }
+    const dzs = gauss(dz, 3, false), Ms = gauss(M, 3, false);
+    // donde baja, cada punto baja en proporción a lo que está sobre el antepié comparado con el borde (2026-12-05: con
+    // Mover ápice −10 el centro, más bajo que el borde, bajaba los mismos mm, tocaba el piso y quedaba un pliegue de 7°)
+    const entre = (a, f) => { const i = Math.min(Math.floor(f), NB - 2), t = f - i; return a[i] + t * (a[i + 1] - a[i]); };
+    const ajustar = (z0, bf, w) => {
+      let d = entre(dzs, bf) * w;
+      if (d < 0) { const sobre = entre(Ms, bf) - p.antepie; if (sobre > 0.5) d *= Math.min(Math.max((z0 - p.antepie) / sobre, 0), 1); }
+      return Math.max(z0 + d, Math.min(z0, p.antepie));
+    };
+    for (let q = 0; q < ns * nr; q++) {
+      const w = suave((vq[q] - 0.3) / 0.6); if (!w) continue;
+      z[q] = ajustar(z[q], bq[q], w);
+    }
+    arcoEn = (px, py, z0) => {
+      const [xi, xd] = h.borde(Math.min(Math.max(py, 0.02 * L), 0.98 * L));
+      const v = xd > xi ? Math.min(Math.max((px - xi) / (xd - xi), 0), 1) : 0.5, w = suave((v - 0.3) / 0.6);
+      if (!w) return z0;
+      return ajustar(z0, enTramo(py), w);
+    };
+  }
   // 2) contacto total en el arco: la cara de arriba copia la planta del pie del escaneo
-  if (p.contacto?.altura && p.contacto.pct > 0) aplicarContacto(x, y, z, p.contacto, p.largo, p.antepie);
+  // Con Mover ápice la planta del pie se corre igual que la loma (2026-12-11, reportes R-20261210-1641 y -1643 de
+  // Ernesto): antes el contacto (soloSubir) rellenaba hasta el arco del pie donde estaba, y en un pie con el arco más
+  // alto que la plantilla el ápice casi no se movía (pie der, −15: cima 5 mm atrás en vez de 15, meseta y
+  // bajada 20 mm más adelante). corrY lleva cada punto de la plantilla nueva al de antes de mover el ápice.
+  if (p.contacto?.altura && p.contacto.pct > 0) {
+    const Lc = p.largo || L, corrY = correrArco.d ? yy => Lc * correrArco.correr(yy / Lc) : null;
+    aplicarContacto(x, y, z, corrY ? { ...p.contacto, corrY } : p.contacto, p.largo, p.antepie);
+  }
   // 2b) altura del borde editada en la vista de costado (Editar línea de corte, como LutraCAD; 2026-11-13).
   // p.alturaBorde = { interno, externo }: mm que sube (o baja) el borde de ese lado, muestreado parejo a lo largo
   // (fracción del largo desde el talón). Sube del todo en el borde y se apaga suave hasta el 40 % del ancho, así la
@@ -909,17 +1113,24 @@ export function generar(h, p) {
           if (e.absorbe) e.dibujo[q] = a;
           if (e.absorbe && a > 0.01) {
             // cuánto subió la plantilla en este punto sobre lo más bajo que tuvo antes (hacia el talón, a la misma
-            // fracción del ancho): esa subida se descuenta de la cuña, con un empalme suave de 1,5 mm
-            const z0 = alturaEn(px, py);
-            let zMin = z0;
+            // fracción del ancho) y cuánto sube en total hasta la cima del arco. 2026-12-05 (Ernesto: con la cuña
+            // interna el arco salía con escalón y ondas): la cuña ya no se descuenta entera (quedaba plana hasta que
+            // el arco la alcanzaba y ahí un quiebre), se apaga en proporción a lo que subió: la loma empieza en la
+            // copa + la cuña y llega a la misma cima con la misma curva, solo más baja de alto. Si el arco sube menos
+            // que la cuña queda como antes (lo más alto entre la plantilla y la cuña). Se mide sobre la loma nueva
+            // (alturaArriba), no sobre la horma cruda.
+            const z0 = alturaArriba(px, py);
+            let zMin = z0, zAtras = z0, zTope = z0;
             // (el ancho de cada fila se mide igual que `v`: con la fila del 10 % en la punta del talón)
+            const zEn = yy => { const [ai, ad] = h.borde(Math.min(Math.max(yy, 0.1 * L), 0.9 * L)); return alturaArriba(ai + v * (ad - ai), yy); };
             for (let s = 0; s < 18; s++) {
               const yy = 0.1 * L + (py - 0.1 * L) * (s / 18);
               if (yy >= py) break;
-              const [ai, ad] = h.borde(Math.min(Math.max(yy, 0.1 * L), 0.9 * L));
-              zMin = Math.min(zMin, alturaEn(ai + v * (ad - ai), yy));
+              const zz = zEn(yy); zMin = Math.min(zMin, zz); zAtras = Math.max(zAtras, zz);
             }
-            a = Math.min(a, rampaSuave(a - (z0 - zMin), 1.5));
+            for (let s = 1; s <= 18 && py < 0.65 * L; s++) zTope = Math.max(zTope, zEn(py + (0.65 * L - py) * (s / 18)));
+            const sube = zAtras - zMin, total = Math.max(zTope - zMin, a);
+            a *= Math.max(0, 1 - sube / total);
           }
           e.aporte[q] = a;
           if (e.uv) { e.uv[2 * q] = uu; e.uv[2 * q + 1] = vv; }
@@ -937,6 +1148,18 @@ export function generar(h, p) {
           zt = Math.max(zt, piso);
         }
         he[q] = zt - z[q]; z[q] = zt;
+        // en resina (base curva) el elemento que llega al borde subía solo la cara de arriba: el canto fino quedaba
+        // como una pared del alto de la cuña con una raya donde terminaba la base (Ernesto, 2026-12-02, cuña interna
+        // de retropié). En los últimos 6 mm hacia el borde la cara de abajo sube con el elemento, así el canto sigue
+        // fino y redondeado como sin elemento; más adentro la base no cambia y la cuña conserva toda su altura.
+        if (p.acabado && k < nr - 1 && he[q] > 0) {
+          // (cx, cy) es el borde y (ex, ey) la espina: rk = 0 en el borde
+          const dist = rk[k] * Math.hypot((ex[i] - cx[i]) * sW, (ey[i] - cy[i]) * sL), f = 1 - suave(dist / 6);
+          if (f > 0) {
+            const a2 = zb[q] + f * he[q], b2 = z[q] - canto, r = 0.35;
+            zb[q] = Math.max(zb[q], -r * Math.log(Math.exp(-(a2 - b2) / r) + 1) + b2);
+          }
+        }
         if (uvFila) { uvFila[2 * q] = u; uvFila[2 * q + 1] = v; }
       }
     }
@@ -987,7 +1210,8 @@ export function generar(h, p) {
   // EVA o impresas). Solo se alarga la punta: hasta el 75 % del largo nada se mueve (talón, arco, metatarsianos y sus
   // elementos quedan donde estaban); del 75 % al 95 % se estira suave y la punta entera se corre esos mm sin cambiar su
   // forma. El relieve no cambia (la punta es plana).
-  const mP = p.margenPunta > 0 ? p.margenPunta : 0;
+  // (en la 3/4 no hay punta: no se alarga)
+  const mP = p.margenPunta > 0 && !tc ? p.margenPunta : 0;
   if (mP) for (let q = 0; q < y.length; q++) { const t = y[q] / p.largo; if (t > 0.75) y[q] += mP * suave((t - 0.75) / 0.2); }
   // atrás del talón (p.margenTalon): la punta del talón se corre esos mm hacia atrás sin cambiar su forma (queda en
   // Y negativo); del 3 % al 23 % se estira suave y desde ahí nada se mueve
@@ -1049,6 +1273,100 @@ export function generar(h, p) {
       } else { z[q] += a; he[q] += a; }
     }
   }
+  // 5b) Cascarón de la 3/4 (2026-12-10): la cara de abajo queda tc.espesor mm debajo de la de arriba, medido en la
+  // normal (en la pared de la copa la caída vertical es mayor que el espesor: se divide por el coseno de la pendiente,
+  // con tope de 3 veces). Nunca más baja que la base que ya tenía (en resina, la base curva del canto) ni que el piso.
+  // distancia de cada punto al corte de la 3/4 (mm, en planta): para las nervaduras y el frente delgado
+  let dC = null;
+  if (tc && corte?.length > 1) {
+    dC = new Float32Array(y.length); const nC = corte.length;
+    for (let q = 0; q < y.length; q++) {
+      const X = espejo ? -x[q] : x[q], Y = y[q]; let d2 = Infinity;
+      for (let j = 0; j < nC - 1; j++) {
+        const a = corte[j], b = corte[j + 1], ux = b[0] - a[0], uy = b[1] - a[1], l2 = ux * ux + uy * uy || 1;
+        const t = Math.min(Math.max(((X - a[0]) * ux + (Y - a[1]) * uy) / l2, 0), 1);
+        d2 = Math.min(d2, (X - a[0] - t * ux) ** 2 + (Y - a[1] - t * uy) ** 2);
+      }
+      dC[q] = Math.sqrt(d2);
+    }
+  }
+  if (tc?.forma === 'cascaron') {
+    const t = tc.espesor, zt = Float32Array.from(z), n = zt.length;
+    for (let i = 0; i < ns; i++) for (let k = 0; k < nr; k++) {
+      const q = i * nr + k, qa = ((i - 1 + ns) % ns) * nr + k, qb = ((i + 1) % ns) * nr + k;
+      const qc = k > 0 ? q - 1 : q, qd = k < nr - 1 ? q + 1 : q;
+      // pendiente por mínimos cuadrados con los 4 vecinos (a lo largo del contorno y entre anillos)
+      let sxx = 0, sxy = 0, syy = 0, sxz = 0, syz = 0;
+      for (const v of [qa, qb, qc, qd]) {
+        if (v === q || v < 0 || v >= n) continue;
+        const dx = x[v] - x[q], dy = y[v] - y[q], dz = zt[v] - zt[q];
+        sxx += dx * dx; sxy += dx * dy; syy += dy * dy; sxz += dx * dz; syz += dy * dz;
+      }
+      const det = sxx * syy - sxy * sxy;
+      let gx = 0, gy = 0;
+      if (Math.abs(det) > 1e-9) { gx = (syy * sxz - sxy * syz) / det; gy = (sxx * syz - sxy * sxz) / det; }
+      const sec = Math.min(Math.sqrt(1 + gx * gx + gy * gy), 3);
+      zb[q] = Math.min(Math.max(zb[q], zt[q] - t * sec, 0), zt[q] - 0.3);
+    }
+    // la cara de abajo sin escalones de la pendiente (dos pasadas a lo largo del contorno y entre anillos)
+    for (let pas = 0; pas < 2; pas++) {
+      const zc = Float32Array.from(zb);
+      for (let i = 0; i < ns; i++) for (let k = 1; k < nr - 1; k++) {
+        const q = i * nr + k, qa = ((i - 1 + ns) % ns) * nr + k, qb = ((i + 1) % ns) * nr + k;
+        const m = (2 * zc[q] + zc[qa] + zc[qb] + zc[q - 1] + zc[q + 1]) / 6;
+        zb[q] = Math.min(Math.max(m, 0), z[q] - Math.min(t, canto));   // el alisado no deja más delgado que el canto
+      }
+    }
+    // en la espina y en los abanicos varios puntos de la malla son el mismo: la misma cara de abajo (si no, el sólido
+    // queda abierto)
+    const grupos = new Map();
+    for (let q = 0; q < zb.length; q++) { const c = x[q] + ',' + y[q] + ',' + z[q]; const gq = grupos.get(c); if (gq) gq.push(q); else grupos.set(c, [q]); }
+    for (const gq of grupos.values()) if (gq.length > 1) { let m = 0; for (const q of gq) m += zb[q]; m /= gq.length; for (const q of gq) zb[q] = m; }
+  }
+  // 6) Frente delgado de la 3/4 (como LutraCAD, 2026-12-10): en los últimos tc.mezcla mm antes del corte el espesor
+  // (cara de arriba sobre la de abajo) baja con una curva sin quiebre hasta tc.grosor en el corte. Va al final, así
+  // baja también lo que llegue al frente (alza, barra, cuña, zonas): no queda escalón bajo el pie. En EVA la base
+  // sigue plana; en resina la base curva no cambia. bisel[q] = cuánto se afinó (0 nada, 1 en el corte), para medir.
+  // cortados = índices de los elementos que llegan al corte (suben más de 0,3 mm a menos de 3 mm del corte).
+  let bisel = null; const cortados = [];
+  if (dC) {
+    bisel = new Float32Array(y.length);
+    elementos.forEach((e, i) => { let m = 0; for (let q = 0; q < y.length; q++) if (dC[q] < 3) m = Math.max(m, Math.abs(e.aporte[q])); if (m > 0.3) cortados.push(i); });
+    const M = tc.mezcla, g = tc.grosor, s5 = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (6 * t - 15) + 10));
+    if (M > 0) for (let q = 0; q < y.length; q++) {
+      if (dC[q] >= M) continue;
+      const w = s5(dC[q] / M);
+      bisel[q] = 1 - w;
+      // en resina la base curva se aplana hacia el corte (si no, la cara de arriba copiaba la subida de la base junto
+      // al borde y quedaba un pliegue de 17° a lo largo del costado); en EVA la base ya es plana
+      zb[q] *= w;
+      const e = z[q] - zb[q];
+      if (e <= g) continue;
+      const baja = (e - g) * (1 - w);
+      z[q] -= baja; he[q] -= Math.min(Math.max(he[q], 0), baja);
+    }
+  }
+  // 6b) Nervaduras de la 3/4 (como las de PA11 de antes, "153 ... ribs insole"; Ernesto 10/12: de la mitad del largo
+  // hasta el frente y de lado a lado): la plantilla va llena hasta `nervadura` mm de espesor (o hasta el piso) y entre
+  // nervadura y nervadura está "comida" por debajo hasta `ranura` mm. De lado a lado, cada `paso` mm, con perfil de
+  // ola (coseno), como en el STL: 3,2 / 1,5 mm cada 5,5 mm. Desde el 25 % del largo de la talla hasta el corte, y en
+  // todo el ancho menos 3–8 mm junto al borde (el canto no cambia). Va después del frente delgado y solo toca la cara
+  // de abajo: donde el frente ya dejó la plantilla más delgada que la ranura, no se nota.
+  if (tc?.nervaduras && dC) {
+    const P = tc.paso, Tg = Math.max(Math.min(tc.ranura, tc.espesor), Math.min(1.2, canto)), Tc = Math.max(tc.nervadura, tc.espesor);
+    const y0 = 0.25 * L * sL, s3 = u => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+    for (let i = 0; i < ns; i++) for (let k = 1; k < nr; k++) {
+      const q = i * nr + k, q0 = i * nr, d = Math.hypot(x[q] - x[q0], y[q] - y[q0]);
+      const w = s3((y[q] - y0) / P) * s3((d - 3) / 5) * s3((dC[q] - 3) / 5);
+      if (w <= 0) continue;
+      const c = 0.5 + 0.5 * Math.cos((2 * Math.PI * (y[q] - y0)) / P);   // 1 = nervadura, 0 = ranura
+      const obj = Math.min(Math.max(z[q] - (Tg + (Tc - Tg) * c), 0), z[q] - Math.min(Tg, z[q] - zb[q]));
+      zb[q] += w * (obj - zb[q]);
+    }
+    const grupos = new Map();   // puntos repetidos de la malla (espina, abanicos): la misma cara de abajo
+    for (let q = 0; q < zb.length; q++) { const c = x[q] + ',' + y[q] + ',' + z[q]; const gq = grupos.get(c); if (gq) gq.push(q); else grupos.set(c, [q]); }
+    for (const gq of grupos.values()) if (gq.length > 1) { let m = 0; for (const q of gq) m += zb[q]; m /= gq.length; for (const q of gq) zb[q] = m; }
+  }
   // margen[q] (2026-11-22): mm que el punto queda afuera del contorno sin margen (negativo = adentro); null sin margen.
   // El visor pinta el margen para pulir de otro tono donde pasa de 0.
   let margen = null;
@@ -1093,7 +1411,8 @@ export function generar(h, p) {
     }
   }
   // aportes: cuánto sube cada elemento en cada punto (en el orden de p.elementos), para saber cuál se toca con el ratón
-  return { ns, nr, x, y, z, zb, he, rk, margen, distZonas, aportes: elementos.map(e => e.aporte), dibujos: elementos.map(e => e.dibujo ?? e.aporte), uvs: elementos.map(e => e.uv), p: { ...p, arco: f.arco, arcoMin: f.arcoMin ?? null, copaLado: h.ref.copaLado } };
+  return { ns, nr, x, y, z, zb, he, rk, margen, distZonas, aportes: elementos.map(e => e.aporte), dibujos: elementos.map(e => e.dibujo ?? e.aporte), uvs: elementos.map(e => e.uv), bisel, cortados,
+           p: { ...p, arco: f.arco, arcoMin: f.arcoMin ?? null, copaLado: h.ref.copaLado, tresCuartos: tc } };
 }
 
 // Contacto total en el arco (como el "Full Contact" de LutraCAD). c = { altura(x, y) → z de la planta del pie o null,
@@ -1108,7 +1427,10 @@ function aplicarContacto(x, y, z, c, largo, antepie) {
   // plantilla y esta es más larga que el pie, la zona llega a las cabezas de los metatarsianos y copia el costado
   // del juanete: queda un escalón a lo largo del borde interno del antepié (lo que vio Ernesto el 2026-11-13).
   const base = c.largoPie ?? largo;
-  const zona = yy => { const u = yy / base; return suave((u - a0) / tr) * (1 - suave((u - (a1 - tr)) / tr)); };
+  // c.corrY (Mover ápice): el punto de la planta del pie que le toca a cada punto de la plantilla, a lo largo; la zona
+  // del arco se corre con él (así se copia la misma parte del pie, solo que más atrás o más adelante)
+  const cY = c.corrY ?? (yy => yy);
+  const zona = yy => { const u = cY(yy) / base; return suave((u - a0) / tr) * (1 - suave((u - (a1 - tr)) / tr)); };
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let q = 0; q < n; q++) { x0 = Math.min(x0, x[q]); x1 = Math.max(x1, x[q]); y0 = Math.min(y0, y[q]); y1 = Math.max(y1, y[q]); }
   const paso = 2, nx = Math.ceil((x1 - x0) / paso) + 1, ny = Math.ceil((y1 - y0) / paso) + 1;
@@ -1129,10 +1451,10 @@ function aplicarContacto(x, y, z, c, largo, antepie) {
   const suma = new Float64Array(nx * ny), cuenta = new Float64Array(nx * ny);
   for (let q = 0; q < n; q++) {
     if (zona(y[q]) <= 0) continue;
-    const zp = c.altura(x[q], y[q]); if (zp == null) continue;
+    const Y = cY(y[q]), zp = c.altura(x[q], Y); if (zp == null) continue;
     // solo la planta del pie: donde el escaneo sube casi vertical (más de 45°) ya es el costado del pie y no se copia;
     // ahí la diferencia se toma de lo de adentro. (Con 25° se perdía el arco de los pies cavos, que es empinado.)
-    const ax = c.altura(x[q] + 1.5, y[q]), bx = c.altura(x[q] - 1.5, y[q]), ay = c.altura(x[q], y[q] + 1.5), by = c.altura(x[q], y[q] - 1.5);
+    const ax = c.altura(x[q] + 1.5, Y), bx = c.altura(x[q] - 1.5, Y), ay = c.altura(x[q], Y + 1.5), by = c.altura(x[q], Y - 1.5);
     if (ax == null || bx == null || ay == null || by == null) continue;
     if (Math.hypot(ax - bx, ay - by) / 3 > (c.pendienteMax ?? 1)) continue;
     const s = Math.round((y[q] - y0) / paso) * nx + Math.round((x[q] - x0) / paso);
@@ -1207,34 +1529,40 @@ export function medidas(g) {
   const { ns, nr, x, y, z, zb, rk } = g;
   let y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < ns; i++) { y0 = Math.min(y0, y[i * nr]); y1 = Math.max(y1, y[i * nr]); }
-  const largo = y1 - y0, banda = (a, b) => {
+  // en la 3/4 las fracciones (copa, anchos) se miden sobre el largo de la talla, como en la plantilla completa; `largo`
+  // es lo que mide de verdad (hasta el corte del lado interno). El frente delgado se mide aparte (`frente`): no cuenta
+  // para el antepié, el espesor ni el canto.
+  const largo = y1 - y0, base = g.p?.tresCuartos && g.p.largo > 0 ? g.p.largo : largo, bis = g.bisel, enBisel = q => bis && bis[q] > 0.02;
+  const banda = (a, b) => {
     let mn = Infinity, mx = -Infinity;
-    for (let i = 0; i < ns; i++) { const t = (y[i * nr] - y0) / largo; if (t > a && t < b) { mn = Math.min(mn, x[i * nr]); mx = Math.max(mx, x[i * nr]); } }
+    for (let i = 0; i < ns; i++) { const t = (y[i * nr] - y0) / base; if (t > a && t < b) { mn = Math.min(mn, x[i * nr]); mx = Math.max(mx, x[i * nr]); } }
     return mx - mn;
   };
+  let frente = bis ? Infinity : null;
   let arco = 0, arcoY = 0, antepie = Infinity, copaMin = Infinity, copaMax = 0, suma = 0, n = 0, canto = Infinity, espesor = Infinity;
   let apoyo = 0, total = 0;
   // copa medida solo en el borde externo cuando la horma lo pide (Crocs): en el pie izquierdo es el de x baja
   let xc = 0, nc = 0;
-  for (let i = 0; i < ns; i++) { const t = (y[i * nr] - y0) / largo; if (t > 0.05 && t < 0.2) { xc += x[i * nr]; nc++; } }
+  for (let i = 0; i < ns; i++) { const t = (y[i * nr] - y0) / base; if (t > 0.05 && t < 0.2) { xc += x[i * nr]; nc++; } }
   xc /= nc || 1;
   const soloExt = g.p?.copaLado === 'externo', esExt = q => (g.p?.lado === 'der' ? x[q] > xc : x[q] < xc);
   for (let i = 0; i < ns; i++) {
-    const t = (y[i * nr] - y0) / largo, e0 = z[i * nr] - zb[i * nr];
+    const t = (y[i * nr] - y0) / base, e0 = z[i * nr] - zb[i * nr];
     // (las descargas pueden bajar el antepié: "antepie" se sigue midiendo como el punto más bajo de arriba)
-    canto = Math.min(canto, e0);
-    if (t > 0.05 && t < 0.2 && (!soloExt || esExt(i * nr))) { const a = z[i * nr]; suma += a; n++; copaMin = Math.min(copaMin, a); copaMax = Math.max(copaMax, a); }
+    if (enBisel(i * nr)) frente = Math.min(frente, e0); else canto = Math.min(canto, e0);
+    // lado interno solo hasta el 12 % (2026-12-04): de ahí en adelante es la subida del arco (loma pareja)
+    if (t > 0.05 && t < 0.2 && (esExt(i * nr) || (!soloExt && t < 0.12))) { const a = z[i * nr]; suma += a; n++; copaMin = Math.min(copaMin, a); copaMax = Math.max(copaMax, a); }
     for (let k = 0; k < nr; k++) {
       const q = i * nr + k, v = z[q];
       if (v > arco) { arco = v; arcoY = y[q]; }
-      antepie = Math.min(antepie, v); espesor = Math.min(espesor, v - zb[q]);
+      if (enBisel(q)) frente = Math.min(frente, v - zb[q]); else { antepie = Math.min(antepie, v); espesor = Math.min(espesor, v - zb[q]); }
       // peso = tramo del rayo que representa el punto, por su largo
       const w = (rk[Math.min(k + 1, nr - 1)] - rk[Math.max(k - 1, 0)]) * Math.hypot(x[i * nr + nr - 1] - x[i * nr], y[i * nr + nr - 1] - y[i * nr]);
       total += w; if (zb[q] < 0.05) apoyo += w;
     }
   }
   return { largo, anchoAntepie: banda(0.55, 0.9), anchoTalon: banda(0.03, 0.25), copa: suma / n, copaMin, copaMax,
-           arco, arcoDesdeTalon: (arcoY - y0) / largo, antepie, canto, espesor, apoyo: apoyo / total };
+           arco, arcoDesdeTalon: (arcoY - y0) / base, antepie, canto, espesor, apoyo: apoyo / total, frente: Number.isFinite(frente) ? frente : null };
 }
 
 // Qué tan lisa es la malla: mayor quiebre del contorno (grados) y mayor salto de pendiente entre caras vecinas

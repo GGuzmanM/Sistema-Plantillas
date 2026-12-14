@@ -6,9 +6,10 @@ import { escalaPNG, analizarMuestra, contornoParaReceta, contornoProlijo } from 
 import { imagenDePDF } from '../motor/pdf.js';
 import { leerIndicacion, LADOS as LADOS_IND } from '../motor/indicacion.js';
 import { crearInicio } from './inicio.js';
+import { abrirVentanaReporte, anotarError } from './reportes.js';
 import { gcodeEVA } from '../motor/fresado.js';
 import { proponerArco as buscarArco } from '../motor/arcoEscaneo.js';
-import { listaMaquinas, opcionesGcode, opcionesConAjustes, ajustesDeCinta, TIPOS_RELLENO } from './maquinas.js';
+import { listaMaquinas, MATERIALES_34, opcionesCalzado, valorCalzado, verCalzado, vaciarCalzado, CALZADO_OTRO, opcionesGcode, opcionesConAjustes, ajustesDeCinta, TIPOS_RELLENO } from './maquinas.js';
 
 const $ = id => document.getElementById(id);
 // texto seguro dentro de HTML (auditoría 2026-11-18: nombres de archivos, de elementos y recetas que vienen de otras PC)
@@ -100,6 +101,13 @@ catch (e) { $('lienzo').insertAdjacentHTML('afterend', `<div class="error">${esc
 // ---- Formulario ----
 // "Método de producción" como LutraCAD (2026-11-17): con acabado de resina = impresión 3D; sin acabado = fresado EVA
 for (const p of bib.productos) $('producto').add(new Option((p.acabado ? 'Impresión 3D: ' : 'Fresado: ') + p.nombre, p.id));
+// textos cortos (Ernesto, 2026-12-10): "Impresión 3D", "Fresado EVA" y "3/4"
+for (const p of bib.productos) $('metodo').add(new Option(p.acabado ? 'Impresión 3D' : 'Fresado EVA', p.id));
+$('metodo').add(new Option('3/4', 'tres_cuartos'));
+for (const m of MATERIALES_34) $('material34').add(new Option(`${m.nombre} (${m.producto === 'resina' ? 'impresión 3D' : 'fresado'})`, m.id));
+const esMaterial34 = id => MATERIALES_34.some(m => m.id === id);
+// Motion (poliamida) se imprime en la Fuse 30W: producto de impresión 3D; polipropileno se fresa: producto EVA
+const producto34 = id => MATERIALES_34.find(m => m.id === id)?.producto ?? 'resina';
 const esEVA = () => !bib.productos.find(p => p.id === $('producto').value)?.acabado;
 // módulo 3: "EVA" o "Imprimir" según el método, y su sección
 function pintarModuloProduccion() {
@@ -210,6 +218,47 @@ function pintarMargen() {
   e.textContent = m || l || t ? `punta ${c(m)} · costados ${c(l)}${t ? ` · retropié ${c(t)}` : ''} mm` : 'no'; e.classList.toggle('si', !!(m || l || t));
   $('margenMm').disabled = $('margenLados').disabled = $('margenTalon').disabled = !$('margenActivo').checked;
 }
+// Plantilla 3/4 (Ernesto, 2026-12-10, como LutraCAD): null = completa. Dónde termina cada lado (fracción del largo
+// de la talla) y el frente delgado (mezcla 0 = sin frente delgado: la punta queda con el espesor del antepié).
+const tresCuartos = () => {
+  if (!$('tresCuartosActivo').checked) return null;
+  const v = (id, a, b, d) => { const n = num(id); return Math.min(Math.max(Number.isFinite(n) ? n : d, a), b); };
+  return { externo: v('tcExterno', 50, 85, 63) / 100, interno: v('tcInterno', 50, 88, 70) / 100,
+           mezcla: $('tcFrente').checked ? v('tcMezcla', 5, 50, 30) : 0, grosor: v('tcGrosor', 0.5, 3, 0.9),
+           ...($('tcForma').value === 'cascaron' ? { forma: 'cascaron', espesor: v('tcEspesor', 1, 6, 2), ...($('tcNervaduras').checked ? { nervaduras: true } : {}) } : {}),
+           ...($('tcCorte').value === 'redondeado' ? { corte: 'redondeado' } : {}) };
+};
+function pintarTresCuartos() {
+  const t = tresCuartos(), e = $('estadoTresCuartos'), c = v => String(Math.round(v * 1000) / 10).replace('.', ',');
+  e.textContent = t ? `${t.forma === 'cascaron' ? `cascarón ${String(t.espesor).replace('.', ',')} mm${t.nervaduras ? ' con nervaduras' : ''} · ` : ''}${t.corte === 'redondeado' ? 'corte redondeado · ' : ''}externo ${c(t.externo)} · interno ${c(t.interno)} %${t.mezcla ? ` · frente ${String(t.grosor).replace('.', ',')} mm` : ''}` : 'no';
+  e.classList.toggle('si', !!t);
+  const on = $('tresCuartosActivo').checked;
+  for (const id of ['tcExterno', 'tcInterno', 'tcFrente', 'tcForma', 'tcCorte', 'tcNervaduras']) $(id).disabled = !on;
+  $('filaTcEspesor').style.display = $('tcForma').value === 'cascaron' ? '' : 'none';
+  $('filaTcNervaduras').style.display = $('tcForma').value === 'cascaron' ? '' : 'none';
+  $('tcMezcla').disabled = $('tcGrosor').disabled = !on || !$('tcFrente').checked;
+  pintarMetodo();
+}
+// "Método de producción" (2026-12-10): EVA, resina o 3/4; la 3/4 lleva su material en #producto
+function pintarMetodo() {
+  const tc = $('tresCuartosActivo').checked;
+  $('metodo').value = tc ? 'tres_cuartos' : $('producto').value;
+  // la fila "Material de la 3/4" ya no se muestra (2026-12-11): su lista está en "Material", que cambia con el método
+  $('cajaTresCuartos').hidden = !tc;
+  if (tc && esMaterial34(materialDiseno)) $('material34').value = materialDiseno;
+  pintarMaterialPlantilla();
+}
+// pasa a 3/4 (con su material) o a un diseño completo; en 3/4 el producto es el fresado
+function ponerMetodo(v) {
+  const tc = v === 'tres_cuartos', prod = tc ? producto34($('material34').value) : v;
+  $('tresCuartosActivo').checked = tc;
+  if (tc) { $('cajaTresCuartos').open = true; materialDiseno = $('material34').value; }
+  else if (esMaterial34(materialDiseno)) materialDiseno = '';
+  if ($('producto').value !== prod) { $('producto').value = prod; $('producto').dispatchEvent(new Event('change')); }
+  pintarTresCuartos(); pedir();
+}
+$('metodo').addEventListener('change', () => ponerMetodo($('metodo').value));
+$('material34').addEventListener('change', () => ponerMetodo('tres_cuartos'));
 const conGuia = () => $('medidaDesde').value === 'guia';
 // Talla (Ernesto, 2026-11-16): primero la EU en negrita, después el largo en mm y al final la US. El desplegable
 // del navegador no deja poner negrita, así que se muestra una lista propia; el <select> oculto sigue siendo el
@@ -417,7 +466,7 @@ $('producto').addEventListener('change', () => {
   // apagado, lo elige él
   { const m = producto().margenPulido ?? 0; $('margenActivo').checked = m > 0; if (m > 0) { $('margenMm').value = m; $('margenLados').value = producto().margenLados ?? 3; } pintarMargen(); }
   if ($('talla').value !== 'otra' && conGuia()) ponerTalla($('talla').value); else pintarNotaLargo();
-  pedir();
+  ajustarMaterialAlMetodo(); pintarMetodo(); pedir();
 });
 $('cuadro').addEventListener('change', () => {
   const largo = num('largo'); ponerCuadro($('cuadro').value);
@@ -426,14 +475,18 @@ $('cuadro').addEventListener('change', () => {
 });
 // elegir una talla es trabajar con la guía de tallas
 $('talla').addEventListener('change', () => {
-  if ($('talla').value !== 'otra') { if (conGuia()) ponerTalla($('talla').value); else ponerMedidaDesde('guia'); }
+  // sin las casillas de ancho automático (2026-12-11): una talla nueva trae sus anchos (los escritos a mano se pierden)
+  if ($('talla').value !== 'otra') { if (conGuia()) { ponerTalla($('talla').value); $('anchoAuto').checked = true; $('anchoTalonAuto').checked = true; escalaTalon = null; talonPedido = null; } else ponerMedidaDesde('guia'); }
   pintarNotaLargo(); pedir();
 });
 $('medidaDesde').addEventListener('change', () => { ponerMedidaDesde($('medidaDesde').value); pedir(); });
 $('largo').addEventListener('input', () => { $('talla').value = tallaDeLargo(num('largo')); pintarNotaLargo(); pedir(); });
-for (const id of ['copa', 'antepie', 'arco', 'arcoPos', 'canto', 'paciente', 'contactoPct', 'corrArcoIzq', 'corrArcoDer', 'corrApiceIzq', 'corrApiceDer', 'alzaIzq', 'alzaDer']) $(id).addEventListener('input', pedir);
+for (const id of ['copa', 'antepie', 'arco', 'arcoPos', 'largoArco', 'canto', 'paciente', 'contactoPct', 'corrArcoIzq', 'corrArcoDer', 'corrApiceIzq', 'corrApiceDer', 'alzaIzq', 'alzaDer']) $(id).addEventListener('input', pedir);
 $('alzaTipo').addEventListener('change', pedir);
 $('margenActivo').addEventListener('change', () => { pintarMargen(); pintarNotaLargo(); pedir(); });
+for (const id of ['tresCuartosActivo', 'tcFrente', 'tcForma', 'tcCorte', 'tcNervaduras']) $(id).addEventListener('change', () => { pintarTresCuartos(); pedir(); });
+for (const id of ['tcExterno', 'tcInterno', 'tcMezcla', 'tcGrosor', 'tcEspesor']) $(id).addEventListener('input', () => { pintarTresCuartos(); pedir(); });
+pintarTresCuartos();
 for (const id of ['margenMm', 'margenLados', 'margenTalon']) $(id).addEventListener('input', () => { pintarMargen(); pintarNotaLargo(); pedir(); });
 pintarMargen();
 for (const id of ['arcoPosAuto', 'contactoActivo', 'contactoForma']) $(id).addEventListener('change', pedir);
@@ -877,6 +930,8 @@ function diseno() {
     largo: num('largo'),
     // mm de más en la punta para pulir (0 = sin margen); el largo de arriba no los incluye
     margenPulido: margenPunta(), margenLados: margenLados(), margenTalon: margenTalon(),
+    // plantilla 3/4 (2026-12-10): null = completa
+    tresCuartos: tresCuartos(),
     // máquina elegida (Inicio → Máquinas, 2026-11-19)
     mesa: $('mesaElegida').value, materialEva: $('materialEva').value, impresora: $('impresoraElegida').value, cinta: $('cintaElegida').value,
     // material de impresión y el material del diseño (el que se ve en Inicio): el último elegido, o el del tipo de
@@ -889,6 +944,8 @@ function diseno() {
     tipoArco: $('tipoArco').value,
     arco: $('tipoArco').value === 'horma' ? null : num('arco'),
     arcoPos: $('arcoPosAuto').checked || !(num('arcoPos') > 0) ? null : num('arcoPos') / 100,
+    // largo de la loma del arco (2026-12-04): null = 100 %, como la horma
+    largoArco: num('largoArco') > 0 && num('largoArco') !== 100 ? num('largoArco') / 100 : null,
     canto: num('canto'),
     // correcciones como LutraCAD (2026-11-17): [izquierdo, derecho] en mm
     correcciones: { arcoMedial: [num('corrArcoIzq') || 0, num('corrArcoDer') || 0], moverApice: [num('corrApiceIzq') || 0, num('corrApiceDer') || 0],
@@ -947,9 +1004,11 @@ function prepararPies(d) {
   if (d.ancho) base.ancho = d.ancho;
   if (d.arco) base.arco = d.arco;
   if (d.escalaTalon) base.escalaTalon = d.escalaTalon;
+  if (d.largoArco) base.largoArco = d.largoArco;
   if (d.margenPulido > 0) base.margenPunta = d.margenPulido;
   if (d.margenLados > 0) base.margenLados = d.margenLados;
   if (d.margenTalon > 0) base.margenTalon = d.margenTalon;
+  if (d.tresCuartos) base.tresCuartos = d.tresCuartos;
   // ubicación del arco: la pedida o, por defecto, la de la horma (guía de tallas: al 35 % del largo como LutraCAD,
   // Ernesto 2026-11-12)
   base.arcoPos = d.arcoPos || (hormaInfo[idH]?.valores?.arcoPos ?? ARCO_POS);
@@ -977,8 +1036,7 @@ function prepararPies(d) {
     { const k = lado === 'izq' ? 0 : 1, c = d.correcciones; if (c) b = { ...b, arcoMedial: c.arcoMedial?.[k] || 0, moverApice: c.moverApice?.[k] || 0, alza: c.alza?.[k] || 0, alzaTipo: c.alzaTipo }; }
     // zonas dibujadas de este pie; i = su lugar en la lista (para pintarla y elegirla)
     const zs = (d.zonas ?? []).map((z, i) => ({ ...z, i })).filter(z => z.pie === lado);
-    const p = { ...b, lado, elementos: de(lado), alturaBorde: d.alturaBorde?.[lado] ?? undefined, zonas: zs };
-    return { hp, b, p, es: escaneos[lado] };
+    const p = { ...b, lado, elementos: de(lado), alturaBorde: d.alturaBorde?.[lado] ?? undefined, zonas: zs };    return { hp, b, p, es: escaneos[lado] };
   };
   return { h, datos };
 }
@@ -1030,20 +1088,42 @@ let modoMapa = null;   // null, 'alturas' o 'ajuste'
 const COLOR_LAMINA = [0.2, 0.21, 0.24];
 const ESPESOR_LAMINA = 0.15;
 // Huella del contorno en el piso (z = 0), como la línea oscura que LutraCAD dibuja debajo de la plantilla.
+// 2026-12-10 (Ernesto, con capturas de LutraCAD): que se vea también de costado, para ver dónde empieza la plantilla
+// desde abajo (en resina la base curva sube en el canto y la línea queda en el piso, debajo). Por eso, además de la
+// cinta acostada (se ve desde arriba), lleva una cinta parada de ALTO mm por el borde de afuera.
+let verPiso = true;
+try { verPiso = localStorage.getItem('verPiso') !== 'no'; } catch {}
 function huellaEnPiso(g, ox) {
-  const { ns, nr, x, y } = g, ANCHO = 1.4, Z = 0.05;
-  const pos = new Float32Array(ns * 6), nor = new Float32Array(ns * 6), idx = new Uint32Array(ns * 6), col = new Float32Array(ns * 6);
+  const { ns, nr, x, y } = g, ANCHO = 1.4, ALTO = 0.5, Z = 0.05, AFUERA = 0.05;
+  const pos = new Float32Array(ns * 12), nor = new Float32Array(ns * 12), idx = new Uint32Array(ns * 12), col = new Float32Array(ns * 12);
+  // centro de la huella, para saber hacia dónde es afuera
+  let cx = 0, cy = 0; for (let i = 0; i < ns; i++) { cx += x[i * nr]; cy += y[i * nr]; } cx /= ns; cy /= ns;
   for (let i = 0; i < ns; i++) {
     const q0 = i * nr; let q1 = q0 + 1;
     while (q1 < q0 + nr - 1 && Math.hypot(x[q1] - x[q0], y[q1] - y[q0]) < ANCHO) q1++;
     const d = Math.hypot(x[q1] - x[q0], y[q1] - y[q0]) || 1, f = Math.min(ANCHO / d, 1);
-    pos.set([x[q0] + ox, y[q0], Z, x[q0] + (x[q1] - x[q0]) * f + ox, y[q0] + (y[q1] - y[q0]) * f, Z], 6 * i);
-    nor.set([0, 0, 1, 0, 0, 1], 6 * i); col.set([0.06, 0.07, 0.1, 0.06, 0.07, 0.1], 6 * i);
-    const j = (i + 1) % ns;
-    idx.set([2 * i, 2 * j, 2 * j + 1, 2 * i, 2 * j + 1, 2 * i + 1], 6 * i);
+    // normal hacia afuera del contorno (para la cinta parada y su luz)
+    const a = ((i - 1 + ns) % ns) * nr, b = ((i + 1) % ns) * nr;
+    let nx = y[b] - y[a], ny = -(x[b] - x[a]); const ln = Math.hypot(nx, ny) || 1; nx /= ln; ny /= ln;
+    if (nx * (x[q0] - cx) + ny * (y[q0] - cy) < 0) { nx = -nx; ny = -ny; }
+    const ex = x[q0] + nx * AFUERA + ox, ey = y[q0] + ny * AFUERA;
+    // 4 puntos por punto del contorno: 0-1 cinta acostada (afuera, adentro); 2-3 cinta parada (abajo, arriba)
+    pos.set([x[q0] + ox, y[q0], Z, x[q0] + (x[q1] - x[q0]) * f + ox, y[q0] + (y[q1] - y[q0]) * f, Z, ex, ey, 0, ex, ey, ALTO], 12 * i);
+    nor.set([0, 0, 1, 0, 0, 1, nx, ny, 0, nx, ny, 0], 12 * i);
+    for (let k = 0; k < 4; k++) col.set([0.06, 0.07, 0.1], 12 * i + 3 * k);
+    const j = (i + 1) % ns, A = 4 * i, B = 4 * j;
+    idx.set([A, B, B + 1, A, B + 1, A + 1, A + 2, B + 2, B + 3, A + 2, B + 3, A + 3], 12 * i);
   }
   return { pos, nor, idx, col };
 }
+function pintarVerPiso() {
+  const b = $('verPisoBarra'); b.classList.toggle('activo', verPiso); b.setAttribute('aria-pressed', String(verPiso));
+}
+$('verPisoBarra').addEventListener('click', () => {
+  verPiso = !verPiso; try { localStorage.setItem('verPiso', verPiso ? 'si' : 'no'); } catch {}
+  pintarVerPiso(); pedir();
+});
+pintarVerPiso();
 function lamina(g) {
   const zb = new Float32Array(g.z.length);
   for (let q = 0; q < zb.length; q++) zb[q] = g.z[q] - ESPESOR_LAMINA;
@@ -1170,8 +1250,9 @@ function lineaPulido(g, ox) {
     }
     P.push(p);
   }
-  // remuestreo cada 0,5 mm y trazos de 6 mm con 4 mm de espacio; cinta de 1,2 mm apenas sobre la superficie
-  const RAYA = 6, HUECO = 4, PASO = 0.5, MEDIO = 0.6, SOBRE = 0.15, pos = [], idx = [];
+  // remuestreo cada 0,5 mm y trazos de 6 mm con 4 mm de espacio; cinta de 0,6 mm apenas sobre la superficie
+  // (2026-12-07, Ernesto: más delgada; antes 1,2 mm)
+  const RAYA = 6, HUECO = 4, PASO = 0.5, MEDIO = 0.3, SOBRE = 0.15, pos = [], idx = [];
   let s = 0;
   for (let i = 0; i < ns; i++) {
     const a = P[i], b = P[(i + 1) % ns], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (L < 1e-6) continue;
@@ -1229,7 +1310,7 @@ function bloquearMedidas() {
   pintarBotonesTipo();   // los botones siguen al tipo elegido (también al abrir una receta, deshacer o cambiar de horma)
   let fijo = false; try { fijo = fijoModulo(); } catch { /* al cargar, antes de que exista "modulo" */ }
   for (const id of ['largo', 'anchoAntepie', 'anchoTalon', 'copa', 'copaDer', 'antepie', 'antepieDer', 'tipoArco', 'anchoAuto', 'anchoTalonAuto',
-                    'arcoPosAuto', 'canto', 'cantoDer'])
+                    'arcoPosAuto', 'largoArco', 'canto', 'cantoDer'])
     $(id).disabled = fijo;
   document.querySelectorAll('#botonesArco button, #botonesTipo button').forEach(b => { b.disabled = fijo; });
   document.querySelectorAll('.medidas-alturas .candado').forEach(b => { b.disabled = fijo; });
@@ -1239,7 +1320,7 @@ function bloquearMedidas() {
 // Auditoría 2026-11-16: antes solo se pedía que los valores fueran mayores que cero; un largo de 9999 mm o un arco de
 // 500 mm (antepié en −13 mm) se generaban igual. Ahora cada casillero tiene que estar entre su mínimo y su máximo.
 function valoresFuera() {
-  const ids = ['largo', 'copa', 'antepie', 'canto'];
+  const ids = ['largo', 'copa', 'antepie', 'canto', 'largoArco'];
   // anchos (QA-02, 2026-11-18): solo los escritos a mano; en automático el número lo pone la plantilla
   if (!$('anchoAuto').checked) ids.push('anchoAntepie');
   if (!$('anchoTalonAuto').checked) ids.push('anchoTalon');
@@ -1332,13 +1413,16 @@ function actualizar() {
       }
       if (el.altura > 0 && max < 0.7 * el.altura)
         avisos.push(`${nombreElemento(d.elementos[el.ref].id)} (${pie}): quedó fuera de la plantilla o pegado al borde (llega a ${f1(max)} de ${f1(el.altura)} mm).`);
+      // 3/4: el elemento llega al corte (2026-12-10): se recorta ahí y el frente delgado lo baja
+      else if (g.cortados?.includes(k))
+        avisos.push(`${nombreElemento(d.elementos[el.ref].id)} (${pie}): pasa la línea de la 3/4; se recorta en el corte${d.tresCuartos?.mezcla ? ' y el frente delgado lo baja' : ''}.`);
     });
   }
   // con escaneo: la plantilla mucho más chica que el pie, o pies muy distintos entre sí
   const conEscaneo = [escaneos.izq, escaneos.der].filter(Boolean);
   if (conEscaneo.length) {
     const largoPie = Math.max(...conEscaneo.map(e => e.m.largo)), anchoPie = Math.max(...conEscaneo.map(e => e.m.anchoAntepie));
-    if (m.largo < largoPie - 5) avisos.push(`La plantilla es ${f1(largoPie - m.largo)} mm más corta que el pie del escaneo.`);
+    if (!d.tresCuartos && m.largo < largoPie - 5) avisos.push(`La plantilla es ${f1(largoPie - m.largo)} mm más corta que el pie del escaneo.`);
     if (m.anchoAntepie < anchoPie - 6) avisos.push(`La plantilla es ${f1(anchoPie - m.anchoAntepie)} mm más angosta que el antepié del escaneo.`);
     if (escaneos.izq && escaneos.der && Math.abs(escaneos.izq.m.largo - escaneos.der.m.largo) > 6)
       avisos.push(`Los pies del escaneo miden distinto: izquierdo ${f1(escaneos.izq.m.largo)} mm, derecho ${f1(escaneos.der.m.largo)} mm.`);
@@ -1370,7 +1454,7 @@ function actualizar() {
       let lam = false; try { lam = enLamina(); } catch { /* al cargar, antes de que existan los módulos */ }
       lista.push(malla(lam ? lamina(v.g) : v.g, v.ox, v.al), contornoPlantilla(v.g, v.ox));
       { const lp = lineaPulido(v.g, v.ox); if (lp) lista.push(lp); }
-      if (lam) lista.push(huellaEnPiso(v.g, v.ox));
+      if (verPiso) lista.push(huellaEnPiso(v.g, v.ox));   // en todos los módulos (Ernesto, 2026-12-10)
       // con el mapa de ajuste el escaneo no se dibuja: taparía los colores
       if (v.al && $('verEscaneo').checked && modoMapa !== 'ajuste') lista.push(escaneoSobre(v.al, v.ox, objElegido?.tipo === 'escaneo' && objElegido.pie === v.pie));
     }
@@ -1458,8 +1542,10 @@ function escaneoSobre(al, ox, elegido = false) {
   return { pos: P, nor: al.N, idx: al.idx, col, alfa: 0.72 };
 }
 function pintarEscaneo() {
-  $('filaContacto').hidden = !(escaneos.izq || escaneos.der);
-  $('filaPropuestaArco').hidden = !(escaneos.izq || escaneos.der); propuestaArco = null; $('propuestaArco').hidden = true;
+  // arco en base al escaneo (contacto total y propuesta) guardado para más adelante (Ernesto, 2026-12-11): todavía no sale bien,
+  // así que no se muestra; el arco es siempre la loma de la horma. Para volver: mostrar si hay escaneo.
+  $('filaContacto').hidden = true; $('contactoActivo').checked = false;
+  $('filaPropuestaArco').hidden = true; propuestaArco = null; $('propuestaArco').hidden = true;
   // 2026-11-19 (Ernesto): la sección queda solo para abrir el escaneo; las medidas del pie, la sugerida y el botón
   // "Usar las medidas del escaneo" se quitaron. Solo se muestra qué archivo está abierto en cada pie.
   // 2026-12-01 (Ernesto: "debería ver una opción para corregir y girar los escaneos"): botón por pie que abre el panel
@@ -1657,8 +1743,31 @@ async function leerMuestra(f) {
   const contornoPx = a.contorno.filter((_, i) => i % 3 === 0).map(([x, y]) => {
     const X = esp * x - o[0], Y = y - o[1]; return [(A[3] * X - A[1] * Y) / det, (-A[2] * X + A[0] * Y) / det];
   });
+  // para verla debajo de la plantilla: lo blanco de la hoja queda transparente (2026-12-02: la hoja entera, girada,
+  // tapaba el otro pie y no dejaba comparar). Lo claro pasa a transparente de a poco, así el borde no queda dentado.
+  // El papel no siempre sale blanco (en el escáner de Baro sale gris, ~205): se toma el gris más común de lo claro
+  // como papel, y desde 30 por debajo de ese gris ya es transparente.
+  { const id = c.getImageData(0, 0, cv.width, cv.height), d = id.data, hist = new Uint32Array(256);
+    for (let k = 0; k < d.length; k += 16) hist[Math.round(0.3 * d[k] + 0.59 * d[k + 1] + 0.11 * d[k + 2])]++;
+    let papel = 255; for (let v = 121, max = 0; v < 256; v++) if (hist[v] > max) { max = hist[v]; papel = v; }
+    const t1 = papel - 30, t0 = papel - 70;
+    for (let k = 0; k < d.length; k += 4) {
+      const lum = 0.3 * d[k] + 0.59 * d[k + 1] + 0.11 * d[k + 2];
+      if (lum > t1) d[k + 3] = 0; else if (lum > t0) d[k + 3] = Math.round(255 * (t1 - lum) / (t1 - t0));
+    }
+    c.putImageData(id, 0, 0); }
+  // y además se recorta a la silueta encontrada (+3 mm): fuera de la muestra no queda nada de la hoja, aunque el
+  // papel salga manchado o con sombra, y la imagen del otro pie no tapa a este.
+  if (contornoPx.length > 10) {
+    const mc = document.createElement('canvas'); mc.width = cv.width; mc.height = cv.height;
+    const m = mc.getContext('2d'); m.beginPath();
+    contornoPx.forEach(([x, y], i) => (i ? m.lineTo(x, y) : m.moveTo(x, y))); m.closePath();
+    m.fillStyle = m.strokeStyle = '#000'; m.fill(); m.lineWidth = 6 * ppmm; m.lineJoin = 'round'; m.stroke();
+    c.save(); c.globalCompositeOperation = 'destination-in'; c.drawImage(mc, 0, 0); c.restore();
+  }
+  bmp.close?.();
   // dudosa: el trazo tenía huecos grandes o es lápiz gris; conviene mirar el contorno rojo antes de usarla
-  return { nombre: f.name, bmp, a, ppmm, contornoPx, dudosa: a.cierre >= 6 || a.tinta === 'gris' };
+  return { nombre: f.name, bmp: cv, a, ppmm, contornoPx, dudosa: a.cierre >= 6 || a.tinta === 'gris' || a.tinta === 'tenue' };
 }
 function ponerMuestra(m) {
   muestra = m; const a = m.a;
@@ -1721,6 +1830,17 @@ function muestraParaDiseno(lista) {
 // El nombre del paciente sale de la carpeta ("Nombre Apellido-DNI"). Se cargan los dos escaneos y todas las
 // muestras que se puedan leer (PDF del escáner o PNG); los reportes, recetas e incidencias no se miran.
 const NO_ES_MUESTRA = /reporte|incidencia|receta|rmn|lesi[oó]n|orden|factura|boleta|solucion|consentimiento/i;
+// Plantilla exportada por este programa (aSTL escribe el nombre del archivo en el encabezado de 80 bytes: "… izq.stl"
+// o "… der.stl", cortado a 79 letras si es largo). El Podoscan no pone eso. Sirve aunque se haya renombrado el archivo.
+async function esPlantillaExportada(f) {
+  try {
+    const b = new Uint8Array(await f.slice(0, 80).arrayBuffer());
+    let cab = ''; for (const c of b) { if (!c) break; cab += String.fromCharCode(c); }
+    // (aSTL guarda cada letra con & 0x7f: las tildes cambian; se compara el nombre pasado igual)
+    const nom = Array.from(f.name, c => String.fromCharCode(c.charCodeAt(0) & 0x7f)).join('');
+    return /\s(izq|der)\.stl$/i.test(cab.trim()) || (cab.length >= 79 && nom.startsWith(cab));
+  } catch { return false; }
+}
 async function abrirCarpeta(archivos) {
   // auditoría 2026-11-19: el escaneo o la muestra elegidos se reemplazan: su panel se cierra
   if (objElegido) { objElegido = null; pintarPanelObjeto(); }
@@ -1733,7 +1853,12 @@ async function abrirCarpeta(archivos) {
   if (conProyecto) { escaneos.izq = null; escaneos.der = null; muestra = null; muestrasCarpeta = []; $('datosMuestra').hidden = true; pintarListaMuestras(); }
   else limpiarPaciente();
   mensaje(`Abriendo la carpeta de ${$('paciente').value}…`);
-  const stl = directos.filter(f => /\.stl$/i.test(f.name) && ladoPorNombre(f.name));
+  // 2026-12-05 (Ernesto: "ese no era el escaneo que estaba en un inicio"): las plantillas que exporta el programa se
+  // llaman "… izq.stl" / "… der.stl" y, si se guardaron en la carpeta del paciente, al volver a abrirla tapaban al
+  // escaneo del Podoscan (y el contacto total copiaba la plantilla vieja). Se reconocen y no se cargan como escaneo.
+  const stlTodos = directos.filter(f => /\.stl$/i.test(f.name) && ladoPorNombre(f.name)), exportadas = [];
+  const stl = [];
+  for (const f of stlTodos) (await esPlantillaExportada(f) ? exportadas : stl).push(f);
   if (stl.length) await cargarEscaneos(stl, true); else { pintarEscaneo(); pedir(); }
   // indicación del doctor en la carpeta (2026-11-24): se lee primero y no se toma como muestra
   let indicacion = null;
@@ -1744,10 +1869,11 @@ async function abrirCarpeta(archivos) {
   const cand = directos.filter(f => f !== indicacion && /\.(pdf|png|jpe?g|bmp|tiff?|webp)$/i.test(f.name) && !NO_ES_MUESTRA.test(f.name));
   for (const f of cand) {
     // fotos (JPG y otras): no traen la escala; se avisan para guardarlas como PDF del escáner o PNG con los dpi
-    if (!/\.(pdf|png)$/i.test(f.name)) { muestrasNoLeidas.push({ nombre: f.name, motivo: 'imagen sin escala: use el PDF del escáner o un PNG que termine en _<dpi>dpi.png' }); continue; }
+    if (!/\.(pdf|png)$/i.test(f.name)) { muestrasNoLeidas.push({ nombre: f.name, motivo: /\.jpe?g$/i.test(f.name) ? 'es una foto (JPG): no trae la escala y la cámara deforma la forma; pida la muestra escaneada (el PDF del escáner, a 200 dpi)' : 'imagen sin escala: use el PDF del escáner o un PNG que termine en _<dpi>dpi.png' }); continue; }
     if (f.size >= 8e6) { muestrasNoLeidas.push({ nombre: f.name, motivo: 'archivo muy grande' }); continue; }
     try { muestrasCarpeta.push(await leerMuestra(f)); }
-    catch (e) { muestrasNoLeidas.push({ nombre: f.name, motivo: /escala/.test(e.message) ? 'PNG sin los dpi en el nombre' : 'no parece una muestra escaneada' }); }
+    // el motivo real (2026-12-02: "no parece una muestra" no decía si era el formato del PDF o el contorno)
+    catch (e) { muestrasNoLeidas.push({ nombre: f.name, motivo: /escala/.test(e.message) ? 'PNG sin los dpi en el nombre' : e.message }); }
   }
   const elegida = muestraParaDiseno(muestrasCarpeta);
   if (elegida.m) ponerMuestra(elegida.m);
@@ -1756,6 +1882,7 @@ async function abrirCarpeta(archivos) {
     stl.length ? `escaneo ${stl.map(f => f.name).join(' y ')}` : 'sin escaneo del Podoscan',
     muestrasCarpeta.length ? `${muestrasCarpeta.length} muestra${muestrasCarpeta.length > 1 ? 's' : ''} (${muestrasCarpeta.map(m => m.nombre).join(', ')})` : 'sin muestras escaneadas'];
   if (muestrasNoLeidas.length) partes.push(`${muestrasNoLeidas.length} sin leer (${muestrasNoLeidas.map(x => x.nombre).join(', ')})`);
+  if (exportadas.length) partes.push(`no se tomaron como escaneo (son plantillas exportadas): ${exportadas.map(f => f.name).join(', ')}`);
   mensaje(partes.join(' · ') + '.' + (muestrasCarpeta.length > 1 ? ` Muestra puesta: ${elegida.m.nombre} (${elegida.como}); se cambia en "Escaneo y muestra".` : ''), true);
   // con indicación: si el diseño todavía no tiene elementos, se ofrece aplicarla (si ya tiene, se avisa nomás)
   if (indicacion) {
@@ -1800,6 +1927,17 @@ async function abrirCarpetaRecordando(archivos, handle) {
   if (handle && clave) { await guardarCarpetaPaciente(clave, handle); if (claveArchivos === clave) $('reabrirCarpeta').hidden = true; }
 }
 // proyecto eliminado: se olvidan el acceso a la carpeta del paciente y su escaneo en memoria (auditoría 2026-11-19)
+// Paciente renombrado en Inicio (2026-12-07): el escaneo en memoria y la carpeta del paciente recordada pasan a la
+// clave nueva del diseño; si ese diseño está abierto, su nombre en pantalla cambia (y se guarda con el nuevo)
+async function renombrarProyecto(vieja, nueva, nombre) {
+  if (archivosAbiertos.has(vieja)) { archivosAbiertos.set(nueva, archivosAbiertos.get(vieja)); archivosAbiertos.delete(vieja); }
+  try {
+    const b = await bdPac();
+    const v = await new Promise(ok => { const r = b.transaction(T_PAC).objectStore(T_PAC).get('paciente:' + vieja); r.onsuccess = () => ok(r.result ?? null); r.onerror = () => ok(null); });
+    if (v) await new Promise(ok => { const t = b.transaction(T_PAC, 'readwrite'), s = t.objectStore(T_PAC); s.put(v, 'paciente:' + nueva); s.delete('paciente:' + vieja); t.oncomplete = ok; t.onerror = ok; });
+  } catch { /* sin almacenamiento */ }
+  if (claveArchivos === vieja) { claveArchivos = nueva; $('paciente').value = nombre; pedir(); }
+}
 async function olvidarProyecto(clave) {
   archivosAbiertos.delete(clave);
   try { const b = await bdPac(); await new Promise(ok => { const t = b.transaction(T_PAC, 'readwrite'); t.objectStore(T_PAC).delete('paciente:' + clave); t.oncomplete = ok; t.onerror = ok; }); } catch { /* sin almacenamiento */ }
@@ -1898,7 +2036,7 @@ $('disenoPorMuestra').addEventListener('click', async () => {
     `\n\n${conForma ? 'Cada uno toma la forma de su muestra.' : 'La forma de la muestra se pone en cada uno con "Plantilla con la forma de la muestra".'} El tipo de calzado se cambia en Inicio. ¿Crearlos?`)) return;
   const base = diseno();
   try {
-    if (!p.datos.tipoCalzado && calzadoEste) await inicio.ponerTipoCalzado(calzadoEste);
+    if (!p.datos.tipoCalzado && calzadoEste) { await inicio.ponerTipoCalzado(calzadoEste); pintarCalzado(); }
     const claves = await inicio.agregarDisenos(lista.map(x => ({ receta: recetaConMuestra(base, x.m), tipoCalzado: x.tipoCalzado })));
     // el escaneo y las muestras ya leídos quedan en memoria para esos diseños, y también la carpeta del paciente
     const h = claveArchivos ? await carpetaPacienteGuardada(claveArchivos) : null;
@@ -3196,7 +3334,7 @@ function pintarPanelPlantilla() {
 $('ppConElementos').addEventListener('change', pintarPanelPlantilla);
 
 // ---- Zonas dibujadas a mano (Ernesto, 2026-11-22, propuesta C) ----
-// Relleno = prótesis de dedos (sube); descarga hueca = la hunde. Se dibujan con "Dibujar zona": clic para cada punto
+// Relleno = prótesis de dedos (sube); descarga hueca = la hunde. Se dibujan con los botones Descarga y Prótesis: clic para cada punto
 // del contorno sobre la plantilla (fuera de ella también, a la altura del piso), clic en el primero o Enter cierra.
 // Clic en una zona la elige y abre su panel (tipo, altura, borde suave, copiar al otro pie, redibujar, eliminar).
 const ZONA_NUEVA = { relleno: { altura: 15, borde: 5 }, descarga: { altura: 3, borde: 4 } };
@@ -3237,7 +3375,7 @@ function cerrarZona() {
   else { zonas.push({ pie: dz.pie, tipo: tipoZonaNueva, puntos: dz.puntos, ...ZONA_NUEVA[tipoZonaNueva] }); k = zonas.length - 1; }
   if (zonando) usarHerramienta('zona');   // se apaga la herramienta: lo que sigue es ajustar la zona en su panel
   elegirZona(k);
-  mensaje(`Zona lista (${zonas[k].tipo === 'relleno' ? 'relleno' : 'descarga hueca'}): ajuste su altura y su borde en el panel. Se deshace con Ctrl+Z.`);
+  mensaje(`Zona lista (${zonas[k].tipo === 'relleno' ? 'prótesis' : 'descarga hueca'}): ajuste su altura y su borde en el panel. Se deshace con Ctrl+Z.`);
 }
 function elegirZona(k) {
   zonaElegida = k;
@@ -3249,7 +3387,7 @@ function pintarPanelZona() {
   let si; try { si = !!z && !fijoModulo() && !lc; } catch (err) { if (err instanceof ReferenceError) return; throw err; }
   $('panelZona').hidden = !si; if (!si) return;
   const relleno = z.tipo === 'relleno';
-  $('pzNombre').textContent = `${relleno ? 'Relleno' : 'Descarga hueca'} · ${nombrePie(z.pie)}`;
+  $('pzNombre').textContent = `${relleno ? 'Prótesis' : 'Descarga hueca'} · ${nombrePie(z.pie)}`;
   document.querySelectorAll('[data-tipo-zona]').forEach(b => b.classList.toggle('activo', b.dataset.tipoZona === z.tipo));
   $('pzEtqAltura').textContent = relleno ? 'Altura' : 'Profundidad';
   $('pzFondo').hidden = relleno;
@@ -3281,7 +3419,8 @@ $('pzReflejar').addEventListener('click', () => {
 });
 $('pzRedibujar').addEventListener('click', () => {
   const z = zonas[zonaElegida]; if (!z) return;
-  if (!zonando) usarHerramienta('zona');
+  if (zonando) usarHerramienta('zona');
+  tipoZonaNueva = z.tipo; usarHerramienta('zona');
   dibujoZona = { pie: z.pie, puntos: [], rehace: zonaElegida }; visor?.pedir();
 });
 // Arrastrar una zona ya cerrada (Ernesto, 2026-11-22): agarrada por un punto de la elegida, se mueve solo ese punto;
@@ -3523,6 +3662,7 @@ function ponerModulo(m) {
   const antes = modulo; modulo = m;
   document.querySelectorAll('[data-modulo]').forEach(b => { b.classList.toggle('activo', b.dataset.modulo === m); b.setAttribute('aria-selected', b.dataset.modulo === m); });
   document.querySelectorAll('aside [data-en]').forEach(s => { s.hidden = !s.dataset.en.split(' ').includes(m); });
+  if (zonando && antes !== m) usarHerramienta('zona');   // la zona se dibuja en 2. Diseño: al salir se apaga
   pintarModuloProduccion();
   $('notaModulo').textContent = NOTAS[m];
   // con el diseño fijo: si se estaba editando la línea de corte, se guarda lo hecho y se cierra
@@ -3537,6 +3677,17 @@ function ponerModulo(m) {
 document.querySelectorAll('[data-modulo]').forEach(b => b.addEventListener('click', () => ponerModulo(b.dataset.modulo)));
 ponerModulo('base');
 document.querySelectorAll('[data-herr]').forEach(b => b.addEventListener('click', () => usarHerramienta(b.dataset.herr)));
+// Descarga y Prótesis, en 2. Diseño → Elementos (2026-12-11): prenden el dibujo con ese tipo; otro clic lo apaga
+function pintarBotonesZona() {
+  document.querySelectorAll('[data-zona-nueva]').forEach(b => { const si = zonando && b.dataset.zonaNueva === tipoZonaNueva; b.classList.toggle('activo', si); b.setAttribute('aria-pressed', si); });
+}
+document.querySelectorAll('[data-zona-nueva]').forEach(b => b.addEventListener('click', () => {
+  const t = b.dataset.zonaNueva;
+  if (zonando && t === tipoZonaNueva) { usarHerramienta('zona'); return; }
+  if (zonando) usarHerramienta('zona');   // se estaba dibujando del otro tipo: se empieza de nuevo
+  if (zonaElegida >= 0) elegirZona(-1);
+  tipoZonaNueva = t; usarHerramienta('zona');
+}));
 function usarHerramienta(h) {
   // medir y corte usan el clic: prender uno apaga el otro
   if (h === 'medir' || h === 'corte' || h === 'regla' || h === 'zona') {
@@ -3546,9 +3697,10 @@ function usarHerramienta(h) {
     // una regla a medio poner (un solo punto) se descarta al apagar la herramienta; igual una zona a medio dibujar
     if (!reglando && reglas.length && !reglas[reglas.length - 1].b) { reglas.pop(); visor?.pedir(); }
     if (!zonando && dibujoZona) { dibujoZona = null; cursorZona = null; visor?.pedir(); }
-    if (zonando) mensaje('Dibujar zona: clic en la plantilla para poner los puntos del contorno; clic en el primero (o Enter) cierra la zona. Retroceso borra el último punto, Esc cancela.');
-    for (const [k, si] of [['medir', midiendo], ['corte', cortando], ['regla', reglando], ['zona', zonando]])
+    if (zonando) mensaje((tipoZonaNueva === 'relleno' ? 'Prótesis' : 'Descarga') + ': clic en la plantilla para poner los puntos del contorno; clic en el primero (o Enter) cierra la zona. Retroceso borra el último punto, Esc cancela.');
+    for (const [k, si] of [['medir', midiendo], ['corte', cortando], ['regla', reglando]])
       document.querySelector(`[data-herr=${k}]`).classList.toggle('activo', si);
+    pintarBotonesZona();
     document.querySelector('.visor').classList.toggle('midiendo', midiendo || reglando || zonando);
     document.querySelector('.visor').classList.toggle('cortando', cortando);
     return;
@@ -3589,7 +3741,7 @@ document.querySelectorAll('[data-ver-pie]').forEach(b => b.addEventListener('cli
 }));
 
 // ---- Archivos ----
-const mensaje = (texto, ok = true) => { const m = $('mensaje'); m.textContent = texto; m.className = 'mensaje ' + (ok ? 'ok' : 'mal'); };
+const mensaje = (texto, ok = true) => { const m = $('mensaje'); m.textContent = texto; m.className = 'mensaje ' + (ok ? 'ok' : 'mal'); if (!ok) anotarError('mensaje', texto); };
 let inicio = null;   // pantalla de inicio y carpeta de trabajo (inicio.js); se crea al final
 // deja la pantalla sin paciente: sin escaneo, muestra, contorno, elementos ni orden
 function limpiarPaciente() {
@@ -3597,11 +3749,17 @@ function limpiarPaciente() {
   elegidos = []; activo = -1; abiertos.clear(); ordenActual = null; pintarOrden(); pintarElementos();
   muestra = null; muestrasCarpeta = []; muestrasNoLeidas = []; muestraPedida = null; $('datosMuestra').hidden = true; pintarListaMuestras();
   pintarEscaneo(); document.querySelector('[data-herr=ajuste]').hidden = true;
+  // contacto total apagado en cada paciente nuevo (Ernesto, 2026-12-11: "mejor que no se prenda por defecto"); se
+  // prende a mano cuando se quiere copiar el pie. Los diseños guardados lo traen en su receta.
+  $('contactoActivo').checked = false;
 }
-const tallaCorta = d => d.talla == null ? d.largo + 'mm' : d.cuadro === 'hombre' ? `US${d.talla}H` : d.cuadro === 'dama' ? `US${d.talla}D` : 'T' + d.talla;
+// medida desde muestra o escaneo (o sin talla): el largo en mm enteros, sin redondear hacia arriba (Ernesto, 2026-12-11:
+// 294.8 → "294mm"); con guía de tallas, la talla
+const tallaCorta = d => d.talla == null || d.medidaDesde === 'muestra' ? Math.floor(d.largo) + 'mm' :d.cuadro === 'hombre' ? `US${d.talla}H` : d.cuadro === 'dama' ? `US${d.talla}D` : 'T' + d.talla;
 // Nombre de los archivos: paciente, producto, material y tipo de calzado del diseño (Ernesto, 2026-12-02: "Glam TPU
 // Tacos" en el nombre del STL) y talla. material = false: sin el material (el G-code del EVA lo pone él mismo).
 function nombreMaterial(id) {
+  { const m = MATERIALES_34.find(m => m.id === id); if (m) return m.nombre; }
   for (const s of ['materialResina', 'materialEva']) { const o = [...$(s).options].find(o => o.value === id); if (o) return o.textContent; }
   return '';
 }
@@ -3612,10 +3770,12 @@ function nombreBase(d, { material = true } = {}) {
   // sin repetir palabras que ya dice el producto (p. ej. "resina")
   const extra = [mat, calzado].filter(Boolean).join(' ').split(/\s+/)
     .filter((w, i, a) => w && w.toLowerCase() !== prod.toLowerCase() && a.findIndex(x => x.toLowerCase() === w.toLowerCase()) === i).join(' ');
-  return limpio(`${d.paciente || 'sin nombre'} ${prod} ${extra} ${tallaCorta(d)}`).slice(0, 150).trim();
+  // 3/4 (2026-12-10): "3-4" después del producto (Windows no acepta la barra en un nombre de archivo)
+  return limpio(`${d.paciente || 'sin nombre'} ${prod}${d.tresCuartos ? ' 3-4' : ''} ${extra} ${tallaCorta(d)}`).slice(0, 150).trim();
 }
 // Los archivos que se generan van a la carpeta del proyecto, en la carpeta de trabajo compartida (OneDrive)
-async function guardar(nombre, cuerpo) { await inicio.guardarArchivo(nombre, cuerpo); }
+// devuelve el nombre con que quedó (se acorta si la ruta pasa el límite de Windows)
+async function guardar(nombre, cuerpo) { return inicio.guardarArchivo(nombre, cuerpo); }
 // con un casillero fuera de rango la pantalla muestra lo último válido: no se exporta eso (auditoría 2026-11-18)
 function hayFueraDeRango() {
   const f = valoresFuera();
@@ -3653,17 +3813,18 @@ $('exportar').addEventListener('click', async () => {
   try {
     const destino = await pedirCarpetaDestino();
     if (destino === false) { mensaje('No se exportó: no se eligió la carpeta.', false); return; }
-    const base = nombreBase(actual.d), archivos = [`${base} izq.stl`, `${base} der.stl`, `${base} receta.json`];
+    const base = nombreBase(actual.d), archivos = [];
     for (const lado of ['izq', 'der']) {
       const nombre = `${base} ${lado}.stl`, stl = aSTL(solido(actual[lado]), nombre);
-      await guardar(nombre, stl);
+      archivos.push(await guardar(nombre, stl));
       if (destino) await escribirEnCarpeta(destino, nombre, stl);
     }
-    await guardar(`${base} receta.json`, JSON.stringify({ ...actual.d, fecha: new Date().toISOString() }, null, 2));
+    archivos.push(await guardar(`${base} receta.json`, JSON.stringify({ ...actual.d, fecha: new Date().toISOString() }, null, 2)));
     await inicio.exportado(archivos);
+    const acortado = archivos[0] !== `${base} izq.stl` ? ' (en la carpeta del diseño el nombre se acortó: la ruta completa pasaba el límite de Windows)' : '';
     mensaje(destino
-      ? `Guardados en la carpeta "${destino.name}": "${base} izq.stl" y "${base} der.stl". Copia y receta en ${dondeSeGuarda()}.`
-      : `Guardados en ${dondeSeGuarda()}: "${base} izq.stl", "${base} der.stl" y la receta.`);
+      ? `Guardados en la carpeta "${destino.name}": "${base} izq.stl" y "${base} der.stl". Copia y receta en ${dondeSeGuarda()}${acortado}.`
+      : `Guardados en ${dondeSeGuarda()}: "${archivos[0]}", "${archivos[1]}" y la receta${acortado}.`);
     marcarExportado();
   } catch (e) { mensaje('No se guardó: ' + e.message, false); }
 });
@@ -3685,8 +3846,10 @@ function pintarMaquinasDiseno() {
   }
   const m = mesaElegida(), p = impresoraElegida(), n = v => String(v).replace('.', ',');
   $('notaMesa').textContent = `Bloque ${m.largo} × ${m.ancho} mm · fresa de punta redonda ${n(m.diametro)} mm a ${m.husillo.toLocaleString('es')} rpm · filas cada ${n(m.pasoY)} mm. Cero en el centro del bloque y Z 0 sobre la mesa. Se cambia en Inicio → Máquinas; el G-code se genera en 4. Exportar.`;
-  { const t = materialElegido(); $('notaMaterial').textContent = `Shore ${t.shore}: entra y corta el borde a F${t.cortar}, el relieve a F${t.relieve} mm/min${t.notas ? ' · ' + t.notas : ''}. Se cambia en Inicio → Máquinas → Materiales EVA.`; }
+  // 2026-12-04: los avances del material están en beta y no se usan; se muestran los de la mesa
+  { const t = materialElegido(); $('notaMaterial').textContent = `Shore ${t.shore}${t.notas ? ' · ' + t.notas : ''}. Va en el nombre del archivo. Avances (de la mesa): acabado F${m.fAcabado ?? 6600}, contorneado F${m.fContorno ?? 1800} mm/min; los del material están en beta y por ahora no se usan.`; }
   $('notaImpresora').textContent = `Área ${p.x} × ${p.y} × ${p.z} mm${p.notas ? ' · ' + p.notas : ''}. Se cambia en Inicio → Máquinas.`;
+  pintarMaterialPlantilla();
   { const c = cintaElegida(); $('notaCinta').textContent = `BETA · cabezal a ${c.angulo}°, ${c.temp} °C, flujo ${c.flujo} %, capas de ${n((c.paso * Math.sin(c.angulo * Math.PI / 180)).toFixed(2))} mm, ${c.paredes} paredes, relleno ${c.relleno} %. El G-code se genera en 4. Exportar; el perfil se cambia en Inicio → Máquinas → Impresoras de cinta.`; }
 }
 const cintaElegida = () => maquinas.cintas.find(m => m.id === $('cintaElegida').value) ?? maquinas.cintas[0];
@@ -3700,7 +3863,57 @@ $('mesaElegida').addEventListener('change', () => {
 });
 $('impresoraElegida').addEventListener('change', () => { delete $('impresoraElegida').dataset.pedida; pintarMaquinasDiseno(); pedir(); });
 for (const id of ['materialEva', 'materialResina'])
-  $(id).addEventListener('change', () => { delete $(id).dataset.pedida; materialDiseno = $(id).value; pintarMaquinasDiseno(); pedir(); });
+  $(id).addEventListener('change', () => { delete $(id).dataset.pedida; if (!esMaterial34(materialDiseno)) materialDiseno = $(id).value; pintarMaquinasDiseno(); pedir(); });
+// ---- "Material" en Plantilla (Ernesto, 2026-12-11): la lista del método elegido y el material sincronizado con él ----
+// (Inicio mostraba "Class TPU" en un diseño de fresado EVA: el material no seguía al cambiar de método)
+const materialesDelMetodo = () => $('tresCuartosActivo').checked ? MATERIALES_34 : esEVA() ? maquinas.materiales : maquinas.resinas;
+const selectorDelMetodo = () => $($('tresCuartosActivo').checked ? 'material34' : esEVA() ? 'materialEva' : 'materialResina');
+// se llama también antes de que existan las máquinas (al arrancar): entonces no hace nada
+function pintarMaterialPlantilla() {
+  try {
+    const lista = materialesDelMetodo(), s = $('materialPlantilla');
+    s.innerHTML = lista.map(m => `<option value="${esc(m.id)}">${esc(m.nombre)}</option>`).join('');
+    s.value = lista.some(m => m.id === materialDiseno) ? materialDiseno : selectorDelMetodo().value;
+  } catch (e) { if (!(e instanceof ReferenceError)) throw e; }
+}
+// al cambiar de método o abrir un diseño: un material de otro método pasa al del método (el de su lista)
+function ajustarMaterialAlMetodo() {
+  try {
+    const lista = materialesDelMetodo(), sel = selectorDelMetodo();
+    if (lista.some(m => m.id === materialDiseno)) { sel.value = materialDiseno; delete sel.dataset.pedida; }
+    else if (materialDiseno) materialDiseno = sel.value;
+    pintarMaterialPlantilla();
+  } catch (e) { if (!(e instanceof ReferenceError)) throw e; }
+}
+// ---- Tipo de calzado en Plantilla (Ernesto, 2026-12-11): el del diseño abierto (Inicio), con lista y "Otro" ----
+function pintarCalzado() {
+  const p = inicio?.proyecto?.(), v = p?.datos?.tipoCalzado ?? '', sel = $('calzadoSel'), inp = $('calzadoOtro');
+  sel.innerHTML = opcionesCalzado(v);
+  inp.value = sel.value === CALZADO_OTRO ? v : ''; verCalzado(sel, inp);
+  sel.disabled = inp.disabled = !p;
+  sel.title = p ? 'Va en el nombre de los archivos. Es el mismo que se ve en Inicio, en la lista de diseños del paciente.'
+    : 'Abra o cree el diseño del paciente en Inicio para elegir el tipo de calzado.';
+}
+async function guardarCalzado() {
+  if (!inicio?.proyecto?.()) return;
+  try { await inicio.ponerTipoCalzado(valorCalzado($('calzadoSel'), $('calzadoOtro'))); }
+  catch (e) { mensaje('No se guardó el tipo de calzado: ' + e.message, false); }
+}
+$('calzadoSel').addEventListener('change', () => {
+  verCalzado($('calzadoSel'), $('calzadoOtro'));
+  if ($('calzadoSel').value === CALZADO_OTRO) { $('calzadoOtro').focus(); if ($('calzadoOtro').value.trim()) guardarCalzado(); } else guardarCalzado();
+});
+$('calzadoOtro').addEventListener('change', () => { vaciarCalzado($('calzadoSel'), $('calzadoOtro')); guardarCalzado(); });
+// vacía y sin cambio (se eligió Otro y no se escribió nada): al salir vuelve la lista
+$('calzadoOtro').addEventListener('blur', () => vaciarCalzado($('calzadoSel'), $('calzadoOtro')));
+// al volver de Inicio (donde se puede cambiar en la lista de diseños) o al abrir otro diseño
+new MutationObserver(() => { if ($('inicio').hidden) pintarCalzado(); }).observe($('inicio'), { attributes: true, attributeFilter: ['hidden'] });
+pintarCalzado();
+$('materialPlantilla').addEventListener('change', () => {
+  const v = $('materialPlantilla').value;
+  if ($('tresCuartosActivo').checked) { $('material34').value = v; ponerMetodo('tres_cuartos'); return; }
+  const sel = selectorDelMetodo(); sel.value = v; materialDiseno = v; sel.dispatchEvent(new Event('change'));
+});
 pintarMaquinasDiseno();
 $('exportarGcode').addEventListener('click', async () => {
   if (!actual || hayFueraDeRango()) return;
@@ -3718,7 +3931,7 @@ $('exportarGcode').addEventListener('click', async () => {
     const nombre = `${base} ${mat.nombre} fresadora${mesa.extension ?? '.iso'}`;   // extensión de la mesa (2026-11-27)
     await guardar(nombre, r.texto);
     if (destino) await escribirEnCarpeta(destino, nombre, r.texto);
-    mensaje(`Guardado en ${destino ? `la carpeta "${destino.name}" (y copia en ${dondeSeGuarda()})` : dondeSeGuarda()}: "${nombre}" (${r.lineas.toLocaleString('es')} líneas, alto máximo ${r.alturaMax.toFixed(1).replace('.', ',')} mm). Antes de fresar: revíselo en la vista de EdingCNC y páselo primero en el aire.`);
+    mensaje(`Guardado en ${destino ? `la carpeta "${destino.name}" (y copia en ${dondeSeGuarda()})` : dondeSeGuarda()}: "${nombre}" (${r.lineas.toLocaleString('es')} líneas, ≈ ${Math.round(r.minutosReales)} min en la máquina, alto máximo ${r.alturaMax.toFixed(1).replace('.', ',')} mm). Antes de fresar: revíselo en la vista de EdingCNC y páselo primero en el aire.`);
   } catch (e) { mensaje('No se generó el G-code: ' + e.message, false); }
 });
 
@@ -3835,7 +4048,7 @@ function hojaHTML() {
 <div class="sub">${esc(prod.nombre)} · ${new Date().toLocaleString('es-PE', { dateStyle: 'long', timeStyle: 'short' })}</div>
 <div class="grid">
   <div><h2>Plantilla</h2><table>
-    ${fila('Talla', d.talla ? `${CUADROS[d.cuadro]?.tallas.find(t => t.talla === String(d.talla))?.corta ?? d.talla} (${d.largo} mm${d.margenPulido || d.margenLados || d.margenTalon ? `, más margen para pulir: ${f1(d.margenPulido || 0)} mm en la punta, ${f1(d.margenLados || 0)} mm a cada costado del antepié${d.margenTalon ? ` y ${f1(d.margenTalon)} mm en el retropié` : ''}` : ''})` : 'personalizada')}${fila('Largo', f1(m.largo) + ' mm')}
+    ${fila('Talla', d.talla ? `${CUADROS[d.cuadro]?.tallas.find(t => t.talla === String(d.talla))?.corta ?? d.talla} (${d.largo} mm${d.margenPulido || d.margenLados || d.margenTalon ? `, más margen para pulir: ${f1(d.margenPulido || 0)} mm en la punta, ${f1(d.margenLados || 0)} mm a cada costado del antepié${d.margenTalon ? ` y ${f1(d.margenTalon)} mm en el retropié` : ''}` : ''})` : 'personalizada')}${fila('Largo', f1(m.largo) + ' mm')}${d.tresCuartos ? fila('Largo 3/4', `corte a ${f1(d.tresCuartos.externo * d.largo)} mm (externo) y ${f1(d.tresCuartos.interno * d.largo)} mm (interno) del talón · ${d.tresCuartos.forma === 'cascaron' ? `cascarón de ${f1(d.tresCuartos.espesor)} mm${d.tresCuartos.nervaduras ? ' con nervaduras' : ''} · ` : ''}${d.tresCuartos.corte === 'redondeado' ? 'corte redondeado · ' : ''}${d.tresCuartos.mezcla ? `frente delgado: ${f1(d.tresCuartos.mezcla)} mm hasta ${f1(d.tresCuartos.grosor)} mm` : 'sin frente delgado'}`) : ''}
     ${fila('Ancho antepié', f1(m.anchoAntepie) + ' mm')}${fila('Ancho talón', f1(m.anchoTalon) + ' mm')}
     ${fila('Copa del talón', dosH(f1, 'copa') + ' mm')}${fila('Espesor antepié', dosH(f2, 'antepie') + ' mm')}
     ${fila('Arco', `${dosM(f1, 'arco')} mm a ${dosM(v => String(Math.round(v * 100)), 'arcoDesdeTalon')} % del talón`)}${fila('Canto del borde', dosH(f1, 'canto') + ' mm')}
@@ -3855,8 +4068,7 @@ $('hojaDiseno').addEventListener('click', async () => {
   if (!actual || hayFueraDeRango()) return;
   const ventana = window.open('', '_blank');   // se abre ya (dentro del clic) para que el navegador no la bloquee
   try {
-    const nombre = `${nombreBase(actual.d)} hoja.html`, html = hojaHTML();
-    await guardar(nombre, html);
+    const html = hojaHTML(), nombre = await guardar(`${nombreBase(actual.d)} hoja.html`, html);
     if (ventana) { ventana.document.open(); ventana.document.write(html); ventana.document.close(); }
     mensaje(`Hoja guardada en ${dondeSeGuarda()}: "${nombre}". En la pestaña nueva se imprime o se guarda en PDF.`);
   } catch (e) { ventana?.close(); mensaje('No se guardó: ' + e.message, false); }
@@ -3865,8 +4077,7 @@ $('hojaDiseno').addEventListener('click', async () => {
 $('guardarReceta').addEventListener('click', async () => {
   if (!actual || hayFueraDeRango()) return;
   try {
-    const nombre = `${nombreBase(actual.d)} receta.json`;
-    await guardar(nombre, JSON.stringify({ ...actual.d, fecha: new Date().toISOString() }, null, 2));
+    const nombre = await guardar(`${nombreBase(actual.d)} receta.json`, JSON.stringify({ ...actual.d, fecha: new Date().toISOString() }, null, 2));
     mensaje(`Receta guardada en ${dondeSeGuarda()}: "${nombre}".`);
   } catch (e) { mensaje('No se guardó: ' + e.message, false); }
 });
@@ -3976,8 +4187,9 @@ function puntosValidos(P) {
 function limpiarReceta(r) {
   if (!esObj(r)) throw new Error('el archivo no es una receta del programa');
   const c = { ...r };
-  for (const k of ['largo', 'ancho', 'copa', 'antepie', 'arco', 'arcoPos', 'canto', 'escalaTalon', 'contacto'])
+  for (const k of ['largo', 'ancho', 'copa', 'antepie', 'arco', 'arcoPos', 'largoArco', 'canto', 'escalaTalon', 'contacto'])
     if (c[k] != null && !numFin(c[k])) delete c[k]; else if (c[k] != null) c[k] = +c[k];
+  if (c.largoArco != null) c.largoArco = Math.min(Math.max(c.largoArco, 0.6), 1.6);
   if (c.der != null) {
     if (!esObj(c.der)) delete c.der;
     else c.der = Object.fromEntries(Object.entries(c.der).filter(([k, v]) => POR_PIE.includes(k) && numFin(v)).map(([k, v]) => [k, +v]));
@@ -4057,10 +4269,19 @@ function aplicarRecetaSinRed(r) {
   { const con = r.margenPulido > 0 || r.margenLados > 0 || r.margenTalon > 0;
     $('margenActivo').checked = con; $('margenMm').value = con ? r.margenPulido : 5;
     $('margenLados').value = con ? r.margenLados : 3; $('margenTalon').value = con ? r.margenTalon : 0; pintarMargen(); }
+  // plantilla 3/4 (2026-12-10); las recetas de antes son completas
+  { const t = r.tresCuartos, pc = v => Math.round(v * 1000) / 10;
+    $('tresCuartosActivo').checked = !!t;
+    $('tcExterno').value = t ? pc(t.externo) : 63; $('tcInterno').value = t ? pc(t.interno) : 70;
+    $('tcFrente').checked = !t || t.mezcla > 0; $('tcMezcla').value = t?.mezcla > 0 ? t.mezcla : 30; $('tcGrosor').value = t?.grosor ?? 0.9;
+    $('tcForma').value = t?.forma === 'cascaron' ? 'cascaron' : 'llena'; $('tcEspesor').value = t?.espesor ?? 2;
+    $('tcNervaduras').checked = !!t?.nervaduras; $('tcCorte').value = t?.corte === 'redondeado' ? 'redondeado' : 'diagonal';
+    pintarTresCuartos(); }
   // mesa de trabajo e impresora del diseño (si la lista aún no llegó de la carpeta compartida, se elige al llegar)
   for (const [id, v] of [['mesaElegida', r.mesa], ['materialEva', r.materialEva], ['impresoraElegida', r.impresora], ['cintaElegida', r.cinta], ['materialResina', r.materialResina]]) { if (v) $(id).dataset.pedida = v; else delete $(id).dataset.pedida; }
-  materialDiseno = r.material || '';
+  materialDiseno = r.material || ''; pintarMetodo();
   try { pintarMaquinasDiseno(); } catch (err) { if (!(err instanceof ReferenceError)) throw err; /* al cargar, antes de la lista */ }
+  ajustarMaterialAlMetodo();   // diseños con un material de otro método (p. ej. Class TPU en fresado EVA): el del método
   pintarNotaLargo();
   $('anchoAuto').checked = r.ancho == null; if (r.ancho != null) $('ancho').value = r.ancho;
   $('copa').value = r.copa ?? vH.copa ?? tH?.copa ?? prod.copa; $('antepie').value = r.antepie ?? vH.antepie ?? tH?.antepie ?? prod.antepie; $('canto').value = r.canto ?? prod.canto ?? 1.2;
@@ -4069,6 +4290,7 @@ function aplicarRecetaSinRed(r) {
   if (r.arco != null) $('arco').value = r.arco;
   escalaTalon = r.escalaTalon > 0 ? Math.min(Math.max(+r.escalaTalon, 0.6), 1.5) : null; talonPedido = null; $('anchoTalonAuto').checked = !escalaTalon;
   $('arcoPosAuto').checked = r.arcoPos == null; if (r.arcoPos != null) $('arcoPos').value = Math.round(r.arcoPos * 100);
+  $('largoArco').value = r.largoArco ? Math.round(r.largoArco * 100) : 100;
   // correcciones como LutraCAD (2026-11-17); las recetas de antes no traen: 0
   { const c = r.correcciones ?? {}; $('corrArcoIzq').value = c.arcoMedial?.[0] ?? 0; $('corrArcoDer').value = c.arcoMedial?.[1] ?? 0;
     $('corrApiceIzq').value = c.moverApice?.[0] ?? 0; $('corrApiceDer').value = c.moverApice?.[1] ?? 0;
@@ -4087,8 +4309,9 @@ function aplicarRecetaSinRed(r) {
   zonas = Array.isArray(r.zonas) ? JSON.parse(JSON.stringify(r.zonas)) : [];
   if (zonaElegida >= zonas.length) zonaElegida = -1;
   dibujoZona = null; try { pintarPanelZona(); } catch (err) { if (!(err instanceof ReferenceError)) throw err; }
-  // recetas viejas (sin el dato): contacto total, que es lo de siempre con escaneo
-  $('contactoActivo').checked = r.contacto !== null; if (r.contacto > 0) $('contactoPct').value = r.contacto;
+  // arco en base al escaneo (contacto total) siempre apagado al abrir, también en diseños guardados con él prendido
+  // (Ernesto, 2026-12-11: "en todos los casos ... que el diseñador lo active manualmente"); se guarda el % que tenía
+  $('contactoActivo').checked = false; if (r.contacto > 0) $('contactoPct').value = r.contacto;
   $('contactoForma').value = r.contactoForma === 'fiel' ? 'fiel' : 'natural';
   if (activo >= elegidos.length) activo = -1;
   pintarElementos(); pedir();
@@ -4289,6 +4512,13 @@ document.addEventListener('keydown', ev => {
     }
     if (ev.key === 'Enter') { terminarCorte(true); return; }
   }
+  // regla prendida (Ernesto, 2026-12-11): Esc la apaga y las medidas puestas quedan; con un solo punto puesto, el primer
+  // Esc quita ese punto y el siguiente apaga la regla
+  if (reglando && !enCampo && ev.key === 'Escape') {
+    ev.preventDefault(); cursorRegla = null; reglaElegida = null;
+    if (reglas.length && !reglas[reglas.length - 1].b) reglas.pop(); else usarHerramienta('regla');
+    visor?.pedir(); return;
+  }
   if (objElegido && !enCampo && ev.key === 'Escape') { ev.preventDefault(); elegirObjeto(null); return; }
   // caja del elemento abierta: Esc la termina, Ctrl+Z deshace un paso de la caja
   if (cajaEl && !enCampo) {
@@ -4313,11 +4543,10 @@ document.addEventListener('keydown', ev => {
   if (zonaElegida >= 0 && (ev.key === 'Delete' || ev.key === 'Supr')) { zonas.splice(zonaElegida, 1); elegirZona(-1); return; }
   if (zonaElegida >= 0 && ev.key === 'Escape') { elegirZona(-1); return; }
   if (VISTAS_TECLA[ev.key]) visor?.vista(VISTAS_TECLA[ev.key]);
-  else if (k === 'z') usarHerramienta('zona');
+  else if (k === 'z') { if (modulo === 'diseno') usarHerramienta('zona'); }
   else if (k === 'm') usarHerramienta('medir');
   else if (k === 'c') usarHerramienta('corte');
   else if (k === 'r') usarHerramienta('regla');
-  else if (ev.key === 'Escape' && reglando && reglas.length && !reglas[reglas.length - 1].b) { reglas.pop(); cursorRegla = null; visor?.pedir(); }
   else if (k === 'a') usarHerramienta('mapa');
   else if (k === 'j' && !document.querySelector('[data-herr=ajuste]').hidden) usarHerramienta('ajuste');
   else if ((ev.key === 'Delete' || ev.key === 'Supr') && reglaElegida) {
@@ -4331,6 +4560,7 @@ document.addEventListener('keydown', ev => {
     if (reglaElegida) { reglaElegida = null; visor?.pedir(); }
     if (midiendo) usarHerramienta('medir');
     if (cortando) usarHerramienta('corte');
+    if (zonando) usarHerramienta('zona');
     if (corte) { corte = null; $('panelCorte').hidden = true; visor?.pedir(); }
   } else return;
   ev.preventDefault();
@@ -4375,12 +4605,18 @@ inicio = crearInicio({
   mensaje,
   antesDeSalir: () => { if (lc) terminarCorte(true); volcarHistorial(); },
   // "Nuevo desde carpeta": elige la carpeta del paciente (recordándola) y carga el escaneo y las muestras
-  abrirCarpeta: abrirCarpetaRecordando, elegirCarpetaPaciente, olvidarProyecto,
+  abrirCarpeta: abrirCarpetaRecordando, elegirCarpetaPaciente, olvidarProyecto, renombrarProyecto,
   // material cambiado en Inicio (lista de diseños del paciente) del diseño que está abierto (2026-11-22)
   ponerMaterial: id => {
+    if (esMaterial34(id)) { $('material34').value = id; ponerMetodo('tres_cuartos'); return; }
+    if ($('tresCuartosActivo').checked) ponerMetodo($('producto').value);   // otro material: vuelve a ser completo
     const sel = ['materialEva', 'materialResina'].map($).find(s => [...s.options].some(o => o.value === id));
     if (!sel) { materialDiseno = ''; pedir(); return; }
-    sel.value = id; sel.dispatchEvent(new Event('change'));
+    // un material de EVA pasa el diseño a fresado EVA, uno de impresión a impresión 3D (2026-12-11)
+    sel.value = id; materialDiseno = id; delete sel.dataset.pedida;
+    const prod = bib.productos.find(p => !!p.acabado === (sel.id === 'materialResina'))?.id;
+    if (prod && $('producto').value !== prod) ponerMetodo(prod);
+    sel.dispatchEvent(new Event('change'));
   },
   biblioteca: { catalogo: () => catalogo, miniatura: miniaturaElemento, recuadro: recuadroElemento, vista3D: vista3DElemento, aplicar: ponerElementosPropios, hormas: listaHormas,
                 aplicarHormas: ponerHormasPropias, editorHorma, aplicarMaquinas },
@@ -4389,6 +4625,20 @@ inicio = crearInicio({
 const cambioSinGuardar = () => tHistorial && inicio.proyecto() && historial.pila[historial.pos] !== JSON.stringify(diseno());
 window.addEventListener('beforeunload', e => { if (cambioSinGuardar()) { inicio.guardarAhora(diseno()); e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && cambioSinGuardar()) inicio.guardarAhora(diseno()); });
+
+// En pantalla grande la página nunca se corre entera (2026-12-07, Ernesto: al poner el margen para pulir se volvió a
+// bajar la ventana; era la casilla invisible del interruptor, que quedaba fuera del panel). Si algo la corre, vuelve.
+window.addEventListener('scroll', () => { if (innerWidth > 820 && (scrollY || scrollX)) scrollTo(0, 0); });
+
+// ⚑ Reportar problema (2026-12-07, app/reportes.js): en el diseño y en Inicio. Si hay un diseño abierto va vinculado
+// a él, con una copia del diseño como estaba y la imagen de la vista 3D.
+document.querySelectorAll('[data-reportar]').forEach(b => b.onclick = () => {
+  const p = inicio.proyecto();
+  let captura = null;
+  try { if (p && visor && enVista.length) captura = visor.captura('3d'); } catch { /* sin imagen */ }
+  abrirVentanaReporte({ proyecto: p, receta: p ? diseno() : null, captura, enviar: inicio.enviarReporte, mensaje,
+    modulo: p ? document.querySelector('.modulos [data-modulo].activo')?.textContent.trim() ?? modulo : '' });
+});
 
 actualizar();
 // para revisar desde la consola: el diseño actual y las medidas tomadas con su lectura

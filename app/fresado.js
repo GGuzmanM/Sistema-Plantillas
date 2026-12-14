@@ -424,7 +424,7 @@ export async function pintarFresado(cuerpo, ctx) {
       if (destino) { const f = await destino.getFileHandle(nombre, { create: true }), w = await f.createWritable(); await w.write(r.texto); await w.close(); }
       E.ultimo = pac.map(it => it.id); E.firmaGcode = firma(ps);
       $('frDespues').innerHTML = `<div class="fr-listo">Guardado "${esc(nombre)}" en ${esc(destino ? `la carpeta "${destino.name}" (y copia en ${ctx.carpeta()})` : ctx.carpeta())}.
-        ${r.lineas.toLocaleString('es')} líneas · ≈ ${Math.round(r.minutos)} min (sin contar aceleraciones). Antes de fresar: revíselo en la vista de EdingCNC y páselo primero en el aire.
+        ${r.lineas.toLocaleString('es')} líneas · ≈ ${Math.round(r.minutosReales)} min en la máquina. Antes de fresar: revíselo en la vista de EdingCNC y páselo primero en el aire.
         <button id="frMarcar">Marcar estas plantillas como fresadas</button></div>`;
       $('frMarcar').onclick = marcarFresadas;
     } catch (e) { aviso('No se generó el G-code: ' + e.message); }
