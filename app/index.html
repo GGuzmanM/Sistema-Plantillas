@@ -297,25 +297,28 @@
 <!-- tema "Blanco grafito" (2026-11-23, propuesta D). El azul de antes está en marca.css: para volver a él, cambiar
      tema.css por marca.css en esta línea -->
 <link rel="stylesheet" href="tema.css">
+<!-- rediseño de Inicio, Pacientes y Biblioteca (2026-12-14): solo dentro de #inicio; el diseño queda como estaba -->
+<link rel="stylesheet" href="inicio.css">
 </head>
 <body>
 <!-- Pantalla de inicio (como la de LutraCAD): diseñadores, sus proyectos y la biblioteca -->
 <div id="inicio" class="inicio" hidden>
   <div class="inicio-barra">
-    <b class="marca">Plantillas Lima Blue</b>
+    <b class="marca">limablue plantillas</b>
     <nav class="inicio-nav">
-      <button data-inicio-vista="disenadores" class="activo">Diseñadores</button>
+      <button data-inicio-vista="disenadores" class="activo">Inicio</button>
+      <button data-inicio-vista="pacientes">Pacientes</button>
       <button data-inicio-vista="biblioteca">Biblioteca</button>
       <button data-inicio-vista="maquinas">Máquinas</button>
-      <button data-inicio-vista="fresado">Fresado <span class="etq-beta">beta</span></button>
-      <button data-inicio-vista="impresion">Impresión <span class="etq-beta">beta</span></button>
+      <button data-inicio-vista="fresado">Fresado</button>
+      <button data-inicio-vista="impresion">Impresión</button>
       <button data-inicio-vista="reportes">Reportes <span class="rep-cuenta" hidden></span></button>
     </nav>
-    <span id="inicioCarpeta" class="inicio-carpeta"></span>
     <button class="reportar" data-reportar title="Mandar a Ernesto un error: qué pasó, cómo llegó y cómo debería solucionarse">⚑ Reportar problema</button>
-    <button id="inicioVolver" class="primario" hidden>Volver al diseño</button>
+    <button id="inicioVolver" class="pil negra" hidden>Volver al diseño</button>
   </div>
   <div id="inicioCuerpo" class="inicio-cuerpo"></div>
+  <p id="inicioCarpeta" class="inicio-pie"></p>
 </div>
 <header>
   <button id="irInicio" class="ir-inicio" title="Diseñadores y proyectos">⌂ Inicio</button>

@@ -709,3 +709,14 @@ impresora de cinta beta" en 4. Exportar (productos de impresión 3D).
 - **Arreglo:** en las partes muy angostas de una capa faltaba la pared exterior. Ahora va siempre.
 - **Vista previa de ideaMaker:** la cabecera lleva Belt Base Y y Offset Z en 0, para que la pieza se dibuje al inicio de
   la cinta. Falta confirmarlo con Ernesto.
+
+**2026-12-14 — Rediseño de Inicio, Pacientes y Biblioteca** (elegido por Ernesto en `pruebas/maqueta_final.html`, azul #0044AB).
+- `app/inicio.css`: todos los estilos, solo dentro de `#inicio`; la pantalla de diseño no cambia (tendrá otras maquetas). Letras en
+  `app/fuentes` (Newsreader y Archivo, Google Fonts), sin internet. Máquinas, Fresado, Impresión y Reportes solo toman menú, fondo y letra.
+- Menú: Inicio · Pacientes · Biblioteca · Máquinas · Fresado · Impresión · Reportes. Pacientes abre con el último diseñador usado en esa PC.
+- Inicio: portada con el último diseño guardado en 3D (`app/portada.js`; `piesDeReceta` en app.js lo genera aparte, sin escaneo), cuántos
+  diseños faltan exportar, quién diseña y los últimos cuatro pacientes. La rueda baja la página; Ctrl + rueda acerca la plantilla.
+- Cada pastilla es un diseño y lo abre (punto lleno = exportado). Renombrar y Eliminar paciente están en el menú ⋯ de la fila.
+- Biblioteca: tarjetas ordenadas por uso; las dos que más se usan van en azul liso. Se cuenta en cuántos diseños guardados está cada
+  elemento (`leerTodo` en inicio.js), cada vez que se entra. Clic en la tarjeta = Editar; Duplicar, Borrar y Volver al original en ⋯.
+- Pendiente (Ernesto, 2026-12-14): nuevas maquetas para la pantalla de diseño, y cambiar el 3D de la portada de Inicio.

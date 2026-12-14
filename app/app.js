@@ -610,7 +610,7 @@ function miniaturaElemento(def, cv, opciones = {}) {
   if (opciones.silueta) {
     for (let q = 0; q < x.length; q++) if (ap[q] > ELEM_BORDE + 0.05) { x0 = Math.min(x0, x[q]); x1 = Math.max(x1, x[q]); y0 = Math.min(y0, y[q]); y1 = Math.max(y1, y[q]); }
     if (!(x1 > x0)) return;
-    const k = Math.min((W - 6) / (x1 - x0), (H - 6) / (y1 - y0)), ox = (W - k * (x1 - x0)) / 2, oy = (H - k * (y1 - y0)) / 2;
+    const mg = opciones.margen ?? 6, k = Math.min((W - mg) / (x1 - x0), (H - mg) / (y1 - y0)), ox = (W - k * (x1 - x0)) / 2, oy = (H - k * (y1 - y0)) / 2;
     const P = q => [ox + (x[q] - x0) * k, H - oy - (y[q] - y0) * k];
     for (let i = 0; i < ns; i++) {
       const j = (i + 1) % ns;
@@ -1039,6 +1039,22 @@ function prepararPies(d) {
     const p = { ...b, lado, elementos: de(lado), alturaBorde: d.alturaBorde?.[lado] ?? undefined, zonas: zs };    return { hp, b, p, es: escaneos[lado] };
   };
   return { h, datos };
+}
+// Par del último diseño guardado para la portada de Inicio (2026-12-14): se genera aparte, sin tocar el diseño abierto.
+// Sin escaneo (no se vuelve a leer la carpeta del paciente); si la receta no se puede armar, la guía de tallas sola.
+function piesDeReceta(r) {
+  const base = { horma: 'guia_tallas', largo: 270, copa: 14, antepie: 2, canto: 1.2, arco: 20, elementos: [] };
+  const armar = d => { const { datos } = prepararPies(d); return Object.fromEntries(['izq', 'der'].map(l => { const { hp, p } = datos(l); return [l, generar(hp, p)]; })); };
+  if (r) {
+    try {
+      const c = limpiarReceta(r), d = { ...base };
+      for (const [k, v] of Object.entries(c)) if (v != null) d[k] = v;
+      if (c.arco == null && c.tipoArco === 'horma') d.arco = null;
+      d.elementos = c.elementos.filter(e => formas[e.id]).map(normalizarElemento);
+      return armar(d);
+    } catch (e) { console.warn('Portada: no se pudo armar el último diseño', e); }
+  }
+  return armar(base);
 }
 function generarPies(d) {
   const { h, datos } = prepararPies(d);
@@ -4605,7 +4621,7 @@ inicio = crearInicio({
   mensaje,
   antesDeSalir: () => { if (lc) terminarCorte(true); volcarHistorial(); },
   // "Nuevo desde carpeta": elige la carpeta del paciente (recordándola) y carga el escaneo y las muestras
-  abrirCarpeta: abrirCarpetaRecordando, elegirCarpetaPaciente, olvidarProyecto, renombrarProyecto,
+  abrirCarpeta: abrirCarpetaRecordando, elegirCarpetaPaciente, olvidarProyecto, renombrarProyecto, piesDeReceta,
   // material cambiado en Inicio (lista de diseños del paciente) del diseño que está abierto (2026-11-22)
   ponerMaterial: id => {
     if (esMaterial34(id)) { $('material34').value = id; ponerMetodo('tres_cuartos'); return; }

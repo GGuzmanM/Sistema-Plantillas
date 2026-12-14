@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maqueta · La impresora dentro del programa</title>
+<!-- MAQUETA (Ernesto, 2026-12-14): cómo se vería la impresora de cinta (Repetier-Server) dentro de Impresión.
+     No se conecta a nada: datos, nombres y tiempos inventados. No manda órdenes a la máquina. -->
+<style>
+:root { --tinta:#1d1d1f; --suave:#6e6e73; --tercero:#86868b; --linea:#e5e5e7; --linea2:#d2d2d7; --fondo:#f5f5f7; --gris2:#ededf0;
+  --azul:#0062cc; --azul-c:#e8f1ff; --verde:#248a3d; --verde-c:#eaf7ee; --ambar:#8a5a00; --ambar-c:#fff8eb; --ambar-b:#ffd48a; --rojo:#d70015; }
+* { box-sizing: border-box; }
+body { margin:0; font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; color:var(--tinta); background:var(--fondo); }
+button, input, select { font:inherit; color:inherit; }
+button { height:32px; padding:0 14px; border:1px solid var(--linea2); border-radius:8px; background:#fff; cursor:pointer; white-space:nowrap; }
+button:hover:not(:disabled) { background:var(--fondo); }
+button:disabled { opacity:.45; cursor:default; }
+button.pri { background:var(--tinta); border-color:var(--tinta); color:#fff; font-weight:600; }
+button.pri:hover:not(:disabled) { background:#3a3a3d; }
+button.roja { color:var(--rojo); border-color:#f0b8bd; }
+button.roja.llena { background:var(--rojo); color:#fff; border-color:var(--rojo); font-weight:600; }
+button:focus-visible, input:focus-visible, a:focus-visible { outline:3px solid rgba(0,122,255,.4); outline-offset:1px; }
+h2, h3, p { margin:0; } h3 { font-size:14px; font-weight:600; }
+.nota { color:var(--suave); font-size:12.5px; } .num { font-variant-numeric:tabular-nums; }
+
+.guia { background:#1d1d1f; color:#fff; padding:9px 28px; display:flex; gap:10px 26px; align-items:center; flex-wrap:wrap; font-size:13px; }
+.guia .grupo { display:flex; align-items:center; gap:6px; } .guia span { color:#b9b9c0; }
+.guia button { height:27px; padding:0 11px; font-size:12.5px; background:transparent; color:#fff; border-color:#55555c; }
+.guia button:hover { background:#333338; } .guia button[aria-pressed=true] { background:#fff; color:var(--tinta); border-color:#fff; font-weight:600; }
+
+.cab { background:#fff; border-bottom:1px solid var(--linea2); padding:0 28px; display:flex; align-items:center; gap:24px; min-height:56px; flex-wrap:wrap; }
+.cab nav { display:flex; gap:22px; flex:1; } .cab nav span { color:var(--suave); line-height:56px; } .cab nav .si { color:var(--tinta); font-weight:600; box-shadow:inset 0 -2px var(--tinta); }
+.pastilla { display:flex; align-items:center; gap:9px; border-radius:99px; height:34px; padding:0 14px; }
+.punto { width:9px; height:9px; border-radius:50%; background:var(--tercero); flex:none; }
+.punto.imprime { background:var(--azul); } .punto.libre { background:var(--verde); } .punto.pausa { background:#ff9f0a; }
+
+main { max-width:1440px; margin:0 auto; padding:22px 28px 40px; }
+.titulo { display:flex; align-items:center; gap:18px; flex-wrap:wrap; margin-bottom:16px; } .titulo h2 { font-size:24px; font-weight:650; }
+.pestanas { display:flex; background:var(--gris2); border-radius:10px; padding:3px; }
+.pestanas button { border:0; background:transparent; color:var(--suave); } .pestanas button[aria-selected=true] { background:#fff; color:var(--tinta); font-weight:600; box-shadow:0 1px 3px rgba(0,0,0,.13); }
+.caja { background:#fff; border:1px solid var(--linea); border-radius:12px; padding:18px 20px; }
+.caja > h3 { margin-bottom:10px; }
+.rejilla { display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:14px; align-items:start; }
+.col { display:grid; gap:14px; min-width:0; }
+
+.ahora { display:flex; gap:12px 44px; align-items:flex-end; flex-wrap:wrap; }
+.ahora .grande { font-size:44px; line-height:1; font-weight:650; letter-spacing:-.02em; }
+.dato b { display:block; font-size:18px; font-weight:600; } .dato span { color:var(--suave); font-size:12.5px; }
+.cinta-caja { overflow-x:auto; margin:14px -4px 0; } .cinta-caja svg { display:block; width:100%; min-width:760px; }
+.cinta-caja text { font-family:inherit; }
+.leyenda { display:flex; gap:18px; margin-top:6px; flex-wrap:wrap; } .leyenda i { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
+
+.temp { display:grid; grid-template-columns:110px 88px minmax(0,1fr); gap:14px; align-items:center; padding:8px 0; } .temp + .temp { border-top:1px solid var(--linea); }
+.temp b { font-size:17px; } .temp svg { width:100%; height:38px; display:block; }
+table { width:100%; border-collapse:collapse; } th { text-align:left; font-weight:500; color:var(--suave); font-size:12.5px; padding:0 8px 6px 0; } td { padding:9px 8px 9px 0; border-top:1px solid var(--linea); } td:last-child, th:last-child { text-align:right; padding-right:0; }
+.disco { height:7px; background:var(--gris2); border-radius:4px; overflow:hidden; margin:8px 0 6px; } .disco i { display:block; height:100%; background:var(--rojo); }
+.aviso { background:var(--ambar-c); border:1px solid var(--ambar-b); color:var(--ambar); border-radius:10px; padding:11px 14px; }
+.bien { background:var(--verde-c); color:#1c6b30; border-radius:10px; padding:11px 14px; }
+
+.ajuste { padding:11px 0; border-top:1px solid var(--linea); } .ajuste .fila { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.paso { display:flex; align-items:center; } .paso button { width:34px; padding:0; } .paso output { width:72px; text-align:center; font-weight:600; }
+.paso button:first-child { border-radius:8px 0 0 8px; } .paso button:last-child { border-radius:0 8px 8px 0; }
+.cambio { display:flex; justify-content:space-between; align-items:center; background:var(--azul-c); color:#004a99; border-radius:8px; padding:6px 6px 6px 11px; margin-top:8px; font-size:13px; gap:6px; } .cambio button { height:27px; padding:0 10px; font-size:12.5px; }
+.candado { display:flex; gap:9px; align-items:flex-start; cursor:pointer; } .candado input { width:17px; height:17px; margin:2px 0 0; accent-color:var(--tinta); }
+.dos { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; } .uno { width:100%; margin-top:8px; }
+.vacio { text-align:center; padding:56px 20px; } .vacio h3 { font-size:19px; margin-bottom:6px; } .vacio button { margin-top:16px; }
+
+.linea { display:flex; justify-content:space-between; gap:12px; padding:6px 0; } .linea + .linea { border-top:1px solid var(--linea); }
+.campo { display:grid; gap:5px; margin-bottom:14px; } .campo input { height:36px; border:1px solid var(--linea2); border-radius:8px; padding:0 11px; width:100%; }
+.permiso { display:flex; gap:10px; padding:10px 0; border-top:1px solid var(--linea); } .permiso input { width:17px; height:17px; margin:2px 0 0; accent-color:var(--tinta); }
+
+dialog { border:0; border-radius:14px; padding:22px 24px; width:min(470px,calc(100vw - 32px)); box-shadow:0 20px 60px rgba(0,0,0,.28); color:var(--tinta); } dialog::backdrop { background:rgba(20,20,24,.42); }
+dialog h3 { font-size:18px; margin-bottom:8px; } dialog .pie { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
+.rev { list-style:none; margin:14px 0 0; padding:0; } .rev li { padding:8px 0; border-top:1px solid var(--linea); display:flex; gap:10px; } .rev b { width:18px; flex:none; text-align:center; }
+.sube { height:8px; background:var(--gris2); border-radius:5px; overflow:hidden; margin-top:16px; } .sube i { display:block; height:100%; width:0; background:var(--azul); transition:width .25s; }
+@media (max-width:1020px) { .rejilla { grid-template-columns:1fr; } .cab nav { display:none; } }
+@media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+<div class="guia"><b>Maqueta</b>
+  <div class="grupo" id="gEtapa"><span>Etapa</span><button data-etapa="1">1 · Ver</button><button data-etapa="2">2 · Enviar</button><button data-etapa="3">3 · Controlar</button></div>
+  <div class="grupo" id="gCaso"><span>Si la máquina está</span><button data-caso="imprime">Imprimiendo</button><button data-caso="libre">Libre</button><button data-caso="corte">Sin conexión</button></div>
+  <span>Datos inventados, no se conecta a la impresora</span></div>
+<header class="cab"><b>Plantillas Lima Blue</b><nav><span>Diseñadores</span><span>Biblioteca</span><span>Máquinas</span><span>Fresado</span><span class="si">Impresión</span><span>Reportes</span></nav>
+  <button class="pastilla" id="pastilla" title="Se ve en todas las pantallas del programa; un clic lleva a En la máquina"></button></header>
+<main><div class="titulo"><h2>Impresión</h2><div class="pestanas" role="tablist"><button role="tab" data-vista="preparar">Preparar</button><button role="tab" data-vista="maquina">En la máquina</button><button role="tab" data-vista="conexion">Conexión</button></div><span class="nota" id="sub"></span></div><div id="cuerpo"></div></main>
+<dialog id="dlg"></dialog>
+
+<script>
+const $ = s => document.querySelector(s), n1 = v => String(Math.round(v * 10) / 10).replace('.', ',');
+// 5 pares inventados, en el orden en que salen por la cinta; mm de largo de cada plantilla
+const PARES = [['Ana Prueba', 'Glam', 262], ['Luis Ejemplo', '3D', 280], ['Rosa Muestra', 'Glam', 255], ['Carla Demo', 'Class', 248], ['Jorge Ensayo', '3D', 290]];
+const PZ = []; { let y = 12; PARES.forEach(([n, m, l], p) => ['Izq', 'Der'].forEach(lado => { PZ.push({ n, m, l, p, lado, y }); y += l + 24; })); PZ.total = y; }
+const CAPAS = Math.round(PZ.total / .9), HORAS = 17.8;
+const S = { etapa: 3, caso: 'imprime', vista: 'maquina', av: .437, pausa: false, libre: false, real: { temp: 250, vel: 100, flujo: 70 }, pide: { temp: 250, vel: 100, flujo: 70 }, cola: [['Noche del martes · 4 pares', '14 h 20 min'], ['Reposición · solo derecho', '1 h 50 min']], enviado: false };
+const LIM = { temp: [220, 260, 5, ' °C', 'Temperatura'], vel: [50, 130, 5, ' %', 'Velocidad'], flujo: [60, 85, 1, ' %', 'Flujo'] };
+const hm = h => { const m = Math.max(0, Math.round(h * 60)); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
+const resta = () => HORAS * (1 - S.av), fin = () => { const d = new Date(Date.now() + resta() * 36e5), hoy = new Date().getDate() === d.getDate(); return `${hoy ? 'hoy' : 'mañana'} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const estado = p => { const a = S.av * PZ.total; return a >= p.y + p.l ? 'lista' : a > p.y ? 'ahora' : 'falta'; };
+
+function cinta() {
+  const k = 1200 / PZ.total, a = S.av * PZ.total, cy = 74;
+  // contorno simple, la punta primero (a la izquierda)
+  const forma = p => { const L = p.l * k, A = 19, s = p.lado === 'Izq' ? 1 : -1, x = p.y * k, f = (u, v) => `${(x + u * L).toFixed(1)} ${(cy + s * v * A).toFixed(1)}`;
+    return `M${f(0, .1)} C${f(0, -.75)} ${f(.14, -1)} ${f(.32, -1)} C${f(.52, -1)} ${f(.6, -.55)} ${f(.78, -.62)} C${f(.93, -.66)} ${f(1, -.45)} ${f(1, 0)} C${f(1, .5)} ${f(.93, .7)} ${f(.78, .68)} C${f(.58, .66)} ${f(.5, 1)} ${f(.3, 1)} C${f(.12, 1)} ${f(0, .75)} ${f(0, .1)}Z`; };
+  let o = `<svg viewBox="0 0 1200 142" role="img" aria-label="Plantillas sobre la cinta, en el orden en que salen"><defs><clipPath id="ya"><rect x="0" y="0" width="${a * k}" height="142"/></clipPath></defs><rect x="0" y="46" width="1200" height="56" rx="7" fill="#e9eaee"/>`;
+  for (const p of PZ) { const e = estado(p), d = forma(p); o += `<path d="${d}" fill="#fff" stroke="#b7bac4"/><path d="${d}" clip-path="url(#ya)" fill="${e === 'lista' ? '#3d9a58' : '#2477dd'}"/>`; }
+  PARES.forEach(([n], i) => { const q = PZ.filter(p => p.p === i), x0 = q[0].y * k, x1 = (q[1].y + q[1].l) * k, e = q.map(estado), t = e.every(v => v === 'lista') ? 'lista' : e.every(v => v === 'falta') ? `sale en ${hm((q[1].y + q[1].l) / PZ.total * HORAS - S.av * HORAS)}` : 'imprimiendo';
+    o += `<text x="${x0}" y="121" font-size="13" font-weight="600" fill="#1d1d1f">${n}</text><text x="${x0}" y="138" font-size="12" fill="${t === 'lista' ? '#248a3d' : t === 'imprimiendo' ? '#0062cc' : '#6e6e73'}">${t}</text>`; });
+  const x = a * k; o += `<path d="M${x} 102V30" stroke="#1d1d1f" stroke-width="2"/><path d="M${x - 8} 18h16v8l-8 8-8-8z" fill="#1d1d1f"/><text x="${x + 14}" y="30" font-size="12" font-weight="600" fill="#1d1d1f">cabezal</text>`;
+  return o + '</svg>';
+}
+const curva = (base, amp, sem, pausa) => { let d = ''; for (let i = 0; i <= 80; i++) { const v = Math.sin(i * .7 + sem) * .5 + Math.sin(i * .23 + sem) * .5; d += `${i ? 'L' : 'M'}${i * 5} ${(19 - v * amp).toFixed(1)}`; } return `<svg viewBox="0 0 400 38" preserveAspectRatio="none" aria-hidden="true"><path d="M0 19H400" stroke="#d2d2d7" stroke-dasharray="4 4"/><path d="${d}" fill="none" stroke="#d2572b" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`; };
+
+function controles() {
+  if (S.etapa < 3) return `<div class="caja"><h3>Cambiar algo en la máquina</h3><p class="nota">En esta etapa el programa ${S.etapa === 1 ? 'solo mira' : 'mira y envía archivos'}. Para detenerla o cambiar valores, se abre la página de siempre.</p><button class="uno" data-hace="repetier">Abrir Repetier ↗</button></div>`;
+  const aj = Object.entries(LIM).map(([k, [a, b, p, u, t]]) => `<div class="ajuste"><div class="fila"><span>${t}</span><div class="paso"><button data-paso="${k}" data-d="-${p}" aria-label="Bajar ${t}" ${!S.libre || S.pide[k] <= a ? 'disabled' : ''}>−</button><output class="num">${S.pide[k]}${u}</output><button data-paso="${k}" data-d="${p}" aria-label="Subir ${t}" ${!S.libre || S.pide[k] >= b ? 'disabled' : ''}>+</button></div></div>
+    ${S.pide[k] !== S.real[k] ? `<div class="cambio"><span class="num">De ${S.real[k]} a ${S.pide[k]}${u}</span><span><button data-deja="${k}">Dejar</button> <button class="pri" data-aplica="${k}">Aplicar</button></span></div>` : ''}</div>`).join('');
+  return `<div class="caja"><h3>Controles</h3><label class="candado"><input type="checkbox" id="candado" ${S.libre ? 'checked' : ''}><span>Permitir cambios<br><span class="nota">Se vuelve a bloquear solo a los 2 minutos</span></span></label><div style="margin-top:12px">${aj}</div>
+    <div class="dos"><button data-hace="pausa" ${S.libre ? '' : 'disabled'}>${S.pausa ? 'Continuar' : 'Pausar'}</button><button class="roja" data-hace="detener" ${S.libre ? '' : 'disabled'}>Detener…</button></div><button class="uno" data-hace="repetier">Abrir Repetier ↗</button></div>`;
+}
+function maquina() {
+  const cola = `<div class="caja"><h3>${S.caso === 'libre' ? 'En la cola' : 'Después de esta'}</h3><table><thead><tr><th>Trabajo en la impresora</th><th>Dura</th></tr></thead><tbody>${S.cola.map(([n, t]) => `<tr><td>${n}</td><td class="num">${t}</td></tr>`).join('')}</tbody></table><p class="nota" style="margin-top:8px">Ninguno arranca solo: alguien despeja la cinta y lo inicia.</p></div>`;
+  const disco = `<div class="caja"><h3>Espacio en la impresora</h3><div class="disco"><i style="width:96%"></i></div><p>Queda poco: 180 MB libres</p><p class="nota">Entran unos 3 trabajos más. Se borran los viejos en Repetier.</p></div>`;
+  if (S.caso === 'corte') return `<div class="caja vacio"><h3>No se puede ver la impresora</h3><p class="nota">La máquina sigue con lo que estaba haciendo; esto solo afecta a esta pantalla.<br>Revise que esta PC esté en la red del taller y que la impresora esté prendida.</p><button data-hace="reintentar">Volver a intentar</button></div>`;
+  if (S.caso === 'libre') return `<div class="rejilla"><div class="col"><div class="caja vacio"><h3>La impresora está libre</h3><p class="nota">Último trabajo: 5 pares, terminó hoy a las 8:53.</p>${S.etapa === 3 ? `<button class="pri" data-hace="iniciar">Iniciar “${S.cola[0][0]}”…</button>` : '<button data-hace="repetier">Iniciar en Repetier ↗</button>'}</div>${cola}</div><div class="col">${disco}</div></div>`;
+  const hechas = PZ.filter(p => estado(p) === 'lista').length;
+  return `<div class="rejilla"><div class="col"><div class="caja"><div class="ahora"><div class="grande num">${n1(S.av * 100)} %</div><div class="dato"><b>${S.pausa ? 'en pausa' : fin()}</b><span>${S.pausa ? 'la hora de fin se corre' : 'termina'}</span></div><div class="dato num"><b>${hm(resta())}</b><span>faltan</span></div><div class="dato num"><b>${hechas} de ${PZ.length}</b><span>plantillas listas</span></div><div class="dato num"><b>${Math.round(S.av * CAPAS)} / ${CAPAS}</b><span>capa</span></div></div>
+    <div class="cinta-caja">${cinta()}</div><div class="leyenda nota"><span><i style="background:#3d9a58"></i>Lista</span><span><i style="background:#2477dd"></i>Imprimiendo</span><span><i style="background:#fff;border:1px solid #b7bac4"></i>Falta</span></div></div>
+    <div class="caja"><h3>Temperatura, últimos 5 minutos</h3><div class="temp"><span>Boquilla</span><b class="num">${n1(S.real.temp + .4)} °C</b>${curva(0, 11, 1)}</div><div class="temp"><span>Cama</span><b class="num">30,6 °C</b>${curva(0, 5, 4)}</div></div>${cola}</div>
+    <div class="col">${controles()}${disco}</div></div>`;
+}
+function preparar() {
+  const ocup = S.caso === 'imprime';
+  return `<div class="rejilla"><div class="caja"><h3>Lo que ya tiene hoy el módulo Impresión</h3><p class="nota">La cola de diseños, la vista en 3D por capas y los ajustes quedan igual.</p><div class="cinta-caja">${(() => { const g = S.av; S.av = 0; const c = cinta().replace(/<path d="M0 102V30[\s\S]*<\/text>/, '').replace(/sale en [^<]*/g, 'par'); S.av = g; return c; })()}</div></div>
+    <div class="col"><div class="caja"><h3>Este trabajo</h3><div class="linea"><span>Plantillas</span><b>10 (5 pares)</b></div><div class="linea"><span>Dura</span><b>${hm(HORAS)}</b></div><div class="linea"><span>Archivo</span><b>58 MB</b></div>
+      ${S.etapa === 1 ? '<button class="pri uno" data-hace="generar">Generar G-code</button><p class="nota" style="margin-top:8px">Se sube a mano en Repetier, como ahora.</p>'
+      : `<button class="pri uno" data-hace="enviar" ${S.caso === 'corte' ? 'disabled' : ''}>Enviar a la impresora…</button><button class="uno" data-hace="generar">Solo guardar el G-code</button><p class="nota" style="margin-top:8px">${S.caso === 'corte' ? 'No hay conexión con la impresora.' : ocup ? `Está ocupada hasta ${fin()}. Queda en su cola.` : 'La impresora está libre. Se envía sin arrancar.'}</p>`}</div>
+      ${S.enviado ? '<div class="bien">Enviado. Está en la cola de la impresora, sin iniciar. <a href="#" data-ir="maquina">Verlo</a></div>' : ''}</div></div>`;
+}
+const conexion = () => `<div style="display:grid;gap:14px;max-width:620px"><div class="caja"><h3>Impresora de cinta</h3><p class="nota" style="margin-bottom:14px">Iría en Máquinas, en el perfil de la impresora. Se llena una sola vez en cada PC.</p>
+  <label class="campo"><span>Dirección en la red</span><input value="http://192.168.0.0" aria-label="Dirección" readonly></label><label class="campo"><span>Clave de conexión (API) de Repetier</span><input type="password" value="inventada" readonly><span class="nota">Se guarda solo en esta PC. No va a la carpeta compartida ni a GitHub.</span></label>
+  <button data-hace="probar">Probar conexión</button></div>
+  <div class="caja"><h3>Qué puede hacer esta PC</h3>${[['Ver la impresora', 1], ['Enviar trabajos a su cola', 2], ['Iniciar, pausar, detener y cambiar valores', 3]].map(([t, e]) => `<label class="permiso"><input type="checkbox" ${S.etapa >= e ? 'checked' : ''} ${e === 1 ? 'disabled' : ''}><span>${t}${e === 3 ? '<br><span class="nota">Solo en la PC de quien opera la máquina</span>' : ''}</span></label>`).join('')}</div></div>`;
+
+function pintar() {
+  const foco = document.activeElement?.dataset?.paso ? [document.activeElement.dataset.paso, document.activeElement.dataset.d] : null;
+  document.querySelectorAll('[data-etapa]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.etapa === S.etapa));
+  document.querySelectorAll('[data-caso]').forEach(b => b.setAttribute('aria-pressed', b.dataset.caso === S.caso));
+  document.querySelectorAll('[data-vista]').forEach(b => b.setAttribute('aria-selected', b.dataset.vista === S.vista));
+  $('#pastilla').innerHTML = S.caso === 'corte' ? '<i class="punto"></i>Impresora sin conexión' : S.caso === 'libre' ? '<i class="punto libre"></i>Impresora libre' : `<i class="punto ${S.pausa ? 'pausa' : 'imprime'}"></i><span class="num">${S.pausa ? 'En pausa' : 'Imprimiendo'} · ${Math.floor(S.av * 100)} %${S.pausa ? '' : ' · termina ' + fin()}</span>`;
+  $('#sub').textContent = { preparar: 'Armar el trabajo con los diseños de la cola', maquina: 'Lo que está haciendo la impresora ahora', conexion: 'Dirección, clave y permisos de esta PC' }[S.vista];
+  $('#cuerpo').innerHTML = { preparar, maquina, conexion }[S.vista]();
+  if (foco) document.querySelector(`[data-paso="${foco[0]}"][data-d="${foco[1]}"]`)?.focus();
+}
+const dlg = $('#dlg'), abrir = h => { dlg.innerHTML = h; if (!dlg.open) dlg.showModal(); };
+const aviso = (t, x) => abrir(`<h3>${t}</h3><p class="nota">${x}</p><div class="pie"><button class="pri" data-cierra>Entendido</button></div>`);
+const hace = {
+  repetier: () => aviso('Aquí se abre Repetier', 'En el programa real, este botón abre en otra pestaña la página de la impresora que ya usan.'),
+  generar: () => aviso('G-code guardado', 'En el programa real se guarda en la carpeta, igual que hoy.'),
+  probar: () => aviso('Conectado', 'Diría el nombre de la impresora y qué está haciendo, sin mandarle nada.'),
+  reintentar: () => { S.caso = 'imprime'; pintar(); },
+  pausa: () => { S.pausa = !S.pausa; pintar(); },
+  detener: () => { const h = PZ.filter(p => estado(p) === 'lista').length; abrir(`<h3>¿Detener la impresión?</h3><p>Se pierde la plantilla que está saliendo y no se imprimen las ${PZ.length - h - 1} que faltan. No se puede retomar desde donde quedó.</p><p class="nota" style="margin-top:8px">Las ${h} que ya están listas no se tocan. Si solo necesita parar un momento, use Pausar.</p><div class="pie"><button data-cierra autofocus>Seguir imprimiendo</button><button class="roja llena" data-hace="siDetener">Detener</button></div>`); },
+  siDetener: () => { dlg.close(); S.caso = 'libre'; S.libre = S.pausa = false; pintar(); },
+  iniciar: () => abrir(`<h3>¿Iniciar “${S.cola[0][0]}”?</h3><p>La boquilla se calienta a 250 °C y la cinta empieza a moverse.</p><label class="permiso" style="margin-top:12px"><input type="checkbox" id="despejada"><span>La cinta está despejada y hay alguien junto a la máquina</span></label><div class="pie"><button data-cierra>Cancelar</button><button class="pri" data-hace="siIniciar" id="siIniciar" disabled>Iniciar</button></div>`),
+  siIniciar: () => { dlg.close(); S.caso = 'imprime'; S.av = .004; S.cola.shift(); if (!S.cola.length) S.cola.push(['Reposición · solo derecho', '1 h 50 min']); pintar(); },
+  enviar: () => abrir(`<h3>Enviar a la impresora</h3><p>5 pares, ${hm(HORAS)}. Queda en su cola y <b>no arranca solo</b>.</p><ul class="rev"><li><b style="color:var(--verde)">✓</b><span>Entra en la impresora: 58 MB de 180 MB libres</span></li><li><b style="color:var(--verde)">✓</b><span>Material y temperatura: 250 °C, los del perfil</span></li><li><b style="color:var(--verde)">✓</b><span>Sin nombre repetido en la cola</span></li></ul><div id="subida"></div><div class="pie"><button data-cierra>Cancelar</button><button class="pri" data-hace="siEnviar" id="siEnviar">Enviar</button></div>`),
+  siEnviar: () => { $('#siEnviar').disabled = true; $('#subida').innerHTML = '<div class="sube"><i></i></div><p class="nota" id="pct" style="margin-top:6px">Enviando…</p>'; let p = 0; const t = setInterval(() => { if (!dlg.open) return clearInterval(t); p += 9; $('.sube i').style.width = Math.min(p, 100) + '%'; if (p >= 110) { clearInterval(t); dlg.close(); if (!S.enviado) S.cola.push(['Trabajo nuevo · 5 pares', hm(HORAS)]); S.enviado = true; pintar(); } }, 180); },
+};
+let reloj;
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('button, a'); if (!b) return; const d = b.dataset;
+  if (d.etapa) { S.etapa = +d.etapa; S.libre = false; S.pide = { ...S.real }; pintar(); }
+  else if (d.caso) { S.caso = d.caso; if (d.caso === 'imprime' && S.av < .01) S.av = .437; pintar(); }
+  else if (d.vista) { S.vista = d.vista; pintar(); }
+  else if (d.ir) { ev.preventDefault(); S.vista = d.ir; pintar(); }
+  else if (b.id === 'pastilla') { S.vista = 'maquina'; pintar(); }
+  else if ('cierra' in d) dlg.close();
+  else if (d.paso) { const [a, z] = LIM[d.paso]; S.pide[d.paso] = Math.min(z, Math.max(a, S.pide[d.paso] + +d.d)); pintar(); }
+  else if (d.deja) { S.pide[d.deja] = S.real[d.deja]; pintar(); }
+  else if (d.aplica) { S.real[d.aplica] = S.pide[d.aplica]; pintar(); }
+  else if (d.hace) hace[d.hace]();
+});
+document.addEventListener('change', ev => {
+  if (ev.target.id === 'candado') { S.libre = ev.target.checked; if (!S.libre) S.pide = { ...S.real }; clearTimeout(reloj); if (S.libre) reloj = setTimeout(() => { S.libre = false; S.pide = { ...S.real }; pintar(); }, 120000); pintar(); $('#candado').focus(); }
+  if (ev.target.id === 'despejada') $('#siIniciar').disabled = !ev.target.checked;
+});
+setInterval(() => { if (S.caso === 'imprime' && !S.pausa && S.av < .995) { S.av += .0004; if (S.vista === 'maquina' && !dlg.open && !document.activeElement?.closest?.('#cuerpo')) pintar(); } }, 4000);
+pintar();
+</script>
+</body>
+</html>

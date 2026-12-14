@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maqueta final</title>
+<!-- MAQUETA FINAL: se arma con lo que Ernesto elige de las maquetas 1, 2 y 3. Elegido: Inicio completo, Pacientes y Biblioteca (de la 1; los más usados en azul liso).
+     Parte de la Maqueta 1 (Ernesto, 2026-12-14): rediseño del programa con el lenguaje de la referencia de Behance (degradado con
+     puntos, tarjetas con marco translúcido, títulos que mezclan letra fina y muy gruesa), en azul #0044AB.
+     Nombres inventados. La plantilla es la de verdad (motor y visor del programa); no guarda ni exporta nada. -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400..900&family=Newsreader:opsz,wght@6..72,300..500&display=swap" rel="stylesheet">
+<style>
+:root { --azul:#0044ab; --claro:#2b8ff2; --cielo:#62bcff; --tinta:#202327; --suave:#62676e; --papel:#f9f9f8; --gris:#eeeeec; --gris2:#e2e2df; --tinte:#e6eefa;
+  --fina:"Newsreader","Sitka Display",Georgia,serif; --gruesa:"Archivo","Segoe UI",system-ui,sans-serif; }
+* { box-sizing:border-box; } [hidden] { display:none !important; }
+html, body { height:100%; }
+body { margin:0; background:var(--papel); color:var(--tinta); font:400 14.5px/1.45 var(--gruesa); -webkit-font-smoothing:antialiased; }
+button, input, select { font:inherit; color:inherit; } button { cursor:pointer; border:0; background:none; padding:0; }
+h1, h2, h3, p, ul { margin:0; padding:0; }
+:focus-visible { outline:3px solid var(--cielo); outline-offset:2px; }
+.campo-azul, .dis.campo-azul { background:radial-gradient(circle, rgba(255,255,255,.2) 1px, transparent 1.3px) 0 0/15px 15px, linear-gradient(180deg, var(--azul) 12%, var(--claro) 108%); color:#fff; }
+.vidrio { background:rgba(255,255,255,.2); border-radius:22px; padding:8px; }
+.vidrio > .hoja { background:#fff; color:var(--tinta); border-radius:15px; }
+/* título: una parte fina, otra gruesa y el punto */
+.tit { font-family:var(--fina); font-weight:400; letter-spacing:-.035em; line-height:1.02; text-wrap:balance; font-size:clamp(34px,3.6vw,54px); }
+.tit b { font-family:var(--gruesa); font-weight:850; letter-spacing:-.04em; word-spacing:.08em; }
+.tit i { display:inline-block; width:.2em; height:.2em; border-radius:50%; background:var(--azul); margin-left:.14em; vertical-align:.12em; }
+.campo-azul .tit i { background:var(--cielo); } .campo-azul .hoja .tit i { background:var(--azul); }
+.tit.ch { font-size:24px; }
+.num { font-family:var(--fina); font-weight:400; letter-spacing:-.03em; font-variant-numeric:lining-nums tabular-nums; line-height:1; }
+.nota { color:var(--suave); font-size:13px; }
+.pil { display:inline-flex; align-items:center; justify-content:center; gap:10px; height:42px; padding:0 20px; border-radius:99px; font-weight:600; font-size:14px; white-space:nowrap; transition:background .15s; }
+.pil.negra { background:linear-gradient(180deg,#3a3e44,#15171a); color:#fff; } .pil.negra::after { content:""; width:7px; height:7px; border-radius:50%; background:var(--cielo); } .pil.negra:hover { background:#15171a; }
+.pil.blanca { background:#fff; color:var(--tinta); } .pil.blanca:hover { background:var(--tinte); }
+.pil.gris { background:var(--gris); } .pil.gris:hover { background:var(--gris2); }
+.pil.borde { box-shadow:inset 0 0 0 1px rgba(255,255,255,.55); color:#fff; } .pil.borde:hover { background:rgba(255,255,255,.14); }
+.chip { display:inline-flex; align-items:center; gap:8px; background:var(--gris); border-radius:99px; padding:6px 13px; font-size:13px; font-weight:500; white-space:nowrap; }
+.chip::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--azul); } .chip.falta::before { background:transparent; box-shadow:inset 0 0 0 2px #8b9098; }
+
+.barra { height:68px; display:flex; align-items:center; gap:22px; padding:0 22px; }
+.marca { font-weight:850; font-size:20px; letter-spacing:-.04em; word-spacing:.1em; color:var(--azul); white-space:nowrap; }
+.barra nav { display:flex; gap:2px; margin:0 auto; } .barra nav button { height:36px; padding:0 14px; border-radius:10px; font-size:14px; font-weight:500; }
+.barra nav button:hover { background:var(--gris); } .barra nav [aria-current=page] { background:var(--gris); font-weight:700; }
+main { padding:0 14px 40px; max-width:1680px; margin:0 auto; }
+main.lleno { padding-bottom:14px; height:calc(100vh - 68px); min-height:600px; max-width:none; }
+
+/* inicio */
+.portada { position:relative; isolation:isolate; border-radius:26px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.05fr); min-height:min(540px,64vh); overflow:hidden; }
+.portada .txt { padding:56px 0 48px 56px; display:flex; flex-direction:column; align-items:flex-start; }
+.portada .tit { font-size:clamp(40px,4.7vw,74px); } .portada p { max-width:42ch; margin-top:20px; font-size:16px; color:#e4eefc; }
+.portada .fila { margin-top:auto; padding-top:36px; display:flex; gap:10px; flex-wrap:wrap; } .portada .lugar { position:relative; min-height:320px; }
+.bloque { padding:44px 42px 0; }
+.bloque-cab { display:flex; align-items:flex-end; gap:20px; margin-bottom:22px; flex-wrap:wrap; } .bloque-cab .der { margin-left:auto; display:flex; gap:10px; flex-wrap:wrap; }
+.disenadores { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; }
+.dis { text-align:left; background:var(--gris); border-radius:20px; padding:22px 24px; min-height:196px; display:flex; flex-direction:column; } .dis:hover { background-color:var(--gris2); }
+.dis.campo-azul:hover { filter:brightness(1.08); }
+.dis .num { font-size:58px; } .dis strong { font-weight:800; font-size:20px; letter-spacing:-.03em; margin-top:auto; } .dis span:last-child { font-size:13px; opacity:.85; }
+.filas { display:grid; gap:7px; }
+.pac { display:grid; grid-template-columns:minmax(170px,1.1fr) minmax(0,2fr) 90px 40px; align-items:center; gap:18px; background:#fff; border-radius:14px; padding:15px 16px 15px 24px; text-align:left; width:100%; }
+.pac:hover { background:var(--tinte); } .pac strong { font-weight:750; font-size:16.5px; letter-spacing:-.02em; } .pac .chips { display:flex; gap:7px; flex-wrap:wrap; }
+.pac .va { width:34px; height:34px; border-radius:50%; background:var(--gris); display:grid; place-items:center; font-size:17px; } .pac:hover .va { background:var(--azul); color:#fff; }
+.zona-gris { background:var(--gris); border-radius:26px; padding:44px 42px; }
+.buscar { height:42px; border-radius:99px; border:0; background:#fff; padding:0 20px; width:250px; }
+
+/* diseño */
+.mesa { height:100%; border-radius:26px; position:relative; overflow:hidden; display:grid; grid-template-columns:404px minmax(0,1fr); }
+.mesa.clara { background:radial-gradient(circle, rgba(0,40,100,.13) 1px, transparent 1.3px) 0 0/15px 15px, var(--gris); } .mesa.clara .vidrio { background:rgba(255,255,255,.65); }
+.panel { margin:14px 0 14px 14px; display:flex; flex-direction:column; min-height:0; z-index:2; }
+.panel .hoja { flex:1; min-height:0; display:grid; grid-template-columns:76px minmax(0,1fr); overflow:hidden; }
+.pasos { padding:20px 0 0 12px; display:flex; flex-direction:column; gap:6px; } .pasos button { width:58px; padding:0 0 8px; border-radius:11px; background:var(--gris); font-size:11.5px; font-weight:550; } .pasos button span { display:block; font-size:19px; line-height:1; padding:9px 0 4px; }
+.pasos button:hover { background:var(--gris2); } .pasos button[aria-selected=true] { background:linear-gradient(180deg,#3a3e44,#15171a); color:#fff; }
+.cont { overflow:auto; scrollbar-width:thin; padding:20px 18px 18px 12px; display:flex; flex-direction:column; gap:15px; } .cont > * { flex:none; }
+.cont > .ult { margin-top:auto; display:grid; gap:8px; } .cont h3 { font-weight:800; font-size:15.5px; letter-spacing:-.02em; }
+.seg { display:flex; background:var(--gris); border-radius:12px; padding:4px; } .seg button { flex:1 1 auto; padding:0 6px; min-height:36px; border-radius:9px; font-size:13.5px; font-weight:500; white-space:nowrap; } .seg .si { background:#fff; font-weight:700; color:var(--azul); }
+.dato { display:grid; gap:6px; } .dato > span { font-size:13px; color:var(--suave); } .dato select { height:42px; border:0; border-radius:11px; background:var(--gris); padding:0 12px; width:100%; font-weight:550; }
+.medida { background:var(--gris); border-radius:15px; padding:13px 14px 12px; } .medida .arr { display:flex; justify-content:space-between; font-size:13px; margin-bottom:8px; } .medida .arr b { font-weight:700; } .medida .arr span { color:var(--suave); }
+.medida { padding-left:11px; padding-right:11px; } .medida .dos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; } .medida .ctl button { width:27px; }
+.ctl { background:#fff; border-radius:10px; display:flex; align-items:center; justify-content:space-between; padding:4px; } .ctl button { width:32px; height:38px; border-radius:8px; font-size:18px; color:var(--azul); } .ctl button:hover { background:var(--tinte); } .ctl output { font-size:25px; }
+.unir { display:flex; gap:9px; align-items:center; font-size:13.5px; cursor:pointer; } .unir input { width:17px; height:17px; accent-color:var(--azul); margin:0; }
+.elems { display:grid; grid-template-columns:repeat(4,1fr); gap:7px; } .elems button { background:var(--gris); border-radius:12px; aspect-ratio:1; display:grid; place-items:center; } .elems button:hover { background:var(--gris2); } .elems button.si { background:var(--azul); }
+.sil { display:block; width:56%; aspect-ratio:1; background:#858b95; -webkit-mask:var(--im) center/contain no-repeat; mask:var(--im) center/contain no-repeat; } .elems .si .sil { background:#fff; }
+.puesto { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13.5px; font-weight:550; } .puesto .ctl { background:var(--gris); width:124px; flex:none; } .puesto .ctl button { height:30px; } .puesto .ctl output { font-size:20px; }
+.arch { display:flex; justify-content:space-between; gap:10px; padding:11px 0; border-bottom:1px solid var(--gris2); font-size:14px; } .arch b { font-weight:650; } .arch span { color:var(--suave); }
+.ok { background:var(--tinte); border-radius:13px; padding:12px 14px; font-size:13.5px; color:#00327d; }
+.escena { position:relative; min-width:0; } .arriba { position:absolute; top:16px; left:16px; right:16px; display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; pointer-events:none; }
+.tira { pointer-events:auto; display:flex; gap:3px; background:#fff; color:var(--tinta); border-radius:99px; padding:4px; } .tira button { height:33px; padding:0 14px; border-radius:99px; font-size:13px; font-weight:550; white-space:nowrap; } .tira button:hover { background:var(--gris); } .tira button.si { background:var(--azul); color:#fff; }
+.pie { position:absolute; left:16px; bottom:16px; } .pie .hoja { display:flex; } .pie .hoja > div { padding:11px 20px 10px; } .pie .hoja > div + div { border-left:1px solid var(--gris2); } .pie .num { font-size:29px; display:block; } .pie span { font-size:12.5px; color:var(--suave); }
+/* el lienzo cubre toda la portada o la mesa, por detrás del texto: así la plantilla nunca se corta al moverla */
+canvas.vivo { position:absolute; z-index:0; display:block; touch-action:none; cursor:grab; }
+.quien { position:absolute; right:22px; bottom:20px; text-align:right; pointer-events:none; } .quien .tit { font-size:30px; margin-bottom:4px; }
+
+/* biblioteca */
+.bento { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; }
+.ficha { background:var(--gris); border-radius:22px; padding:20px 22px; min-height:236px; display:flex; flex-direction:column; text-align:left; } .ficha:hover { background-color:var(--gris2); }
+.ficha .sil { width:104px; margin:auto; background:var(--azul); } .ficha strong { font-weight:750; font-size:16px; letter-spacing:-.02em; line-height:1.2; margin-top:14px; }
+.ficha .pie-f { display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-top:6px; font-size:13px; color:var(--suave); white-space:nowrap; flex-wrap:wrap; } .ficha .num { font-size:24px; color:var(--tinta); }
+.ficha.usada { grid-column:span 2; background:var(--azul); color:#fff; } .ficha.usada:hover { background:#00398f; } .ficha.usada .sil { background:#fff; width:146px; } .ficha.usada strong { font-size:22px; } .ficha.usada .pie-f { color:#d3e3fb; } .ficha.usada .num { font-size:34px; color:#fff; }
+#aviso { position:fixed; left:50%; bottom:26px; transform:translateX(-50%); background:#15171a; color:#fff; border-radius:99px; padding:11px 22px; font-size:14px; z-index:20; max-width:calc(100vw - 32px); }
+.movil { display:none; gap:4px; overflow-x:auto; padding:0 14px 10px; } .movil button { background:var(--gris); border-radius:10px; height:36px; padding:0 14px; white-space:nowrap; }
+@media (max-width:960px) {
+  .barra nav { display:none; } .barra .pil { margin-left:auto; } .movil { display:flex; }
+  .portada { grid-template-columns:1fr; } .portada .txt { padding:34px 26px 10px; } .bloque { padding-left:8px; padding-right:8px; } .zona-gris { padding:28px 16px; } .bento { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .pac { grid-template-columns:minmax(0,1fr) 40px; gap:8px 12px; } .pac .chips, .pac .nota { grid-column:1; } .pac .va { grid-column:2; grid-row:1; }
+  main.lleno { height:auto; } .mesa { grid-template-columns:minmax(0,1fr); } .panel { margin:10px; order:2; } .escena { height:62vh; min-height:420px; } .quien { display:none; }
+}
+@media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+.portada .txt { position:relative; z-index:1; pointer-events:none; } .portada .txt button { pointer-events:auto; } .portada .lugar { pointer-events:none; }
+.escena { pointer-events:none; z-index:1; } .escena button { pointer-events:auto; }
+</style>
+</head>
+<body>
+<header class="barra"><span class="marca">limablue plantillas</span><nav id="nav"></nav><button class="pil negra" data-ir="diseno">Volver al diseño</button></header><div class="movil" id="movil"></div>
+<main id="cuerpo"></main><div id="aviso" role="status" hidden></div>
+<script type="module" src="maqueta_final.js"></script>
+</body></html>

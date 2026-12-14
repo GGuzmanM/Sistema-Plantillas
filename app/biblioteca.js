@@ -6,6 +6,9 @@
 import { curvaPuntos } from '../motor/plantilla.js';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const CATEGORIAS = ['Cuñas', 'Barras y olivas', 'Arcos', 'Talón', 'Otros'];
+// Siluetas planas como las de la lista de LutraCAD (Ernesto, 2026-12-14): solo el dibujo de la lista de la Biblioteca, la
+// forma que se aplica no cambia. Los demás (descargas y propios) se dibujan con su forma real.
+const CON_IMAGEN = ['cuna_ext_antepie', 'cuna_int_antepie', 'cuna_ext_retropie', 'cuna_int_retropie', 'cuna_antisupinacion', 'arco_lateral', 'oliva', 'barra_metatarsal'];
 const copia = o => JSON.parse(JSON.stringify(o));
 
 // Formas base para crear un elemento nuevo
@@ -73,7 +76,7 @@ function camposDe(def) {
 const leerRuta = (o, r) => r.split('.').reduce((a, k) => a?.[k], o);
 const ponerRuta = (o, r, v) => { const k = r.split('.'), u = k.pop(); k.reduce((a, x) => (a[x] ??= {}), o)[u] = v; };
 
-// ctx: { catalogo(), datos() → { elementos, favoritos }, guardar(datos), miniatura(def, canvas) }
+// ctx: { uso() → Map(id → en cuántos diseños está) o null si todavía no se contó, catalogo(), datos() → { elementos, favoritos }, guardar(datos), miniatura(def, canvas) }
 export function pintarBiblioteca(cuerpo, ctx) {
   let editando = null;   // { def, origen }
   let filtro = '';
@@ -85,52 +88,45 @@ export function pintarBiblioteca(cuerpo, ctx) {
   function pintar() {
     const lista = ctx.catalogo(), { favoritos = [] } = ctx.datos();
     const hormas = ctx.hormas ? ctx.hormas() : [];
-    const deSeccion = lista.filter(e => (seccion === 'descargas') === esDescarga(e));
-    const cats = [...CATEGORIAS, ...new Set(deSeccion.map(e => e.categoria).filter(c => c && !CATEGORIAS.includes(c)))];
-    const visibles = deSeccion.filter(e => !filtro || e.nombre.toLowerCase().includes(filtro));
-    const cuenta = { hormas: hormas.length, elementos: lista.filter(e => !esDescarga(e)).length, descargas: lista.filter(esDescarga).length };
-    const item = (id, nombre) => `<button class="bib-item ${seccion === id ? 'activo' : ''}" data-seccion="${id}" aria-current="${seccion === id}"><span>${nombre}</span><span class="bib-cuenta">${cuenta[id]}</span></button>`;
-    const fila = e => `
-      <div class="bib-fila" title="${e.propio ? 'Propio de Lima Blue' : e.modificado ? 'Del programa (modificado)' : 'Del programa'} · ${String(e.altura).replace('.', ',')} mm${esDescarga(e) ? ' de profundidad' : ''}">
-        <canvas width="64" height="90" data-mini="${esc(e.id)}" aria-label="Dibujo de ${esc(e.nombre)}"></canvas>
-        <div class="bf-texto"><div class="bf-nombre">${esc(e.nombre)}</div></div>
-        <div class="bf-acciones">
-          <button class="estrella ${favoritos.includes(e.id) ? 'si' : ''}" data-fav="${esc(e.id)}" title="Favorito: sale primero en Agregar elemento" aria-label="Favorito: ${esc(e.nombre)}" aria-pressed="${favoritos.includes(e.id)}">★</button>
-          <button data-editar="${esc(e.id)}" title="Cambiar la forma; al guardar elige si es un elemento nuevo o si sobrescribe este">Editar</button>${e.propio
-            ? `<button data-duplicar="${esc(e.id)}" title="Hacer una copia con otro nombre">Duplicar</button><button data-borrar="${esc(e.id)}" class="peligro">Borrar</button>`
-            : e.modificado ? `<button data-original="${esc(e.id)}" title="Deshacer la modificación: vuelve a la forma con que viene el programa">Volver al original</button>` : ''}
-        </div>
-      </div>`;
-    const titulo = { hormas: 'Hormas', elementos: 'Elementos', descargas: 'Descargas' }[seccion];
-    const contenido = seccion === 'hormas' ? pintarHormas()
-      : `<p class="bib-nota">${seccion === 'descargas'
-          ? 'Descargas: zonas que se hunden en la plantilla para quitar presión. Los propios se guardan en la carpeta compartida.'
-          : 'Los elementos propios y los favoritos se guardan en la carpeta compartida: los ven las tres PC. ★ = sale primero en "Agregar elemento".'}</p>
-        ${cats.map(c => {
-          const es = visibles.filter(e => (e.categoria || 'Otros') === c); if (!es.length) return '';
-          return `<h3 class="bib-cat">${esc(c)}</h3><div class="bib-lista">${es.map(fila).join('')}</div>`;
-        }).join('') || `<p class="bib-vacio">${filtro ? 'Nada coincide con la búsqueda.' : seccion === 'descargas' ? 'Todavía no hay descargas.' : 'Todavía no hay elementos.'}</p>`}`;
-    cuerpo.innerHTML = `<div class="bib-layout">
-        <nav class="bib-menu" aria-label="Secciones de la biblioteca">
-          <div class="bib-grupo">Hormas</div>${item('hormas', 'Hormas')}
-          <div class="bib-grupo">Elementos</div>${item('elementos', 'Elementos')}${item('descargas', 'Descargas')}
-        </nav>
-        <div class="bib-contenido">
-          <div class="inicio-titulo"><h2>${titulo}</h2>
-            ${seccion === 'hormas' ? '' : `<input type="search" id="buscarElemento" placeholder="Buscar ${seccion === 'descargas' ? 'descarga' : 'elemento'}…" aria-label="Buscar" value="${esc(filtro)}">
-            <button class="primario" id="nuevoElemento" data-descarga="${seccion === 'descargas'}">${seccion === 'descargas' ? '+ Nueva descarga' : '+ Nuevo elemento'}</button>`}</div>
-          ${contenido}
-        </div>
-      </div>
+    // Rediseño (Ernesto, 2026-12-14): tarjetas ordenadas por uso; las dos que más se usan en los diseños van en azul.
+    // Se cuenta solo, con los diseños guardados (ver leerTodo en inicio.js).
+    const uso = ctx.uso?.() ?? null, veces = e => uso?.get(e.id) ?? 0;
+    const orden = lista.filter(e => (seccion === 'descargas') === esDescarga(e)).sort((a, b) => veces(b) - veces(a) || a.nombre.localeCompare(b.nombre, 'es'));
+    const usadas = orden.slice(0, 2).filter(e => veces(e) > 0).map(e => e.id);
+    const visibles = orden.filter(e => !filtro || e.nombre.toLowerCase().includes(filtro));
+    const item = (id, nombre) => `<button class="pil ${seccion === id ? 'si' : 'gris'}" data-seccion="${id}" aria-pressed="${seccion === id}">${nombre}</button>`;
+    const menu = (nombre, botones) => botones ? `<details class="menu"><summary aria-label="Opciones de ${esc(nombre)}" title="Más opciones">⋯</summary><div>${botones}</div></details>` : '';
+    const ficha = e => `<div class="ficha ${usadas.includes(e.id) ? 'usada' : ''}">
+        <div class="esq"><button class="estrella ${favoritos.includes(e.id) ? 'si' : ''}" data-fav="${esc(e.id)}" title="Favorito: sale primero en Agregar elemento" aria-label="Favorito: ${esc(e.nombre)}" aria-pressed="${favoritos.includes(e.id)}">★</button>${menu(e.nombre, e.propio
+          ? `<button data-duplicar="${esc(e.id)}" title="Hacer una copia con otro nombre">Duplicar</button><button data-borrar="${esc(e.id)}" class="peligro">Borrar</button>`
+          : e.modificado ? `<button data-original="${esc(e.id)}" title="Deshacer la modificación: vuelve a la forma con que viene el programa">Volver al original</button>` : '')}</div>
+        <i class="sil" ${CON_IMAGEN.includes(e.id) ? `style="--im:url(../biblioteca/imagenes/${e.id}.png)"` : `data-mini="${esc(e.id)}"`}></i>
+        <button class="abre" data-editar="${esc(e.id)}" title="${e.propio ? 'Propio de Lima Blue' : e.modificado ? 'Del programa (modificado)' : 'Del programa'} · Editar: al guardar elige si es un elemento nuevo o si sobrescribe este">${esc(e.nombre)}</button>
+        <span class="pie-f"><span>${!uso ? '' : !veces(e) ? 'sin usar' : veces(e) === 1 ? 'en 1 diseño' : `en ${veces(e)} diseños`}</span><span class="num">${String(e.altura).replace('.', ',')} mm</span></span></div>`;
+    const contenido = seccion === 'hormas' ? pintarHormas(menu)
+      : `<div class="bento">${visibles.map(ficha).join('')}</div>${visibles.length ? '' : `<p class="nota">${filtro ? 'Nada coincide con la búsqueda.' : seccion === 'descargas' ? 'Todavía no hay descargas.' : 'Todavía no hay elementos.'}</p>`}
+        <p class="nota" style="margin-top:16px">${usadas.length ? `En azul, ${usadas.length === 1 ? (seccion === 'descargas' ? 'la descarga que más se usa' : 'el elemento que más se usa') : seccion === 'descargas' ? 'las dos descargas que más se usan' : 'los dos elementos que más se usan'} en los diseños. El orden se actualiza solo. ` : ''}${seccion === 'descargas' ? 'Las descargas hunden la plantilla para quitar presión. ' : ''}★ sale primero en "Agregar elemento". Los propios y los favoritos los ven las tres PC.</p>`;
+    cuerpo.innerHTML = `<div class="lb"><div class="bloque primero"><div class="bloque-cab"><h1 class="tit">${{ hormas: 'Hormas', elementos: 'Elementos', descargas: 'Descargas' }[seccion]} de la <b>biblioteca</b><i></i></h1>
+          <div class="der">${seccion === 'hormas' ? '' : `<input type="search" class="buscar" id="buscarElemento" placeholder="Buscar ${seccion === 'descargas' ? 'descarga' : 'elemento'}" aria-label="Buscar" value="${esc(filtro)}">`}
+            ${item('elementos', 'Elementos')}${item('hormas', 'Hormas')}${item('descargas', 'Descargas')}
+            ${seccion === 'hormas' ? '' : `<button class="pil negra" id="nuevoElemento" data-descarga="${seccion === 'descargas'}">${seccion === 'descargas' ? 'Nueva descarga' : 'Nuevo elemento'}</button>`}</div></div>
+          ${contenido}</div></div>
       <div id="editorElemento"></div>`;
     cuerpo.querySelectorAll('[data-seccion]').forEach(b => b.onclick = () => {
       seccion = b.dataset.seccion; filtro = ''; try { localStorage.setItem('plantillas.bibSeccion', seccion); } catch { /* sin almacenamiento */ }
       pintar();
     });
     cuerpo.querySelectorAll('[data-mini-horma]').forEach(cv => ctx.hormas().find(h => h.id === cv.dataset.miniHorma)?.dibujar(cv));
-    // dibujos (de a uno, para no trabar la pantalla)
+    // siluetas sin imagen (descargas y propios): se dibujan con su forma real, de a una para no trabar la pantalla, y se
+    // pintan del color de la tarjeta
     const minis = [...cuerpo.querySelectorAll('[data-mini]')];
-    const sig = () => { const cv = minis.shift(); if (!cv) return; ctx.miniatura(lista.find(e => e.id === cv.dataset.mini), cv, { silueta: true }); requestAnimationFrame(sig); };
+    const sig = () => {
+      const s = minis.shift(); if (!s || !s.isConnected) return;
+      const cv = document.createElement('canvas'); cv.width = cv.height = 220;
+      ctx.miniatura(lista.find(e => e.id === s.dataset.mini), cv, { silueta: true, margen: 26 });
+      const c2 = cv.getContext('2d'); for (let k = 0; k < 3; k++) c2.drawImage(cv, 0, 0);   // cierra las rayitas entre celdas
+      s.style.setProperty('--im', `url(${cv.toDataURL()})`); requestAnimationFrame(sig);
+    };
     requestAnimationFrame(sig);
     const buscar = cuerpo.querySelector('#buscarElemento');
     if (buscar) buscar.oninput = e => { filtro = e.target.value.trim().toLowerCase(); const p = e.target.selectionStart; pintar(); const b = cuerpo.querySelector('#buscarElemento'); b.focus(); b.setSelectionRange(p, p); };
@@ -180,26 +176,20 @@ export function pintarBiblioteca(cuerpo, ctx) {
   }
 
   // Hormas (2026-11-16): delgadas, estándar y las que sirven para las dos. Se eligen en el diseño ("Horma").
-  function pintarHormas() {
+  function pintarHormas(menu) {
     if (!ctx.hormas) return '';
-    const hs = ctx.hormas(); if (!hs.length) return '<p class="bib-vacio">Todavía no hay hormas.</p>';
-    const grupos = [...new Set(hs.map(h => h.tipoNombre))];
+    const hs = ctx.hormas(); if (!hs.length) return '<p class="nota">Todavía no hay hormas.</p>';
     const n1 = v => String(v).replace('.', ',');
-    return `<p class="bib-nota">La horma se elige en el diseño ("Horma"). Delgadas: copa 10 y espesor 1,5 mm; estándar: copa 14 y espesor 2 mm. Pasa el mouse sobre una horma para ver su copa, espesor y arco.</p>
-      ${grupos.map(gn => {
-        const lista = hs.filter(h => h.tipoNombre === gn), calz = lista[0].calzados;
-        return `<h3 class="bib-cat">${esc(gn)}${calz.length ? `<small class="bib-calzados"> · ${esc(calz.join(', '))}</small>` : ''}</h3>
-          <div class="bib-lista">${lista.map(h => `
-            <div class="bib-fila" title="${h.propia ? 'Propia de Lima Blue' : h.modificado ? 'Del programa (modificada)' : 'Del programa'} · copa ${n1(h.copa)} · espesor ${n1(h.antepie)} mm · arco al ${Math.round(h.arcoPos * 100)} %${h.nota ? ' — ' + esc(h.nota) : ''}">
-              <canvas width="64" height="90" data-mini-horma="${esc(h.id)}" aria-label="Dibujo de la horma ${esc(h.nombre)}"></canvas>
-              <div class="bf-texto"><div class="bf-nombre">${esc(h.nombre)}</div></div>
-              <div class="bf-acciones">${h.editable ? `
-                <button data-editar-horma="${esc(h.id)}" title="Cambiar el contorno y el relieve; al guardar elige si es una horma nueva o si sobrescribe esta">Editar</button>
-                <button data-duplicar-horma="${esc(h.id)}" title="Hacer una horma nueva a partir de esta">Duplicar</button>
-                ${h.propia ? `<button data-borrar-horma="${esc(h.id)}" class="peligro">Borrar</button>`
-                  : h.modificado ? `<button data-original-horma="${esc(h.id)}" title="Deshacer la modificación: vuelve a la forma con que viene el programa">Volver al original</button>` : ''}` : ''}</div>
-            </div>`).join('')}</div>`;
-      }).join('')}`;
+    return [...new Set(hs.map(h => h.tipoNombre))].map(gn => {
+      const lista = hs.filter(h => h.tipoNombre === gn), calz = lista[0].calzados;
+      return `<h2 class="bib-tipo">${esc(gn)}${calz.length ? ` <small>${esc(calz.join(', '))}</small>` : ''}</h2>
+        <div class="bento">${lista.map(h => `<div class="ficha" title="${h.propia ? 'Propia de Lima Blue' : h.modificado ? 'Del programa (modificada)' : 'Del programa'}${h.nota ? ' — ' + esc(h.nota) : ''}">
+          <div class="esq">${h.editable ? menu(h.nombre, `<button data-duplicar-horma="${esc(h.id)}" title="Hacer una horma nueva a partir de esta">Duplicar</button>${h.propia ? `<button data-borrar-horma="${esc(h.id)}" class="peligro">Borrar</button>`
+            : h.modificado ? `<button data-original-horma="${esc(h.id)}" title="Deshacer la modificación: vuelve a la forma con que viene el programa">Volver al original</button>` : ''}`) : ''}</div>
+          <canvas width="184" height="260" data-mini-horma="${esc(h.id)}" aria-label="Dibujo de la horma ${esc(h.nombre)}"></canvas>
+          ${h.editable ? `<button class="abre" data-editar-horma="${esc(h.id)}" title="Editar el contorno y el relieve; al guardar elige si es una horma nueva o si sobrescribe esta">${esc(h.nombre)}</button>` : `<b class="abre">${esc(h.nombre)}</b>`}
+          <span class="pie-f"><span>copa ${n1(h.copa)} · espesor ${n1(h.antepie)} mm</span><span>arco al ${Math.round(h.arcoPos * 100)} %</span></span></div>`).join('')}</div>`;
+    }).join('') + '<p class="nota" style="margin-top:16px">La horma se elige en el diseño ("Horma"). Delgadas: copa 10 y espesor 1,5 mm; estándar: copa 14 y espesor 2 mm.</p>';
   }
 
   // ---- Editor de hormas (Ernesto, 2026-11-17): como el de elementos, en pantalla completa ----
@@ -740,4 +730,13 @@ export function pintarBiblioteca(cuerpo, ctx) {
   }
 
   pintar();
+  return {
+    // llegó la cuenta de uso: se vuelve a ordenar, salvo con un editor abierto (al cerrarlo se pinta solo)
+    refrescar() {
+      if (cuerpo.querySelector('#editorElemento')?.childElementCount) return;
+      const b = document.activeElement?.id === 'buscarElemento' ? document.activeElement.selectionStart : null;
+      pintar();
+      if (b != null) { const x = cuerpo.querySelector('#buscarElemento'); x?.focus(); x?.setSelectionRange(b, b); }
+    },
+  };
 }

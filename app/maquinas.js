@@ -243,7 +243,7 @@ export const MATERIALES_34 = [
 // Tipo de calzado del diseño (Ernesto, 2026-12-11): lista fija y "Otro" para escribirlo. Se elige en Plantilla y en
 // Inicio (lista de diseños del paciente), es el mismo dato y va en el nombre de los archivos.
 export const TIPOS_CALZADO = ['Zapatos', 'Urbanas', 'Deportivas', 'Chimpunes', 'Running', 'Botas', 'Botines', 'Perpedes', 'Crocs',
-  'Birkenstock', 'Sandalias', 'Ballerinas', 'Mocasines'];
+  'Birkenstock', 'Sandalias', 'Ballerinas', 'Mocasines', 'Tacos'];
 export const CALZADO_OTRO = '__otro';
 const escH = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // el de la lista que corresponde a un texto (sin importar mayúsculas ni tildes), o null
