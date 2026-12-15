@@ -299,6 +299,7 @@
 <link rel="stylesheet" href="tema.css">
 <!-- rediseño de Inicio, Pacientes y Biblioteca (2026-12-14): solo dentro de #inicio; el diseño queda como estaba -->
 <link rel="stylesheet" href="inicio.css">
+<link rel="stylesheet" href="sesion.css">
 </head>
 <body>
 <!-- Pantalla de inicio (como la de LutraCAD): diseñadores, sus proyectos y la biblioteca -->
@@ -313,9 +314,15 @@
       <button data-inicio-vista="fresado">Fresado</button>
       <button data-inicio-vista="impresion">Impresión</button>
       <button data-inicio-vista="reportes">Reportes <span class="rep-cuenta" hidden></span></button>
+      <button data-inicio-vista="usuarios" hidden>Usuarios</button>
     </nav>
     <button class="reportar" data-reportar title="Mandar a Ernesto un error: qué pasó, cómo llegó y cómo debería solucionarse">⚑ Reportar problema</button>
     <button id="inicioVolver" class="pil negra" hidden>Volver al diseño</button>
+    <!-- usuario de la sesión (2026-12-15): cambiar contraseña y salir -->
+    <details class="menu usuario-menu" id="menuUsuario" hidden><summary title="Su usuario"></summary><div>
+      <span class="usu-rol"></span>
+      <button id="usuCambiarClave">Cambiar contraseña</button>
+      <button id="usuSalir" class="peligro">Cerrar sesión</button></div></details>
   </div>
   <div id="inicioCuerpo" class="inicio-cuerpo"></div>
   <p id="inicioCarpeta" class="inicio-pie"></p>

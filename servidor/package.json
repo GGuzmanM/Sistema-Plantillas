@@ -1,0 +1,15 @@
+{
+  "name": "plantillas-servidor",
+  "private": true,
+  "description": "Servidor común del programa de plantillas: usuarios, roles y permisos (JWT + bcrypt, PostgreSQL)",
+  "type": "module",
+  "scripts": {
+    "start": "node servidor.js",
+    "instalar": "node instalar.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "jsonwebtoken": "^9.0.3",
+    "pg": "^8.23.1"
+  }
+}

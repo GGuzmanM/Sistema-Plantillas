@@ -7,3 +7,8 @@ salida/
 *.log
 Thumbs.db
 desktop.ini
+
+# Servidor: librerías y claves (nunca a GitHub)
+node_modules/
+servidor/.env
+servidor/*.key

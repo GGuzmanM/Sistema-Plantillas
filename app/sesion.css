@@ -1,0 +1,78 @@
+/* Entrada, contraseña y Usuarios y permisos (2026-12-15). La entrada y las ventanas van fuera de #inicio: repiten los
+   colores y piezas del rediseño (inicio.css) con su propio alcance. */
+:is(#ingreso, dialog.lb) {
+  --lb-azul: #0044ab; --lb-claro: #2b8ff2; --lb-cielo: #62bcff; --lb-tinta: #202327; --lb-suave: #62676e;
+  --lb-papel: #f9f9f8; --lb-gris: #eeeeec; --lb-gris2: #e2e2df; --lb-tinte: #e6eefa;
+  --lb-fina: "Newsreader", "Sitka Display", Georgia, serif; --lb-gruesa: "Archivo", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--lb-gruesa); color: var(--lb-tinta); -webkit-font-smoothing: antialiased;
+}
+:is(#ingreso, dialog.lb) .tit { font-family: var(--lb-fina); font-weight: 400; letter-spacing: -.035em; line-height: 1.04; font-size: clamp(30px, 3vw, 46px); margin: 0 0 18px; }
+:is(#ingreso, dialog.lb) .tit b { font-family: var(--lb-gruesa); font-weight: 850; letter-spacing: -.04em; }
+:is(#ingreso, dialog.lb) .tit i { display: inline-block; width: .2em; height: .2em; border-radius: 50%; background: var(--lb-azul); margin-left: .14em; vertical-align: .12em; }
+:is(#ingreso, dialog.lb) .pil { display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 44px; padding: 0 22px; border: 0; border-radius: 99px; font: 600 14px var(--lb-gruesa); cursor: pointer; }
+:is(#ingreso, dialog.lb) .pil.negra { background: linear-gradient(180deg, #3a3e44, #15171a); color: #fff; }
+:is(#ingreso, dialog.lb) .pil.negra::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--lb-cielo); }
+:is(#ingreso, dialog.lb) .pil.gris { background: var(--lb-gris); color: var(--lb-tinta); }
+:is(#ingreso, dialog.lb) .pil:disabled { opacity: .55; cursor: default; }
+:is(#ingreso, dialog.lb) label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--lb-suave); }
+:is(#ingreso, dialog.lb) label.unir { display: flex; align-items: center; gap: 8px; font-weight: 500; color: var(--lb-tinta); }
+:is(#ingreso, dialog.lb) input:not([type=checkbox]), dialog.lb select { height: 44px; border: 1px solid var(--lb-gris2); border-radius: 12px; padding: 0 14px; font: 500 15px var(--lb-gruesa); color: var(--lb-tinta); background: #fff; }
+:is(#ingreso, dialog.lb) input:focus-visible, dialog.lb select:focus-visible, :is(#ingreso, dialog.lb) .pil:focus-visible { outline: 3px solid var(--lb-cielo); outline-offset: 2px; }
+:is(#ingreso, dialog.lb) .nota { font-size: 13px; color: var(--lb-suave); font-weight: 400; margin: 0; }
+.ing-error { min-height: 1.3em; margin: 0; color: #b3261e; font-size: 14px; font-weight: 500; }
+.fila-b { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; align-items: center; }
+
+/* pantalla de entrada: tapa todo el programa */
+#ingreso { position: fixed; inset: 0; z-index: 1000; background: var(--lb-papel); display: grid; place-items: center; padding: 24px; overflow: auto; }
+.ingreso-caja { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); width: min(980px, 100%); min-height: 520px; background: #fff; border-radius: 28px; overflow: hidden; box-shadow: 0 20px 60px rgba(16, 24, 40, .12); }
+.ingreso-lado { display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; padding: 44px; color: #fff;
+  background: radial-gradient(circle, rgba(255,255,255,.2) 1px, transparent 1.3px) 0 0/15px 15px, linear-gradient(180deg, var(--lb-azul) 12%, var(--lb-claro) 108%); }
+.ingreso-lado .tit { color: #fff; font-size: clamp(38px, 4.4vw, 64px); }
+.ingreso-lado .tit i { background: var(--lb-cielo); }
+.ingreso-lado p { margin: 0; max-width: 34ch; font-size: 15px; line-height: 1.5; color: rgba(255,255,255,.86); }
+.ing-marca { margin-bottom: auto; font-weight: 850; font-size: 20px; letter-spacing: -.04em; }
+.ingreso-form { display: grid; align-content: center; gap: 16px; padding: 44px 40px; }
+.ing-serv { font-size: 12px; color: var(--lb-suave); }
+.ing-serv summary { cursor: pointer; overflow-wrap: anywhere; }
+.ing-serv label { margin-top: 10px; }
+@media (max-width: 760px) { .ingreso-caja { grid-template-columns: 1fr; } .ingreso-lado { min-height: 200px; padding: 30px; } .ingreso-form { padding: 30px 26px; } }
+
+/* ventanas de contraseña y de usuario */
+dialog.lb { border: 0; border-radius: 24px; padding: 34px; width: min(460px, calc(100vw - 32px)); background: #fff; box-shadow: 0 24px 70px rgba(16, 24, 40, .28); }
+dialog.lb::backdrop { background: rgba(20, 28, 44, .45); }
+dialog.lb form { display: grid; gap: 14px; min-width: 0; }
+:is(#ingreso, dialog.lb), :is(#ingreso, dialog.lb) * { box-sizing: border-box; }
+:is(#ingreso, dialog.lb) input:not([type=checkbox]), dialog.lb select { width: 100%; min-width: 0; }
+dialog.lb table.permisos th, dialog.lb table.permisos td { padding: 6px; }
+dialog.ventana-usuario { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 40px); overflow: auto; }
+.usu-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 600px) { .usu-campos { grid-template-columns: 1fr; } }
+.usu-propios summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 6px 0; }
+.usu-propios .nota { margin: 6px 0 10px; }
+dialog.lb table.permisos select { height: 34px; padding: 0 8px; font-size: 13px; border-radius: 9px; }
+
+/* tabla de permisos (en Usuarios y en la ventana) */
+table.permisos { width: 100%; border-collapse: collapse; font-size: 14px; background: #fff; border-radius: 14px; overflow: hidden; }
+table.permisos th, table.permisos td { padding: 10px 12px; text-align: center; border-bottom: 1px solid var(--lb-gris, #eee); }
+table.permisos th[scope=row] { text-align: left; font-weight: 600; white-space: nowrap; }
+table.permisos thead th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--lb-suave, #666); font-weight: 700; }
+table.permisos tr:last-child > * { border-bottom: 0; }
+table.permisos input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--lb-azul, #0044ab); cursor: pointer; }
+table.permisos input:disabled { cursor: default; }
+
+/* pantalla Usuarios y permisos (dentro de #inicio) */
+#inicio .rol-caja { background: var(--lb-gris); border-radius: 22px; padding: 28px 30px; margin-bottom: 18px; }
+#inicio .rol-caja .bloque-cab { margin-bottom: 14px; align-items: center; }
+#inicio .rol-caja .tit.ch { font-size: clamp(24px, 2.2vw, 32px); }
+#inicio .pac.usu { grid-template-columns: minmax(170px, 1fr) minmax(0, 2fr) 250px auto; }
+#inicio .pac.usu > .nota { white-space: nowrap; }
+#inicio .pac.usu.baja { opacity: .6; }
+#inicio .pac.usu .fin { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+#inicio .registro td { font-size: 13px; }
+#inicio .aviso-permiso { margin: 0 auto 18px; max-width: 1680px; background: var(--lb-tinte); color: var(--lb-azul); border-radius: 14px; padding: 12px 18px; font-size: 14px; }
+
+/* menú del usuario en la barra de Inicio */
+#inicio .usuario-menu summary { width: auto; height: 36px; border-radius: 99px; padding: 0 14px; font-size: 14px; font-weight: 600; background: var(--lb-gris); white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; display: block; line-height: 36px; }
+#inicio .usuario-menu .usu-rol { padding: 8px 12px 10px; font-size: 12px; color: var(--lb-suave); border-bottom: 1px solid var(--lb-gris); margin-bottom: 4px; }
+#inicio .usuario-menu[hidden] { display: none; }
+@media (max-width: 1080px) { #inicio .pac.usu { grid-template-columns: 1fr; } #inicio .pac.usu .fin { justify-content: flex-start; } }

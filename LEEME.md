@@ -720,3 +720,21 @@ impresora de cinta beta" en 4. Exportar (productos de impresión 3D).
 - Biblioteca: tarjetas ordenadas por uso; las dos que más se usan van en azul liso. Se cuenta en cuántos diseños guardados está cada
   elemento (`leerTodo` en inicio.js), cada vez que se entra. Clic en la tarjeta = Editar; Duplicar, Borrar y Volver al original en ⋯.
 - Pendiente (Ernesto, 2026-12-14): nuevas maquetas para la pantalla de diseño, y cambiar el 3D de la portada de Inicio.
+
+**2026-12-15 — Usuarios, roles y permisos** (pedido de Ernesto: JWT, bcrypt y permisos por módulo).
+- Servidor común en la PC de Ernesto: `servidor/servidor.js` (Node, puerto 8770) con PostgreSQL 18 sin instalador en
+  `%USERPROFILE%\PostgreSQL18` (la cuenta de Windows no es administradora). pgAdmin 4 instalado para el usuario.
+- Primera vez: `servidor/preparar.ps1` (crea la base, pide la contraseña de "postgres" y la del administrador, deja el
+  arranque automático). Después arranca solo con `servidor/Iniciar servidor.cmd`.
+- Claves (base y JWT) en `%USERPROFILE%\.plantillas-servidor\claves.env`: fuera de OneDrive y de GitHub. Ninguna
+  contraseña en el código.
+- Contraseñas con bcrypt (12 rondas). JWT de 8 h que se revisa en cada pedido: dar de baja, cambiar clave o cambiar rol
+  corta la sesión al momento. 5 fallos bloquean 15 min. Cuentas nuevas cambian la contraseña al entrar.
+- Roles: Administrador (todo; único que ve "Usuarios"), Diseñador, Producción, Solo lectura. Permisos por módulo y
+  acción (ver, agregar, modificar, eliminar), editables por rol y con excepciones por usuario. Registro de movimientos.
+- Diseños: guardan `creadoPorId`/`creadoPor`. Un diseñador elimina solo los suyos; los de otros (y los de antes, sin
+  autor), solo el administrador.
+- Programa: `app/sesion.js` (entrada, sesión y `puede()`), `app/usuarios.js` (pantalla del administrador), `app/sesion.css`.
+- Límite de hoy (etapa 3, pendiente): los diseños siguen en la carpeta de OneDrive; los permisos se aplican dentro del
+  programa, pero quien abra la carpeta a mano no pasa por ellos. Para que las otras PC entren falta abrir el puerto 8770
+  en el firewall de esta PC (necesita un administrador de Windows).

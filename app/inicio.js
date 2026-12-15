@@ -65,6 +65,8 @@ import { pintarFresado } from './fresado.js';
 import { pintarImpresion, soltarImpresion } from './impresion.js';
 import { pintarReportes } from './reportes.js';
 import { montarPortada } from './portada.js';
+import { exigirSesion, puede, esAdmin, usuario as usuarioSesion, cerrar as cerrarSesion, pedirCambioClave, cambiosDeSesion } from './sesion.js';
+import { pintarUsuarios } from './usuarios.js';
 const recordar = (k, v) => { try { localStorage.setItem('plantillas.' + k, v); } catch { /* sin almacenamiento */ } };
 const recordado = k => { try { return localStorage.getItem('plantillas.' + k); } catch { return null; } };
 const NUMEROS = ['Cero', 'Un', 'Dos', 'Tres', 'Cuatro', 'Cinco', 'Seis', 'Siete', 'Ocho', 'Nueve', 'Diez', 'Once', 'Doce'];
@@ -107,23 +109,47 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
   // Máquinas (2026-11-19): mesas de trabajo de la fresadora e impresoras 3D, en Biblioteca/maquinas.json
   let datosMaquinas = { mesas: [], impresoras: [] };
   async function guardarMaquinas(d) {
+    if (!permiso('maquinas', 'modificar')) return pintar();
     datosMaquinas = { ...d, modificado: new Date().toISOString() };
     biblioteca?.aplicarMaquinas?.(datosMaquinas);
     try { await escribir(await carpetaEn(raiz, ['Biblioteca'], true), 'maquinas.json', JSON.stringify(datosMaquinas, null, 2)); }
     catch (e) { alert('No se pudo guardar la máquina: ' + e.message); }
   }
   async function guardarHormas(d) {
+    if (!permiso('biblioteca', 'modificar')) return pintar();
     datosHormas = { ...d, modificado: new Date().toISOString() };
     biblioteca?.aplicarHormas?.(datosHormas);
     try { await escribir(await carpetaEn(raiz, ['Biblioteca'], true), 'hormas.json', JSON.stringify(datosHormas, null, 2)); }
     catch (e) { alert('No se pudo guardar la horma: ' + e.message); }
   }
   async function guardarBiblioteca(d) {
+    // agregar un elemento, cambiarlo o quitarlo piden cada uno su permiso
+    const ids = x => new Set((x?.elementos ?? []).map(e => e.id)), a = ids(datosBib), b = ids(d);
+    const accion = [...a].some(i => !b.has(i)) ? 'eliminar' : [...b].some(i => !a.has(i)) ? 'agregar' : 'modificar';
+    if (!permiso('biblioteca', accion)) { if (vista === 'biblioteca' && !$('inicio').hidden) pintar(); return; }
     datosBib = { ...d, modificado: new Date().toISOString() };
     biblioteca?.aplicar(datosBib);
     try { await escribir(await carpetaEn(raiz, ['Biblioteca'], true), 'elementos.json', JSON.stringify(datosBib, null, 2)); }
     catch (e) { alert('No se pudo guardar la biblioteca: ' + e.message); }
   }
+  // ---- usuarios y permisos (2026-12-15, app/sesion.js): cada pantalla de Inicio es de un módulo ----
+  const MODULO_DE = { disenadores: 'pacientes', pacientes: 'pacientes', biblioteca: 'biblioteca', maquinas: 'maquinas', fresado: 'fresado', impresion: 'impresion', reportes: 'reportes' };
+  const NOMBRE_MOD = { pacientes: 'Pacientes y diseños', biblioteca: 'Biblioteca', maquinas: 'Máquinas', fresado: 'Fresado', impresion: 'Impresión', reportes: 'Reportes' };
+  const sinPermiso = (m, a) => `su usuario no tiene permiso para ${a} en ${NOMBRE_MOD[m] ?? m}. Si lo necesita, pídaselo al administrador`;
+  const permiso = (m, a) => { if (puede(m, a)) return true; alert(sinPermiso(m, a)[0].toUpperCase() + sinPermiso(m, a).slice(1) + '.'); return false; };
+  // quién creó el diseño: con eso un diseñador solo elimina los suyos (los de otros, solo el administrador)
+  const autor = () => { const u = usuarioSesion(); return u ? { creadoPorId: u.id, creadoPor: u.usuario } : {}; };
+  const esMio = d => !!d?.datos?.creadoPorId && d.datos.creadoPorId === usuarioSesion()?.id;
+  const puedeEliminarDiseno = d => puede('pacientes', 'eliminar') && (esAdmin() || esMio(d));
+  // nombre del usuario, cambiar contraseña y salir (arriba a la derecha de Inicio)
+  function pintarSesion() {
+    const u = usuarioSesion(), caja = $('menuUsuario'); if (!caja) return;
+    caja.hidden = !u; if (!u) return;
+    caja.querySelector('summary').textContent = u.nombre || u.usuario;
+    caja.querySelector('.usu-rol').textContent = `${u.usuario} · ${u.rolNombre}`;
+  }
+  $('usuCambiarClave')?.addEventListener('click', () => pedirCambioClave(false));
+  $('usuSalir')?.addEventListener('click', async () => { antesDeSalir?.(); await guardarYa(); cerrarSesion(); });
   let raiz = null;          // carpeta de trabajo (con permiso)
   let guardada = null;      // la recordada, aunque falte confirmar el permiso
   let disenador = null;     // nombre del diseñador abierto en la pantalla de inicio
@@ -140,6 +166,9 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
   const PRUEBA = new URLSearchParams(location.search).has('almacenPrueba');
 
   async function iniciar() {
+    await exigirSesion();   // usuario y contraseña antes de todo (app/sesion.js)
+    cambiosDeSesion(() => { pintarSesion(); if (!$('inicio').hidden) pintar(); });
+    pintarSesion();
     if (PRUEBA) { raiz = await navigator.storage.getDirectory(); }
     else {
       guardada = await leerAjuste('carpeta');
@@ -189,7 +218,10 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
   function pintarCabecera() {
     $('inicioCarpeta').textContent = raiz ? `Carpeta de trabajo: ${PRUEBA ? '(prueba)' : raiz.name}` : 'Sin carpeta de trabajo';
     $('inicioVolver').hidden = !proyecto;
-    document.querySelectorAll('[data-inicio-vista]').forEach(b => b.classList.toggle('activo', b.dataset.inicioVista === vista));
+    document.querySelectorAll('[data-inicio-vista]').forEach(b => {
+      b.classList.toggle('activo', b.dataset.inicioVista === vista);
+      b.hidden = b.dataset.inicioVista === 'usuarios' ? !esAdmin() : !puede(MODULO_DE[b.dataset.inicioVista], 'ver');
+    });
     // en el diseño: diseñador › paciente
     $('proyectoActual').textContent = proyecto ? `${proyecto.disenador} › ${proyecto.datos.paciente || proyecto.carpeta}` : 'Sin proyecto (no se guarda)';
     $('proyectoActual').classList.toggle('sin-proyecto', !proyecto);
@@ -197,9 +229,18 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
   async function pintar() {
     const t = ++turno;
     soltarImpresion();   // la vista 3D de Impresión suelta la placa de video al cambiar de pantalla
+    if (!usuarioSesion()) return;   // sin sesión: está la pantalla de entrada
+    // un módulo que su rol no puede ver: va al primero que sí
+    if (vista === 'usuarios' ? !esAdmin() : !puede(MODULO_DE[vista], 'ver'))
+      vista = Object.keys(MODULO_DE).find(v => puede(MODULO_DE[v], 'ver')) ?? 'ninguno';
     pintarCabecera();
-    contarReportes();
+    if (puede('reportes', 'ver')) contarReportes();
     const cuerpo = $('inicioCuerpo');
+    if (vista === 'usuarios') { pintarUsuarios(cuerpo); return; }
+    if (vista === 'ninguno') { cuerpo.innerHTML = '<div class="lb"><div class="zona-gris"><p>Su rol todavía no tiene ningún módulo habilitado. Pídale al administrador que le dé permisos.</p></div></div>'; return; }
+    // aviso arriba cuando el rol solo puede mirar este módulo
+    const soloVer = !['agregar', 'modificar', 'eliminar'].some(a => puede(MODULO_DE[vista], a));
+    const avisoVer = () => { if (soloVer && !cuerpo.querySelector('.aviso-permiso')) cuerpo.insertAdjacentHTML('afterbegin', '<p class="aviso-permiso">Su rol solo puede <b>ver</b> este módulo: los cambios no se guardan.</p>'); };
     if (!raiz) {
       cuerpo.innerHTML = `<div class="lb"><div class="portada campo-azul sola"><div class="txt">
         <h1 class="tit">${guardada ? 'Conectar con<br><b>la carpeta de trabajo</b>' : 'Elija<br><b>la carpeta de trabajo</b>'}<i></i></h1>
@@ -221,23 +262,23 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
       // cuántos diseños usan cada elemento: se cuenta de nuevo cada vez que se entra
       const antes = JSON.stringify([...(usoElementos ?? [])]);
       leerTodo().then(() => { if (t === turno && JSON.stringify([...usoElementos]) !== antes) bibv.refrescar(); }).catch(() => {});
-      return;
+      avisoVer(); return;
     }
-    if (vista === 'maquinas') { pintarMaquinas(cuerpo, { datos: () => datosMaquinas, guardar: guardarMaquinas }); return; }
+    if (vista === 'maquinas') { pintarMaquinas(cuerpo, { datos: () => datosMaquinas, guardar: guardarMaquinas }); avisoVer(); return; }
     if (vista === 'fresado') {
       pintarFresado(cuerpo, { leerCola: colaFresado.leer, guardarEnCola: colaFresado.escribir, quitarDeCola: colaFresado.quitar, guardarGcode: colaFresado.guardarGcode,
         maquinas: () => listaMaquinas(datosMaquinas), carpeta: () => `${PRUEBA ? '(prueba)' : raiz.name}\\Fresado\\G-code` });
-      return;
+      avisoVer(); return;
     }
     if (vista === 'impresion') {
       pintarImpresion(cuerpo, { leerCola: colaImpresion.leer, guardarEnCola: colaImpresion.escribir, quitarDeCola: colaImpresion.quitar, guardarGcode: colaImpresion.guardarGcode,
         maquinas: () => listaMaquinas(datosMaquinas), carpeta: () => `${PRUEBA ? '(prueba)' : raiz.name}\\Impresion\\G-code` });
-      return;
+      avisoVer(); return;
     }
     if (vista === 'reportes') {
       pintarReportes(cuerpo, { leer: reportes.leer, guardar: r => reportes.guardar(r), imagen: reportes.imagen, alCambiar: contarReportes,
         abrirDiseno: abrirDisenoDeReporte });
-      return;
+      avisoVer(); return;
     }
     try {
       if (vista === 'pacientes') {
@@ -327,11 +368,11 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
     const filas = todo.flatMap(d => d.pacientes.filter(p => p.disenos.length).map(p => ({ disenador: d.nombre, p }))).sort((a, b) => ultimoDe(b.p).localeCompare(ultimoDe(a.p))).slice(0, 4);
     cuerpo.innerHTML = `<div class="lb">
       <div class="portada campo-azul" id="portada"><div class="txt"><h1 class="tit">${titulo[0]}<br><b>${titulo[1]}</b><i></i></h1><p>${esc(texto)}</p>
-        <div class="fila-b">${ult ? `<button class="pil negra" id="seguirUltimo" title="Abrir el último diseño: ${esc(nombre)}">Seguir con ${esc(pila)}</button>` : ''}${todo.length ? `<button class="pil ${ult ? 'borde' : 'negra'}" id="portadaNuevo">Nuevo paciente</button>` : '<button class="pil negra" id="portadaDisenador">Nuevo diseñador</button>'}</div></div>
+        <div class="fila-b">${ult ? `<button class="pil negra" id="seguirUltimo" title="Abrir el último diseño: ${esc(nombre)}">Seguir con ${esc(pila)}</button>` : ''}${todo.length ? `<button class="pil ${ult ? 'borde' : 'negra'}" id="portadaNuevo"${puede('pacientes', 'agregar') ? '' : ' hidden'}>Nuevo paciente</button>` : `<button class="pil negra" id="portadaDisenador"${puede('pacientes', 'agregar') ? '' : ' hidden'}>Nuevo diseñador</button>`}</div></div>
         <div class="lugar" id="portadaLugar"></div></div>
       <div class="bloque"><div class="bloque-cab"><h2 class="tit">Quién <b>diseña</b><i></i></h2></div><div class="disenadores">
         ${todo.map(d => `<button class="dis ${d.nombre === azul ? 'campo-azul' : ''}" data-disenador="${esc(d.nombre)}"><span class="num">${d.pacientes.length}</span><strong>${esc(d.nombre)}</strong><span>${d.pacientes.length === 1 ? 'paciente' : 'pacientes'}</span></button>`).join('')}
-        <button class="dis" id="nuevoDis"><span class="num">+</span><strong>Nuevo diseñador</strong><span>crea su carpeta</span></button>
+        <button class="dis" id="nuevoDis"${puede('pacientes', 'agregar') ? '' : ' hidden'}><span class="num">+</span><strong>Nuevo diseñador</strong><span>crea su carpeta</span></button>
         <div class="dis" id="nuevoDisCaja" hidden><input type="text" class="campo-nombre" id="nuevoDisenador" placeholder="Nombre" aria-label="Nombre del nuevo diseñador"><button class="pil negra mini" id="crearDisenador">Crear</button></div></div></div>
       ${filas.length ? `<div class="zona-gris abajo"><div class="bloque-cab"><h2 class="tit">Lo más <b>reciente</b><i></i></h2><div class="der"><button class="pil blanca" id="verPacientes">Ver todos</button></div></div>
         <div class="filas">${filas.map(({ disenador: d, p }, i) => filaPaciente(p, i, { nota: fechaDia(ultimoDe(p)) + (todo.length > 1 ? ' · ' + d : '') })).join('')}</div>${LEYENDA}</div>` : ''}</div>`;
@@ -344,6 +385,7 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
     const pedirNombre = () => { $('nuevoDis').hidden = true; $('nuevoDisCaja').hidden = false; $('nuevoDisenador').focus(); };
     $('nuevoDis').onclick = pedirNombre; if ($('portadaDisenador')) $('portadaDisenador').onclick = pedirNombre;
     const crear = async () => {
+      if (!permiso('pacientes', 'agregar')) return;
       const n = limpioNombre($('nuevoDisenador').value); if (!n) { $('nuevoDisenador').focus(); return; }
       try { await carpetaEn(raiz, ['Diseños', n], true); } catch (e) { alert(`No se pudo crear el diseñador "${n}": ${e.message}`); return; }
       ponerDisenador(n); irPacientes(false);
@@ -363,14 +405,14 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
     if (t !== turno) return;
     cuerpo.innerHTML = `<div class="lb"><div class="zona-gris"><div class="bloque-cab"><h1 class="tit">Pacientes de <b>${esc(disenador)}</b><i></i></h1>
         <div class="der"><input type="search" class="buscar" id="buscarProyecto" placeholder="Buscar paciente" aria-label="Buscar paciente">
-          <button class="pil blanca" id="crearDesdeCarpeta" title="Elegir la carpeta del paciente: toma el nombre de la carpeta y se cargan su escaneo y sus muestras. Si el paciente ya existe, se le suma un diseño">Desde carpeta</button>
-          <button class="pil negra" id="nuevoBoton">Nuevo paciente</button>
+          <button class="pil blanca" id="crearDesdeCarpeta"${puede('pacientes', 'agregar') ? '' : ' hidden'} title="Elegir la carpeta del paciente: toma el nombre de la carpeta y se cargan su escaneo y sus muestras. Si el paciente ya existe, se le suma un diseño">Desde carpeta</button>
+          <button class="pil negra" id="nuevoBoton"${puede('pacientes', 'agregar') ? '' : ' hidden'}>Nuevo paciente</button>
           <span id="nuevoCaja" class="der" hidden><input type="text" class="campo-nombre" id="nuevoPaciente" placeholder="Nombre del paciente" aria-label="Nombre del nuevo paciente"><button class="pil negra" id="crearProyecto">Crear</button></span>
           <input type="file" id="archivoNuevoCarpeta" webkitdirectory multiple hidden></div></div>
       ${disenadores.length > 1 ? `<div class="cambiar" role="group" aria-label="Diseñador">${disenadores.map(n => `<button class="pil mini ${n === disenador ? 'si' : 'blanca'}" data-cambiar="${esc(n)}" aria-pressed="${n === disenador}">${esc(n)}</button>`).join('')}</div>` : ''}
-      <div class="filas">${lista.map((p, i) => filaPaciente(p, i, { opciones: `<details class="menu"><summary aria-label="Opciones de ${esc(p.nombre)}" title="Renombrar o eliminar">⋯</summary><div>
-          <button data-renombrar="${i}" title="Cambiar el nombre del paciente (su carpeta y sus diseños)">Renombrar</button>
-          <button class="peligro" data-quitar="${i}" title="${p.disenos.length ? 'Mover este paciente con todos sus diseños a la Papelera (de ahí se puede recuperar)' : 'Quitar la carpeta vacía de este paciente'}">Eliminar</button></div></details>` })).join('')
+      <div class="filas">${lista.map((p, i) => filaPaciente(p, i, { opciones: `<details class="menu"${puede('pacientes', 'modificar') || (puede('pacientes', 'eliminar') && p.disenos.every(puedeEliminarDiseno)) ? '' : ' hidden'}><summary aria-label="Opciones de ${esc(p.nombre)}" title="Renombrar o eliminar">⋯</summary><div>
+          <button data-renombrar="${i}"${puede('pacientes', 'modificar') ? '' : ' hidden'} title="Cambiar el nombre del paciente (su carpeta y sus diseños)">Renombrar</button>
+          <button class="peligro" data-quitar="${i}"${p.disenos.every(puedeEliminarDiseno) && puede('pacientes', 'eliminar') ? '' : ' hidden'} title="${p.disenos.length ? 'Mover este paciente con todos sus diseños a la Papelera (de ahí se puede recuperar)' : 'Quitar la carpeta vacía de este paciente'}">Eliminar</button></div></details>` })).join('')
         || '<p class="vacio">Todavía no hay pacientes.</p>'}<p class="vacio" id="sinCoincidencias" hidden>Ningún paciente coincide con la búsqueda.</p></div>${lista.length ? LEYENDA : ''}</div></div>`;
     cuerpo.querySelectorAll('[data-cambiar]').forEach(b => b.onclick = () => { ponerDisenador(b.dataset.cambiar); pintar(); });
     const pedirNombre = () => { $('nuevoBoton').hidden = true; $('nuevoCaja').hidden = false; $('nuevoPaciente').focus(); };
@@ -384,7 +426,7 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
     conectarFilas(cuerpo, lista.map(p => ({ disenador, p })));
     // Renombrar un paciente (Ernesto, 2026-12-07)
     cuerpo.querySelectorAll('[data-renombrar]').forEach(b => b.onclick = async () => {
-      const p = lista[+b.dataset.renombrar]; if (!p) return;
+      const p = lista[+b.dataset.renombrar]; if (!p || !permiso('pacientes', 'modificar')) return;
       const r = prompt(`Nuevo nombre para "${p.nombre}":`, p.nombre); if (r == null) return;
       const nuevo = limpioNombre(r);
       if (!nuevo || nuevo === p.nombre) return;
@@ -398,6 +440,7 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
     // entero va a la Papelera (de ahí se recupera); sin diseños, se quita su carpeta vacía
     cuerpo.querySelectorAll('[data-quitar]').forEach(b => b.onclick = async () => {
       const p = lista[+b.dataset.quitar]; if (!p) return;
+      if (!puede('pacientes', 'eliminar') || !p.disenos.every(puedeEliminarDiseno)) { alert('Tiene diseños que solo pueden eliminar quien los creó o el administrador.'); return; }
       const n = p.disenos.length;
       if (!n) {
         if (!p.carpeta || !confirm(`¿Quitar la carpeta de "${p.nombre}"? No tiene diseños.`)) return;
@@ -440,21 +483,22 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
     const grupo = (etq, lista, sel) => `<optgroup label="${etq}">${lista.map(m => `<option value="${esc(m.id)}"${m.id === sel ? ' selected' : ''}>${esc(m.nombre)}</option>`).join('')}</optgroup>`;
     const opciones = sel => '<option value="">—</option>' + grupo('EVA', eva, sel) + grupo('Impresión 3D', resinas, sel) + grupo('3/4', MATERIALES_34, sel);
     cuerpo.innerHTML = `<div class="lb"><div class="zona-gris"><div class="bloque-cab"><h1 class="tit">Diseños de <b>${esc(pac.nombre)}</b><i></i></h1>
-        <div class="der"><button class="pil blanca" id="inicioPacientes">← Pacientes de ${esc(disenador)}</button><button class="pil negra" id="crearDiseno">Nuevo diseño</button></div></div>
+        <div class="der"><button class="pil blanca" id="inicioPacientes">← Pacientes de ${esc(disenador)}</button><button class="pil negra" id="crearDiseno"${puede('pacientes', 'agregar') ? '' : ' hidden'}>Nuevo diseño</button></div></div>
       <div class="tabla-ancha"><table class="proyectos disenos"><thead><tr><th>Diseño</th><th>Paciente</th><th>Material</th><th>Tipo de calzado</th><th>Creado</th><th>Modificado</th><th>Estado</th><th></th></tr></thead>
       <tbody>${pac.disenos.map((d, i) => `<tr><td>Diseño ${i + 1}</td><td>${esc(d.datos.paciente || pac.nombre)}</td>
-        <td><select data-material="${i}" aria-label="Material del diseño ${i + 1}">${opciones(materialDe(d.datos.receta))}</select></td>
-        <td><div class="calzado-ctrl"><select data-calzado="${i}" aria-label="Tipo de calzado del diseño ${i + 1}"${!calzadoDeLista(d.datos.tipoCalzado) && (d.datos.tipoCalzado ?? '').trim() ? ' hidden' : ''}>${opcionesCalzado(d.datos.tipoCalzado)}</select>
-          <input type="text" data-calzado-otro="${i}" value="${calzadoDeLista(d.datos.tipoCalzado) ? '' : esc(d.datos.tipoCalzado ?? '')}" maxlength="60" placeholder="Escriba el calzado" aria-label="Otro tipo de calzado del diseño ${i + 1}"${!calzadoDeLista(d.datos.tipoCalzado) && (d.datos.tipoCalzado ?? '').trim() ? '' : ' hidden'}></div></td>
+        <td><select data-material="${i}"${puede('pacientes', 'modificar') ? '' : ' disabled'} aria-label="Material del diseño ${i + 1}">${opciones(materialDe(d.datos.receta))}</select></td>
+        <td><div class="calzado-ctrl"><select data-calzado="${i}"${puede('pacientes', 'modificar') ? '' : ' disabled'} aria-label="Tipo de calzado del diseño ${i + 1}"${!calzadoDeLista(d.datos.tipoCalzado) && (d.datos.tipoCalzado ?? '').trim() ? ' hidden' : ''}>${opcionesCalzado(d.datos.tipoCalzado)}</select>
+          <input type="text" data-calzado-otro="${i}"${puede('pacientes', 'modificar') ? '' : ' disabled'} value="${calzadoDeLista(d.datos.tipoCalzado) ? '' : esc(d.datos.tipoCalzado ?? '')}" maxlength="60" placeholder="Escriba el calzado" aria-label="Otro tipo de calzado del diseño ${i + 1}"${!calzadoDeLista(d.datos.tipoCalzado) && (d.datos.tipoCalzado ?? '').trim() ? '' : ' hidden'}></div></td>
         <td>${fechaCorta(d.datos.creado)}</td><td>${fechaCorta(d.datos.modificado)}</td>
         <td><span class="estado ${d.datos.estado === 'Exportado' ? 'ok' : ''}">${esc(d.datos.estado || 'En diseño')}</span></td>
-        <td class="acciones-proyecto"><button class="pil negra mini" data-abrir="${i}">Abrir</button><button class="pil gris mini" data-duplicar="${i}" title="Nuevo diseño de este paciente que empieza igual a este (material y calzado incluidos)">Duplicar</button><button class="pil gris mini peligro" data-eliminar="${i}" title="Mover este diseño a la Papelera">Eliminar</button></td></tr>`).join('')
+        <td class="acciones-proyecto"><button class="pil negra mini" data-abrir="${i}">Abrir</button><button class="pil gris mini" data-duplicar="${i}"${puede('pacientes', 'agregar') ? '' : ' hidden'} title="Nuevo diseño de este paciente que empieza igual a este (material y calzado incluidos)">Duplicar</button>${puedeEliminarDiseno(d) ? `<button class="pil gris mini peligro" data-eliminar="${i}" title="Mover este diseño a la Papelera">Eliminar</button>` : `<button class="pil gris mini" disabled title="${puede('pacientes', 'eliminar') ? `Solo lo puede eliminar quien lo creó${d.datos.creadoPor ? ` (${esc(d.datos.creadoPor)})` : ''} o el administrador` : 'Su rol no puede eliminar diseños'}">Eliminar</button>`}</td></tr>`).join('')
         || '<tr><td colspan="8" class="vacio">Este paciente todavía no tiene diseños.</td></tr>'}</tbody></table></div></div></div>`;
     $('inicioPacientes').onclick = () => { paciente = null; pintar(); };
     $('crearDiseno').onclick = () => nuevoDiseno(pac.nombre);
     // guarda en el proyecto.json del diseño; si es el que está abierto, también en sus datos en memoria (si no, el
     // guardado siguiente del diseño pisaría el cambio)
     const guardarDatos = async (d, cambios, receta = null) => {
+      if (!puede('pacientes', 'modificar')) throw new Error(sinPermiso('pacientes', 'modificar'));
       const abierto = proyecto && proyecto.disenador === disenador && proyecto.carpeta === d.ruta;
       for (const x of abierto ? [d.datos, proyecto.datos] : [d.datos]) { Object.assign(x, cambios); if (receta) x.receta = { ...x.receta, ...receta }; }
       await escribir(d.dir, 'proyecto.json', JSON.stringify(abierto ? proyecto.datos : d.datos, null, 2));
@@ -497,6 +541,7 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
     });
     cuerpo.querySelectorAll('[data-eliminar]').forEach(b => b.onclick = async () => {
       const i = +b.dataset.eliminar, d = pac.disenos[i];
+      if (!puedeEliminarDiseno(d)) { alert('Este diseño solo lo puede eliminar quien lo creó o el administrador.'); return; }
       if (!confirm(`¿Eliminar el diseño ${i + 1} de "${pac.nombre}" (creado ${fechaCorta(d.datos.creado)})?\n\nSe mueve a la carpeta "Papelera" de la carpeta compartida, con su STL, hoja y receta. De ahí se puede recuperar.`)) return;
       b.disabled = true;
       try { await eliminarProyecto(disenador, d.ruta); mensaje(`Diseño ${i + 1} de ${pac.nombre} movido a la Papelera.`); }
@@ -509,6 +554,7 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
   // op = { archivos, handle } (desde la carpeta del paciente) o { receta, tipoCalzado } (Duplicar)
   let creando = false;
   async function nuevoDiseno(nombre, op = {}) {
+    if (!permiso('pacientes', 'agregar')) return;
     if (creando) return; creando = true;   // doble clic o Enter repetido: un solo diseño
     try {
       antesDeSalir?.(); await guardarYa();   // lo pendiente del proyecto anterior va a su carpeta
@@ -522,7 +568,7 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
       for (let k = 2; await tieneSub(dirPac, carpeta); k++) carpeta = `${nombrePac} - ${sello} (${k})`;
       const h = await dirPac.getDirectoryHandle(carpeta, { create: true });
       const receta = op.receta ? { ...op.receta, paciente: nombrePac } : recetaNueva(nombrePac);
-      const datos = { paciente: nombrePac, disenador, creado: ahora.toISOString(), modificado: ahora.toISOString(), estado: 'En diseño',
+      const datos = { paciente: nombrePac, disenador, creado: ahora.toISOString(), modificado: ahora.toISOString(), estado: 'En diseño', ...autor(),
                       tipoCalzado: op.tipoCalzado ?? '', exportes: [], receta };
       await escribir(h, 'proyecto.json', JSON.stringify(datos, null, 2));
       paciente = nombrePac;
@@ -665,12 +711,17 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
     clearTimeout(tGuardar); if (!pendiente) return;
     const { p, receta } = pendiente; pendiente = null;
     if (!p) return;
+    if (!puede('pacientes', 'modificar')) {
+      if (avisadoSoloVer !== p) { avisadoSoloVer = p; mensaje('Su rol solo puede ver los diseños: los cambios que haga aquí no se guardan.', false); }
+      return;
+    }
     const d = p.datos;
     d.receta = receta; d.modificado = new Date().toISOString(); if (receta.paciente) d.paciente = receta.paciente;
     try { await escribirEnProyecto(p, 'proyecto.json', JSON.stringify(d, null, 2)); if (p === proyecto) $('proyectoActual').title = 'Guardado ' + fechaCorta(d.modificado); }
     catch (e) { mensaje('No se pudo guardar el proyecto: ' + e.message, false); }
     pintarCabecera();
   }
+  let avisadoSoloVer = null;
   function alCambiar(receta) {
     if (!proyecto) return;
     pendiente = { p: proyecto, receta }; clearTimeout(tGuardar); tGuardar = setTimeout(guardarYa, 250);
@@ -706,12 +757,14 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
       }
       return r.sort((a, b) => String(a.creado).localeCompare(String(b.creado)));
     }
-    const escribirItem = async item => escribir(await dir(), item.id + '.json', JSON.stringify(item));
-    async function quitar(id) { await (await dir()).removeEntry(id + '.json'); }
-    async function guardarGcode(nombre, texto) { await escribir(await carpetaEn(raiz, [modulo, 'G-code'], true), nombre, texto); }
+    const mod = modulo.toLowerCase();
+    const escribirItem = async item => { if (!puede(mod, 'modificar') && !puede(mod, 'agregar')) throw new Error(sinPermiso(mod, 'modificar')); return escribir(await dir(), item.id + '.json', JSON.stringify(item)); };
+    async function quitar(id) { if (!puede(mod, 'eliminar')) throw new Error(sinPermiso(mod, 'eliminar')); await (await dir()).removeEntry(id + '.json'); }
+    async function guardarGcode(nombre, texto) { if (!puede(mod, 'agregar') && !puede(mod, 'modificar')) throw new Error(sinPermiso(mod, 'agregar')); await escribir(await carpetaEn(raiz, [modulo, 'G-code'], true), nombre, texto); }
     // desde el diseño abierto: si ese diseño ya estaba en la cola sin hacer, se reemplaza (se mandó otra vez corregido)
     async function enviar(datos) {
       if (!raiz) throw new Error('primero elija la carpeta de trabajo en Inicio');
+      if (!puede(mod, 'agregar')) throw new Error(sinPermiso(mod, 'agregar'));
       const lista = await leer(), de = proyecto ? { disenador: proyecto.disenador, carpeta: proyecto.carpeta } : {};
       const antes = proyecto ? lista.find(x => x.estado !== hecho && x.disenador === de.disenador && x.carpeta === de.carpeta) : null;
       const item = { id: antes?.id ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, creado: antes?.creado ?? new Date().toISOString(),
@@ -736,6 +789,7 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
       return r;
     },
     async guardar(r, imagen = null) {
+      if (!puede('reportes', 'agregar') && !puede('reportes', 'modificar')) throw new Error(sinPermiso('reportes', 'agregar'));
       if (!raiz) throw new Error('primero elija la carpeta de trabajo en Inicio (ahí se guardan los reportes)');
       const d = await reportes.dir();
       if (imagen) await escribir(d, `${r.id} vista.png`, await (await fetch(imagen)).blob());
@@ -782,6 +836,7 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
     // Varios diseños nuevos del paciente del proyecto abierto, sin abrirlos (2026-12-02: uno por cada muestra de la
     // carpeta). lista = [{ receta, tipoCalzado }]. Devuelve la clave de cada uno ("diseñador/carpeta").
     agregarDisenos: async lista => {
+      if (!puede('pacientes', 'agregar')) throw new Error(sinPermiso('pacientes', 'agregar'));
       if (!proyecto || !raiz) throw new Error('primero abra o cree el diseño del paciente en Inicio');
       const dis = proyecto.disenador, nombre = proyecto.datos.paciente || proyecto.carpeta.split('/')[0];
       const dirDis = await carpetaEn(raiz, ['Diseños', dis], true);
@@ -793,7 +848,7 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
         let carpeta = `${nombrePac} - ${sello}`;
         for (let k = 2; await tieneSub(dirPac, carpeta); k++) carpeta = `${nombrePac} - ${sello} (${k})`;
         const h = await dirPac.getDirectoryHandle(carpeta, { create: true });
-        const datos = { paciente: nombrePac, disenador: dis, creado: ahora.toISOString(), modificado: ahora.toISOString(), estado: 'En diseño',
+        const datos = { paciente: nombrePac, disenador: dis, creado: ahora.toISOString(), modificado: ahora.toISOString(), estado: 'En diseño', ...autor(),
                         tipoCalzado: (it.tipoCalzado ?? '').slice(0, 60), exportes: [], receta: { ...it.receta, paciente: nombrePac } };
         await escribir(h, 'proyecto.json', JSON.stringify(datos, null, 2));
         claves.push(dis + '/' + carpPac + '/' + carpeta);
@@ -802,7 +857,7 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
     },
     // tipo de calzado del diseño abierto (lo que se ve en Inicio)
     ponerTipoCalzado: async v => {
-      if (!proyecto) return;
+      if (!proyecto || !puede('pacientes', 'modificar')) return;
       await guardarYa();   // lo que esperaba guardarse va primero (así no se escribe una receta vieja)
       proyecto.datos.tipoCalzado = String(v ?? '').slice(0, 60);
       await escribirEnProyecto(proyecto, 'proyecto.json', JSON.stringify(proyecto.datos, null, 2));
