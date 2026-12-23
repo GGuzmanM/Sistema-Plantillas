@@ -1,0 +1,82 @@
+{
+  "nota": "Casos de práctica de la guía para diseñadores nuevos (app/guia.html). Los 4 de abajo son BORRADORES armados por Claude el 2026-12-15 para probar la guía: Ernesto va a mandar los reales (pedido del doctor, datos del paciente y escaneo). Los escaneos van en escaneos/guia/<caso>/ (esa carpeta no se sube a GitHub). En 'espera' va solo lo que se revisa al final; lo que no está no se revisa. Tolerancias en mm.",
+  "tolerancia": { "largo": 2, "arco": 0.5, "elemento": 0.5, "apice": 1, "bloque": 2 },
+  "casos": [
+    {
+      "id": "caso1",
+      "borrador": true,
+      "titulo": "Dolor en la planta del antepié",
+      "paciente": { "nombre": "Paciente de práctica 1", "edad": 42, "ocupacion": "Profesora, de pie todo el día" },
+      "motivo": "Dolor bajo las cabezas de los metatarsianos al final del día.",
+      "indicacion": [
+        "Plantilla en EVA Relax S20 para zapatillas deportivas.",
+        "Talla US 9 de la guía de tallas (no hay escaneo).",
+        "Arco neutro.",
+        "Oliva de 4 mm en los dos pies."
+      ],
+      "escaneo": null,
+      "espera": {
+        "metodo": "Fresado EVA", "material": "Relax S20", "medida": "guia", "horma": "guia_tallas", "talla": "9", "margen": 5,
+        "calzado": "Deportivas", "tipo": "Estándar", "arco": 20,
+        "elementos": { "oliva": { "I": 4, "D": 4 } }
+      }
+    },
+    {
+      "id": "caso2",
+      "borrador": true,
+      "titulo": "Pie plano flexible",
+      "paciente": { "nombre": "Paciente de práctica 2", "edad": 29, "ocupacion": "Vendedor" },
+      "motivo": "Pie plano en los dos lados; cansancio en el arco al caminar.",
+      "indicacion": [
+        "Plantilla en EVA Protection S40 para zapatillas urbanas.",
+        "Talla US 8 de la guía de tallas.",
+        "Arco de pie plano.",
+        "Cuña interna de retropié de 4 mm en los dos pies."
+      ],
+      "escaneo": null,
+      "espera": {
+        "metodo": "Fresado EVA", "material": "Protection S40", "medida": "guia", "horma": "guia_tallas", "talla": "8", "margen": 5,
+        "calzado": "Urbanas", "tipo": "Estándar", "arco": 21,
+        "elementos": { "cuna_int_retropie": { "I": 4, "D": 4 } }
+      }
+    },
+    {
+      "id": "caso3",
+      "borrador": true,
+      "titulo": "Pie cavo con escaneo",
+      "paciente": { "nombre": "Paciente de práctica 3", "edad": 51, "ocupacion": "Oficina" },
+      "motivo": "Pie cavo; el talón se va hacia afuera.",
+      "indicacion": [
+        "Impresión 3D en Class TPU para zapatos de vestir (delgada).",
+        "La medida sale del escaneo del pie.",
+        "Arco de pie cavo.",
+        "Cuña externa de retropié de 3 mm en los dos pies."
+      ],
+      "escaneo": { "izq": "escaneos/guia/caso3/Podoscan3D_IZ.stl", "der": "escaneos/guia/caso3/Podoscan3D_DC.stl" },
+      "espera": {
+        "metodo": "Impresión 3D", "material": "Class TPU", "medida": "escaneo", "horma": "guia_tallas",
+        "calzado": "Zapatos", "tipo": "Delgado", "arco": 23,
+        "elementos": { "cuna_ext_retropie": { "I": 3, "D": 3 } }
+      }
+    },
+    {
+      "id": "caso4",
+      "borrador": true,
+      "titulo": "Futbolista con espolón en un pie",
+      "paciente": { "nombre": "Paciente de práctica 4", "edad": 17, "ocupacion": "Estudiante, juega fútbol" },
+      "motivo": "Dolor en el talón derecho (espolón). Juega con chimpunes.",
+      "indicacion": [
+        "Plantilla en EVA Dynamic S50 para chimpunes, con la horma Chimpunes.",
+        "Talla US 7.5 de la guía de tallas.",
+        "Arco neutro.",
+        "Descarga de talón de 2 mm SOLO en el pie derecho."
+      ],
+      "escaneo": null,
+      "espera": {
+        "metodo": "Fresado EVA", "material": "Dynamic S50", "medida": "guia", "horma": "chimpunes", "talla": "7.5", "margen": 5,
+        "calzado": "Chimpunes", "tipo": "Delgado", "arco": 20,
+        "elementos": { "descarga_talon": { "I": 0, "D": 2 } }
+      }
+    }
+  ]
+}

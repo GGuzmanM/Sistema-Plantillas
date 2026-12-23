@@ -1,0 +1,216 @@
+/* Impresión · Cinta · Preparar con el estilo nuevo (Ernesto, 2026-12-16): como la pantalla de diseño, los ajustes en
+   el panel azul y el 3D sobre celeste; píldoras y tarjetas redondeadas como Inicio. Solo cambia el aspecto: los IDs y
+   lo que hace cada control son los de app/impresion.js. Para volver a lo de antes: quitar este archivo de index.html. */
+#inicio { --ia-azul: #0044ab; --ia-claro: #d3e3fb; --ia-campo: rgba(255,255,255,.14); --ia-linea: rgba(255,255,255,.22); --ia-gris: #eeeeec; --ia-tinte: #e6eefa; }
+
+/* título y partes: alineados con "En la máquina" */
+#inicio .inicio-cuerpo:has(.imp-escena) { padding: 0 56px 26px; max-width: 1680px; margin: 0 auto; }
+#inicio .inicio-cuerpo:has(.imp-escena) .imp-partes { padding: 18px 0 0; }
+#inicio .inicio-titulo:has(+ .imp-escena) { display: flex; align-items: baseline; gap: 6px 18px; flex-wrap: wrap; margin: 22px 0 16px; }
+#inicio .inicio-titulo:has(+ .imp-escena) h2 { font: 800 clamp(30px, 2.6vw, 42px)/1.05 "Archivo", "Segoe UI", sans-serif; letter-spacing: -.035em; margin: 0; }
+#inicio .inicio-titulo:has(+ .imp-escena) .etq-beta { font: 700 11px "Archivo", sans-serif; text-transform: uppercase; letter-spacing: .04em; background: var(--ia-tinte); color: var(--ia-azul); padding: 3px 8px; vertical-align: .9em; }
+#inicio .inicio-titulo:has(+ .imp-escena) .nota-fresado { color: #62676e; font-size: 13.5px; max-width: 90ch; }
+
+/* la escena: 3D sobre celeste, sin borde */
+#inicio .imp-escena { --imp-panel: 360px; --imp-cola: 96px; border: 0; border-radius: 26px; background: radial-gradient(ellipse at 40% 35%, #f3f7fd, var(--ia-tinte) 70%); margin-top: 0; font-family: "Archivo", "Segoe UI", system-ui, sans-serif; }
+#inicio .imp-escena #impC3d, #inicio .imp-escena #impRotulos { width: calc(100% - var(--imp-panel) - 28px); height: calc(100% - var(--imp-cola) - 28px); }
+#inicio .imp-flot { background: rgba(255,255,255,.96); border: 0; border-radius: 18px; box-shadow: 0 2px 10px rgba(16,40,90,.07); }
+
+/* arriba: Ver y Material como píldoras */
+#inicio .imp-barraSup { top: 14px; left: 14px; padding: 6px 8px; gap: 6px; border-radius: 99px; max-width: calc(100% - var(--imp-panel) - 56px); font-size: 13.5px; }
+#inicio .imp-barraSup > b { padding: 0 6px 0 8px; font-weight: 700; }
+#inicio .imp-barraSup .imp-nota { font-size: 13px; color: #62676e; }
+#inicio .imp-chip { height: 30px; padding: 0 13px; border: 0; background: var(--ia-gris); color: #202327; font-size: 13px; font-weight: 500; }
+#inicio .imp-chip:hover { background: #e2e2df; }
+#inicio .imp-chip.si, #inicio .imp-chip.si:hover { background: var(--ia-azul); color: #fff; font-weight: 600; }
+
+/* derecha: los ajustes en el panel azul, como el diseño */
+#inicio .imp-columna { top: 14px; right: 14px; bottom: calc(var(--imp-cola) + 28px); gap: 12px; }
+#inicio .imp-ajustes { background: var(--ia-azul); color: #fff; border-radius: 22px; padding: 16px 20px 14px; box-shadow: 0 10px 30px rgba(0,40,110,.18); max-height: 100%;
+  overflow-x: hidden; scrollbar-color: rgba(255,255,255,.4) transparent; }
+#inicio .imp-ajustes h3 { font: 800 19px/1.15 "Archivo", sans-serif; letter-spacing: -.02em; margin: 0 0 12px; color: #fff; }
+/* impresora: fila entera (el nombre ya no se corta), boquilla al lado del título */
+#inicio .imp-maquina { display: grid; gap: 5px; margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--ia-claro); text-transform: uppercase; letter-spacing: .04em; }
+#inicio .imp-maquina span { display: flex; justify-content: space-between; }
+#inicio .imp-maquina em { font-style: normal; text-transform: none; letter-spacing: 0; font-weight: 500; }
+#inicio .imp-maquina select { width: 100%; height: 34px; border: 1.5px solid transparent; border-radius: 10px; background: var(--ia-campo); color: #fff; font: 700 14.5px "Archivo", sans-serif; padding: 0 12px; text-transform: none; letter-spacing: 0; box-shadow: none; }
+/* cada ajuste: nombre · casilla · unidad, con una línea fina entre filas */
+#inicio .imp-campo { grid-template-columns: minmax(0, 1fr) 74px 40px; gap: 8px; min-height: 31px; margin: 0; padding: 1px 0; border-top: 1px solid rgba(255,255,255,.12); font-size: 14px; font-weight: 500; color: #fff; }
+#inicio .imp-campo > span { line-height: 1.2; }
+#inicio .imp-campo em { color: var(--ia-claro); font-size: 12px; font-weight: 400; white-space: nowrap; }
+#inicio .imp-campoSel select { grid-column: 2 / -1; }
+#inicio .imp-ajustes .imp-campo input, #inicio .imp-ajustes .imp-campo select, #inicio .imp-maquina select { box-sizing: border-box; }
+#inicio .imp-ajustes .imp-campo input, #inicio .imp-ajustes .imp-campo select { width: 100%; height: 27px; border: 1.5px solid transparent; border-radius: 8px; background: var(--ia-campo); color: #fff; box-shadow: none; font: inherit; font-size: 14px; padding: 0 10px; }
+#inicio .imp-ajustes .imp-campo input { font-weight: 700; text-align: right; padding-right: 8px; }
+#inicio .imp-ajustes .imp-campo input:hover, #inicio .imp-ajustes .imp-campo select:hover, #inicio .imp-maquina select:hover { background: rgba(255,255,255,.2); }
+#inicio .imp-ajustes .imp-campo input:focus, #inicio .imp-ajustes .imp-campo select:focus, #inicio .imp-maquina select:focus { outline: none; border-color: #fff; background: #fff; color: var(--ia-azul); }
+#inicio .imp-ajustes select option { color: #1d1d1f; background: #fff; }
+#inicio .imp-ajustes .imp-nota { color: var(--ia-claro); font-size: 12px; line-height: 1.45; margin-top: 8px; }
+#inicio .imp-ajustes a { color: #fff; font-weight: 600; }
+#inicio .imp-ajustes hr { border-top: 1px solid var(--ia-linea); margin: 10px 0; }
+#inicio .imp-resumen { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#inicio .imp-resumen div { display: grid; gap: 0; padding: 5px 12px; border-radius: 12px; background: rgba(255,255,255,.1); min-width: 0; font-size: 12px; color: var(--ia-claro); line-height: 1.3; }
+#inicio .imp-resumen div b { font-weight: 700; font-size: 14px; color: #fff; white-space: nowrap; }
+#inicio .imp-resumen div.imp-nota { grid-column: 1 / -1; background: none; padding: 0; }
+#inicio .imp-ajustes .imp-mal { color: #ffd6d2; font-weight: 600; }
+#inicio .imp-acciones { gap: 8px; padding-top: 12px; }
+#inicio .imp-acciones button { height: 36px; border-radius: 99px; border: 1.5px solid rgba(255,255,255,.45); background: none; color: #fff; font: 600 13.5px "Archivo", sans-serif; box-shadow: none; }
+#inicio .imp-acciones button:hover:not(:disabled) { border-color: #fff; background: rgba(255,255,255,.08); }
+#inicio .imp-acciones button.primario { height: 42px; background: #fff; border-color: #fff; color: var(--ia-azul); font-size: 15px; font-weight: 700; }
+#inicio .imp-acciones button.primario:hover:not(:disabled) { background: #eef4ff; }
+#inicio .imp-acciones button:disabled { opacity: .45; }
+#inicio .imp-ajustes .imp-archivo { color: var(--ia-claro); overflow-wrap: anywhere; }
+/* después de generar: el aviso y "Mandar a la impresora" dentro del azul */
+#inicio .imp-ajustes .imp-listo { background: rgba(255,255,255,.14); color: #fff; border-radius: 12px; padding: 10px 12px; font-size: 13px; line-height: 1.4; }
+#inicio .imp-ajustes .imp-mandar { background: #fff; color: #202327; border-radius: 14px; padding: 12px 14px; font-size: 13.5px; gap: 8px; }
+#inicio .imp-ajustes .imp-mandar b { font-weight: 800; }
+#inicio .imp-ajustes .imp-mandar .imp-nota { color: #62676e; margin: 0; }
+#inicio .imp-ajustes .imp-mandar button { height: 36px; padding: 0 14px; border: 0; background: var(--ia-gris); color: #202327; font-size: 13px; }
+#inicio .imp-ajustes .imp-mandar button:hover:not(:disabled) { background: #e2e2df; }
+#inicio .imp-ajustes .imp-mandar button.primario { height: 36px; background: var(--ia-azul); color: #fff; font-size: 13px; }
+#inicio .imp-ajustes .imp-mandar button.primario:hover:not(:disabled) { background: #00398f; }
+
+/* capa de frente, leyenda, barra de capas */
+/* la vista de frente (capa actual) flota sobre el 3D, a la izquierda del panel azul y encima de la barra de capas:
+   así se ve siempre y el panel queda entero para los ajustes */
+#inicio .imp-columna .imp-capaBox { position: absolute; right: calc(100% + 14px); bottom: 58px; width: min(320px, 30vw); height: 150px; flex: none; min-height: 0; border-radius: 18px; }
+#inicio .imp-tit { left: 14px; top: 10px; font-size: 12px; color: #62676e; }
+#inicio .imp-leyenda { left: 14px; bottom: calc(var(--imp-cola) + 86px); padding: 10px 14px; border-radius: 14px; font-size: 12.5px; line-height: 1.6; }
+#inicio .imp-barraCapa { left: 14px; right: calc(var(--imp-panel) + 42px); bottom: calc(var(--imp-cola) + 28px); padding: 6px 8px 6px 6px; gap: 10px; border-radius: 99px; font-size: 13.5px; }
+#inicio .imp-barraCapa input[type=range] { accent-color: var(--ia-azul); }
+#inicio .imp-barraCapa button { height: 34px; padding: 0 14px; border: 0; border-radius: 99px; background: var(--ia-gris); color: #202327; font-weight: 600; font-size: 13px; box-shadow: none; }
+#inicio .imp-barraCapa button:hover { background: #e2e2df; }
+#inicio .imp-barraCapa #impPlay { width: 34px; padding: 0; background: var(--ia-azul); color: #fff; }
+#inicio .imp-barraCapa #impPlay:hover { background: #00398f; }
+#inicio .imp-capaTxt { color: #62676e; }
+
+/* abajo: la cola como tarjetas */
+#inicio .imp-cola { left: 14px; right: 14px; bottom: 14px; padding: 10px; gap: 10px; border-radius: 20px; }
+#inicio .imp-colaTit { min-width: 170px; padding: 0 12px; border-right: 1px solid #e2e2df; }
+#inicio .imp-colaTit b, #inicio .imp-colaTit strong { font-weight: 800; font-size: 15.5px; letter-spacing: -.02em; }
+#inicio .imp-carta { border: 1.5px solid transparent; border-radius: 14px; background: var(--ia-gris); padding: 8px 12px; }
+#inicio .imp-carta:hover { background: #e2e2df; }
+#inicio .imp-carta.si { background: var(--ia-tinte); border-color: var(--ia-azul); box-shadow: none; }
+#inicio .imp-cartaCab { font-size: 14px; } #inicio .imp-cartaCab input { accent-color: var(--ia-azul); }
+#inicio .imp-cartaPie select { height: 28px; border-radius: 8px; border: 0; background: #fff; }
+#inicio .imp-x { border-radius: 50%; width: 26px; height: 26px; }
+#inicio .imp-x:hover { background: rgba(20,30,50,.1); }
+#inicio .imp-mat { border-radius: 99px; padding: 2px 9px; }
+
+/* laminando */
+#inicio .imp-laminando { border-radius: 18px; padding: 16px 22px; font-size: 14px; }
+#inicio .imp-barra { height: 6px; background: var(--ia-gris); } #inicio .imp-barra i { background: var(--ia-azul); }
+
+/* Fuse · Preparar y Fuse · En la máquina: mismo título y márgenes; en Preparar, lista blanca, 3D celeste y panel azul */
+#inicio .inicio-cuerpo:has(#impFuse) { padding: 0 56px 26px; max-width: 1680px; margin: 0 auto; }
+#inicio .inicio-cuerpo:has(#impFuse) .imp-partes { padding: 18px 0 0; }
+#impFuse > .inicio-titulo { display: flex; align-items: baseline; gap: 6px 18px; flex-wrap: wrap; margin: 22px 0 16px; }
+#impFuse > .inicio-titulo h2 { font: 800 clamp(30px, 2.6vw, 42px)/1.05 "Archivo", "Segoe UI", sans-serif; letter-spacing: -.035em; margin: 0; }
+#impFuse > .inicio-titulo .etq-beta { font: 700 11px "Archivo", sans-serif; text-transform: uppercase; letter-spacing: .04em; background: #fff3cd; color: #7a5a00; padding: 3px 8px; vertical-align: .9em; }
+#impFuse > .inicio-titulo .nota-fresado { color: #62676e; font-size: 13.5px; max-width: 90ch; }
+#inicio .fresado.fuse { gap: 14px; font-family: "Archivo", "Segoe UI", system-ui, sans-serif; grid-template-columns: clamp(250px, 17vw, 320px) minmax(0, 1fr) clamp(280px, 19vw, 340px); }
+#inicio .fuse .fr-cola { background: #fff; border: 0; border-radius: 22px; padding: 18px 18px; }
+#inicio .fuse .fr-tit { font: 800 16px/1.2 "Archivo", sans-serif; letter-spacing: -.02em; color: #202327; margin: 0 0 8px; }
+#inicio .fuse .al-zona { font-size: 13px; font-weight: 700; color: #202327; margin: 14px 0 4px; display: flex; align-items: center; gap: 7px; }
+#inicio .fuse .al-pos { font-size: 13.5px; padding: 5px 8px; border-radius: 10px; }
+#inicio .fuse .al-pos:hover { background: var(--ia-tinte); }
+#inicio .fuse .al-pos input { accent-color: var(--ia-azul); }
+#inicio .fuse .fr-cola > button { height: 38px; border-radius: 99px; border: 0; background: var(--ia-gris); font-weight: 600; box-shadow: none; }
+#inicio .fuse .fr-cola > button:hover { background: #e2e2df; }
+#inicio .fuse .al-nota { color: #62676e; font-size: 12.5px; }
+#inicio .fuse .fr-visor { border: 0; border-radius: 26px; background: radial-gradient(ellipse at 40% 35%, #f3f7fd, var(--ia-tinte) 70%); }
+#inicio .fuse .fr-ayuda { left: 18px; bottom: 14px; background: rgba(255,255,255,.9); border-radius: 99px; padding: 5px 12px; color: #62676e; font-size: 12px; }
+#inicio .fuse .fr-opciones { background: var(--ia-azul); color: #fff; border: 0; border-radius: 22px; padding: 18px 20px; box-shadow: 0 10px 30px rgba(0,40,110,.18); }
+#inicio .fuse .fr-opciones .fr-tit { color: #fff; font-size: 14px; font-weight: 700; margin: 14px 0 6px; }
+#inicio .fuse .fr-opciones .fr-tit:first-child { font-size: 14px; margin-top: 0; }
+#inicio .fuse .fr-opciones select, #inicio .fuse .fr-opciones input { height: 34px; border: 1.5px solid transparent; border-radius: 9px; background: var(--ia-campo); color: #fff; box-shadow: none; font: inherit; font-size: 14px; padding: 0 10px; }
+#inicio .fuse .fr-opciones input { font-weight: 700; }
+#inicio .fuse .fr-opciones select:hover, #inicio .fuse .fr-opciones input:hover { background: rgba(255,255,255,.2); }
+#inicio .fuse .fr-opciones select:focus, #inicio .fuse .fr-opciones input:focus { outline: none; border-color: #fff; background: #fff; color: var(--ia-azul); }
+#inicio .fuse .fr-opciones select option { color: #1d1d1f; background: #fff; }
+#inicio .fuse .fr-med label { color: var(--ia-claro); font-size: 12px; }
+#inicio .fuse .fr-opciones .al-ficha { color: #fff; }
+#inicio .fuse .fr-opciones .al-ficha dt { color: var(--ia-claro); }
+#inicio .fuse .fr-opciones .al-ficha .nota, #inicio .fuse .fr-opciones .al-nota { color: var(--ia-claro); }
+#inicio .fuse .fr-opciones .fu-mal { color: #ffd6d2; }
+#inicio .fuse .fr-opciones > button { height: 40px; border-radius: 99px; border: 1.5px solid rgba(255,255,255,.45); background: none; color: #fff; font: 600 13.5px "Archivo", sans-serif; box-shadow: none; margin-top: 10px; }
+#inicio .fuse .fr-opciones > button:hover:not(:disabled) { border-color: #fff; background: rgba(255,255,255,.08); }
+#inicio .fuse .fr-opciones > button.primario { height: 46px; background: #fff; border-color: #fff; color: var(--ia-azul); font-size: 14.5px; font-weight: 700; }
+#inicio .fuse .fr-opciones > button.primario:hover:not(:disabled) { background: #eef4ff; }
+#inicio .fuse .fr-opciones > button:disabled { opacity: .45; }
+#inicio .fuse .fr-opciones .fr-listo { background: rgba(255,255,255,.14); color: #fff; border-radius: 12px; }
+#inicio .fuse .fr-opciones .fr-mal { background: #fff; color: #b3261e; border-radius: 12px; }
+
+@media (max-width: 960px) { #inicio .inicio-cuerpo:has(.imp-escena), #inicio .inicio-cuerpo:has(#impFuse) { padding: 0 20px 22px; } }
+
+/* Fresado e Impresión (estructura del 16/12): la máquina arriba (píldoras; los materiales después de una raya) y sus
+   pestañas abajo (Preparar · En la máquina · Ajustes) */
+#inicio .imp-partes { align-items: center; flex-wrap: wrap; }
+#inicio .imp-sep { width: 1px; height: 24px; background: #d6d6d2; margin: 0 4px; }
+#inicio .maq-subpest { display: flex; flex-wrap: wrap; gap: 4px; width: fit-content; margin: 10px max(56px, calc((100% - 1680px) / 2 + 56px)) 0; padding: 5px; background: #fff; border-radius: 99px; font-family: "Archivo", "Segoe UI", sans-serif; }
+#inicio .maq-subpest button { height: 34px; padding: 0 18px; border: 0; border-radius: 99px; background: none; color: #202327; font: 600 13.5px "Archivo", sans-serif; box-shadow: none; cursor: pointer; }
+#inicio .maq-subpest button:hover:not(.si) { background: #eeeeec; }
+#inicio .maq-subpest button.si { background: #202327; color: #fff; }
+/* donde el cuerpo ya tiene su margen, las dos filas no suman otro */
+#inicio .inicio-cuerpo:is(:has(.imp-escena), :has(#impFuse), :has(#maqAjustes)) .maq-subpest { margin-left: 0; margin-right: 0; }
+#inicio .inicio-cuerpo:has(#maqAjustes) { padding: 0 56px 30px; max-width: 1680px; margin: 0 auto; }
+#inicio .inicio-cuerpo:has(#maqAjustes) .imp-partes { padding: 18px 0 0; }
+#inicio .maq-sinaj { margin: 26px 0 0; padding: 24px 26px; border-radius: 22px; background: #fff; max-width: 80ch; font: 14.5px/1.5 "Archivo", sans-serif; }
+#inicio .maq-sinaj h3 { margin: 0 0 6px; font: 800 22px "Archivo", sans-serif; letter-spacing: -.02em; }
+@media (max-width: 960px) { #inicio .inicio-cuerpo:has(#maqAjustes) { padding: 0 20px 22px; } #inicio .maq-subpest { margin-left: 20px; } }
+
+/* ---------- Todo en una sola ventana (Ernesto, 2026-12-22: "sin necesidad de bajar con el scroll") ----------
+   Máquinas y pestañas van en la misma fila. En Cinta · Preparar y Fuse · Preparar el título se achica y sube a esa fila,
+   y la escena ocupa lo que queda de la ventana; si algo no entra, se desliza solo ese panel. */
+#inicio .maq-filas { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; max-width: 1680px; box-sizing: border-box; margin: 0 auto; padding: 14px 56px 0; }
+#inicio .inicio-cuerpo:is(:has(.imp-escena), :has(#impFuse), :has(#maqAjustes)) .maq-filas { padding-left: 0; padding-right: 0; }
+#inicio .inicio-cuerpo .maq-filas > :is(.imp-partes, .maq-subpest) { margin: 0; padding: 0 !important; }
+#inicio .inicio-cuerpo .maq-filas > .maq-subpest { padding: 4px !important; }
+
+@media (min-width: 961px) {
+  #inicio:has(.imp-escena, .fresado.fuse) { height: 100dvh; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; }
+  #inicio:has(.imp-escena, .fresado.fuse) .inicio-barra { flex: none; }
+  #inicio:has(.imp-escena, .fresado.fuse) .inicio-pie { display: none; }
+  #inicio .inicio-cuerpo:has(.imp-escena, .fresado.fuse) { flex: 1 1 0; min-height: 0; width: 100%; box-sizing: border-box; padding: 0 28px 14px !important; max-width: none !important; overflow: hidden auto;
+    display: grid; grid-template: auto minmax(430px, 1fr) / minmax(0, 1fr) auto; gap: 10px 18px; }
+  #inicio .inicio-cuerpo:has(.imp-escena, .fresado.fuse) > :where(*) { grid-column: 1 / -1; }
+  #inicio .inicio-cuerpo:has(.imp-escena, .fresado.fuse) .maq-filas { grid-area: 1 / 1; width: 100%; padding-top: 10px; }
+  #inicio .inicio-cuerpo #impFuse:has(.fresado.fuse), #inicio #impFuse > div:has(> .fresado.fuse) { display: contents; }
+  #inicio .inicio-titulo:has(+ .imp-escena), #impFuse:has(.fresado.fuse) > .inicio-titulo { grid-area: 1 / 2 !important; align-self: center; margin: 10px 0 0; flex-wrap: nowrap; align-items: center; gap: 12px; }
+  #inicio .inicio-titulo:has(+ .imp-escena) h2, #impFuse:has(.fresado.fuse) > .inicio-titulo h2 { font-size: 22px; white-space: nowrap; }
+  #inicio .inicio-titulo:has(+ .imp-escena) .etq-beta, #impFuse:has(.fresado.fuse) > .inicio-titulo .etq-beta { vertical-align: .3em; }
+  #inicio .inicio-titulo:has(+ .imp-escena) .nota-fresado { display: none; }
+  #impFuse:has(.fresado.fuse) > .inicio-titulo .nota-fresado { font-size: 12px; line-height: 1.3; max-width: 38ch; }
+
+  /* cinta: el panel azul va de arriba a abajo y la cola queda a su izquierda */
+  #inicio .imp-escena { grid-area: 2 / 1 / 3 / -1; height: auto; min-height: 0; --imp-cola: 100px; }
+  #inicio .imp-columna { bottom: 14px; }
+  #inicio .imp-columna .imp-capaBox { bottom: calc(var(--imp-cola) + 72px); }
+  #inicio .imp-cola { right: calc(var(--imp-panel) + 28px); box-sizing: border-box; scrollbar-width: thin; }
+  #inicio .imp-barraCapa { right: calc(var(--imp-panel) + 28px); }
+  /* con el G-code hecho aparece "Mandar a la impresora": se guardan las dos notas para que entre sin deslizar */
+  #inicio .imp-ajustes:has(#impDespues:not(:empty)) :is(.imp-archivo, .imp-campo + .imp-nota) { display: none; }
+
+  /* Fuse: tres columnas del mismo alto */
+  #inicio .fresado.fuse { grid-area: 2 / 1 / 3 / -1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  #inicio .fuse .fr-cola, #inicio .fuse .fr-opciones { min-height: 0; overflow: hidden auto; }
+  #inicio .fuse .fr-opciones { scrollbar-color: rgba(255,255,255,.4) transparent; }
+  #inicio .fuse .fr-cola #fuLista { max-height: none; }
+  #inicio .fuse .fr-opciones { padding: 14px 18px; } #inicio .fuse .fr-opciones .fr-tit { margin: 9px 0 4px; } #inicio .fuse .fr-opciones :is(select, input) { height: 30px; }
+  #inicio .fuse .fr-opciones .fr-med label { display: flex; align-items: center; gap: 8px; flex-direction: row-reverse; justify-content: flex-end; } #inicio .fuse .fr-opciones > button { height: 34px; margin-top: 7px; } #inicio .fuse .fr-opciones > button.primario { height: 40px; }
+  #inicio .fuse .fr-centro { min-height: 0; } #inicio .fuse .fr-visor { height: 100%; }
+}
+/* en las demás pestañas la fila de máquinas queda en el mismo lugar, para que los botones no salten al cambiar */
+@media (min-width: 961px) { #inicio .inicio-cuerpo:not(:has(.imp-escena, .fresado.fuse)) > .maq-filas { width: calc(100vw - 80px); max-width: none; margin: 0 0 0 calc(50% - 50vw + 28px); padding: 10px 0 0 !important; } }
+/* ventanas bajas (laptop): el mismo panel, más apretado, para que los botones queden a la vista */
+@media (min-width: 961px) and (max-height: 800px) {
+  #inicio .imp-escena { --imp-cola: 92px; --imp-panel: 340px; }
+  #inicio .imp-ajustes { padding: 11px 16px 10px; } #inicio .imp-ajustes h3 { font-size: 16px; margin-bottom: 6px; }
+  #inicio .imp-maquina { gap: 3px; margin-bottom: 3px; font-size: 11px; } #inicio .imp-maquina select { height: 28px; font-size: 13px; }
+  #inicio .imp-campo { min-height: 25px; padding: 0; font-size: 13px; }
+  #inicio .imp-ajustes .imp-campo input, #inicio .imp-ajustes .imp-campo select { height: 23px; font-size: 13px; }
+  #inicio .imp-ajustes .imp-nota { margin-top: 4px; font-size: 11.5px; line-height: 1.3; } #inicio .imp-ajustes hr { margin: 6px 0; }
+  #inicio .imp-resumen { gap: 5px; } #inicio .imp-resumen div { padding: 3px 10px; font-size: 11px; line-height: 1.2; } #inicio .imp-resumen div b { font-size: 13px; }
+  #inicio .imp-acciones { gap: 6px; padding-top: 7px; } #inicio .imp-acciones button { height: 30px; font-size: 13px; } #inicio .imp-acciones button.primario { height: 34px; font-size: 14px; }
+  #inicio .imp-columna .imp-capaBox { height: 110px; width: min(260px, 26vw); }
+}

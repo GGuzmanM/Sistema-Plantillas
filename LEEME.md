@@ -9,7 +9,21 @@ Propuesta completa: https://claude.ai/artifact/V3d9ySiZSVo18Pr1CfUkZq
   Queda probar el laminado en ideaMaker (PodoTec).
 - Etapa 1 (pantalla de diseño de resinas) en uso de prueba. Lo agregado la noche del 2026-11-11 está en
   `PROGRESO_NOCHE.md`.
-- 22 pruebas automáticas en `pruebas/` (todas pasan).
+- 60 pruebas automáticas en `pruebas/` (2026-12-23: pasan 59; falla a propósito "Impresora de cinta (beta)", por un posible espejo pendiente de decidir).
+- **Formlabs Fuse 1 · SLS (demo, 2026-12-16)**: Inicio → Impresión → "Fuse · Preparar" (el lote) y "Fuse · En la máquina" (Impresión, Historial, Mantenimiento) (`app/fuse.js`; sin sesión:
+  `pruebas/prueba_fuse.html`). Pestañas Lote, Impresión, Historial y Mantenimiento, como la impresora de cinta.
+  Lote: las plantillas de la cola de impresión (o cualquier STL) se acomodan de pie en la cámara de 165 × 165 × 300 mm
+  con un acomodo simple propio; "Guardar lote" deja un STL por pieza ya en su lugar y `lote.json` en
+  `Fuse/Lotes/<nombre>` de la carpeta de trabajo (se importan en PreForm a mano). Impresión en vivo y mantenimiento son de
+  ejemplo; el historial son los lotes guardados. Lo real irá por PreFormServer (Formlabs Local API: acomodo de
+  Formlabs, .form y envío) desde `servidor/fuse.js`, que hoy solo prueba si PreFormServer responde (`PREFORM_URL`,
+  por defecto localhost:44388). La Fuse no se controla desde afuera (pausa, cancelar, temperaturas: en su pantalla).
+- **Alarsis FH250 · 2 caras (maqueta, 2026-12-15)**: Inicio → Fresado → pestaña "Alarsis FH250 · 2 caras (maqueta)"
+  (`app/alarsis.js`; sin sesión: `pruebas/maqueta_alarsis.html`). Router Alarsis FH250 MM (control Tex Computer Power I
+  EtherCAT, 5 CV 24.000 rpm ER32), mesa de 1469 de ancho: zona 1 con 8 ventosas, zona 2 con rejilla 3 × 3. Tacos de
+  EVA por las 2 caras: 1) boca abajo, descargas de la base; 2) voltear (a lo largo o a lo ancho; topes, pernos o por
+  definir); 3) boca arriba, superficie y contorno. Solo visual: tacos y pacientes de ejemplo, sin G-code. Falta un
+  G-code real del control Tex y decidir cómo se ubica el taco al voltearlo.
 
 ## Resumen de funciones (2026-11-11)
 
@@ -27,6 +41,15 @@ una esquina = en diagonal; arrastrar = girar). Por defecto sin perspectiva, así
 igual que en Bambu; "Perspectiva" la activa. "Izquierdo" y "Derecho" muestran u ocultan cada pie.
 Atajos: 1–5 vistas (3D, arriba, lado, atrás, abajo), M medir, C corte, A mapa de alturas, J ajuste al pie,
 Supr quita el elemento elegido, Esc suelta todo, Ctrl+Z / Ctrl+Y deshacer y rehacer.
+
+## Dibujo SVG en la base (2026-12-21)
+
+2. Diseño → Elementos → "+ Dibujo en la base (SVG)…". Cuatro formas: grabado, en relieve, sello y dos colores (a ras).
+Se ve y se arrastra mirando desde abajo (Ctrl + arrastrar gira). Encima de lo hundido siempre queda 1 mm. El motor está en
+`motor/dibujoBase.js`: parte los triángulos de abajo solo donde pasa el contorno del dibujo. En la receta va como
+`dibujosBase` (la imagen del dibujo comprimida, no el SVG). Con dos colores, Exportar saca además "… dibujo izq.stl" y
+"… dibujo der.stl", en el mismo lugar que la plantilla. No sale en el G-code de la fresadora; en la cinta sale lo hundido,
+no lo que sobresale.
 
 ## Cómo abrir la pantalla
 
@@ -242,8 +265,8 @@ la hoja del diseño, la receta y deshacer guardan los dos valores ("izq / der"; 
 
 Arco (2026-11-11): la altura se cambia en "Altura del arco" (desmarcar "Proporcional a la copa") y la ubicación
 en "Ubicación del arco", en % del largo desde el talón (se puede de 28 a 52 %). Por defecto la cima queda al 35 %
-como LutraCAD (Ernesto, 2026-11-12; la horma lo trae al 40 %). Comparado con la plantilla de LutraCAD de Mayra
-Mateos (243 × 80 mm) el borde interno queda a 1–2 mm en todo el arco. El escaneo ya no cambia la ubicación: solo
+como LutraCAD (Ernesto, 2026-11-12; la horma lo trae al 40 %). Comparado con la plantilla de LutraCAD de un caso real
+(243 × 80 mm) el borde interno queda a 1–2 mm en todo el arco. El escaneo ya no cambia la ubicación: solo
 la muestra como dato. El relieve entre el 15 % y el 65 % del largo se corre sin tocar la copa ni el antepié. El
 escaneo muestra dónde está el arco del pie del paciente y, al abrirlo, pone esa ubicación (promedio de los dos
 pies); se puede cambiar a mano.
@@ -255,7 +278,7 @@ pie la zona llegaba al juanete y dejaba un escalón en el borde interno del ante
 desde el 60 %), la cara de arriba se lleva hacia la planta del pie del escaneo, con transición suave. La copa, el
 lado externo y el antepié siguen siendo de la horma (la copa cambia menos de 0,2 mm).
 Solo sube (Ernesto, 2026-11-12): el arco nunca queda más bajo que el de la horma. Con pie cavo sube hasta tocar el
-pie (Santos: hasta 20,8 mm); con pie plano o escaneo cargando peso queda el arco de la horma (Mayra: 15,8 mm; su
+pie (un caso: hasta 20,8 mm); con pie plano o escaneo cargando peso queda el arco de la horma (otro: 15,8 mm; su
 plantilla de LutraCAD tiene 14,9 mm). Donde el escaneo sube a más de 45° es el costado del pie y no se copia. La diferencia se suaviza 5 mm para no copiar el ruido del escaneo y nunca baja del
 espesor del antepié. Con menos de 100 % el arco queda en proporción más bajo. La receta guarda el %.
 "Forma del arco": "Natural (alisada)" por defecto (pedido de Ernesto, comparado con el arco de LutraCAD): la
@@ -504,6 +527,22 @@ de ejemplo el trazo mide 0,25 a 0,57 mm. La foto de una plantilla (sin trazo) no
 6. **Línea de corte abierta en Exportar**: al pasar a Exportar se guarda lo hecho y se cierra.
 7. **Nombres que fallan en Windows** ("Dr." pierde el punto, "CON" es reservado): se corrigen al crear.
 
+### Auditoría general (2026-12-21): fallos encontrados y arreglados
+
+- **Guardado**: si falla la escritura o se vence la sesión, el cambio queda pendiente y se guarda solo después. Deshacer y
+  rehacer también se guardan. Un diseño dañado ya no se puede pisar con el que estaba en pantalla.
+- **Biblioteca compartida**: elementos.json, hormas.json y maquinas.json se releen y se juntan antes de guardar (`juntar`
+  en app/inicio.js): dos PC a la vez ya no se borran cambios. Un archivo dañado se avisa y no se pisa.
+- **Renombrar y eliminar**: se comprueba la copia antes de borrar; renombrar conserva las subcarpetas sueltas.
+- **Exportar**: si la plantilla no se pudo generar, no se exporta la anterior.
+- **Fresado**: no genera el G-code si las dos plantillas quedan más juntas que el ancho del corte.
+- **3/4 en cascarón**: la cara de abajo no baja del piso (pasaba con canto grueso o con una descarga encima).
+- **Impresora de cinta**: un clic manda una sola orden (al cambiar de pestaña se repetían); con la impresora trabajando se
+  bloquea todo comando de movimiento; "apagar al terminar" sobrevive a un corte de conexión; el mantenimiento no toma 0 h
+  cuando la impresora está apagada.
+- **Servidor**: no se cae por una dirección mal escrita ni por un corte de PostgreSQL; una cuenta dada de baja pierde la vista
+  en vivo en unos 20 s.
+
 ### Estética (2026-11-16, pedido de Ernesto: más intuitivo, solo estética)
 
 `app/estilo.css`, cargado después de los estilos de `index.html`; quitar su `<link>` vuelve al aspecto anterior. Sigue
@@ -738,3 +777,91 @@ impresora de cinta beta" en 4. Exportar (productos de impresión 3D).
 - Límite de hoy (etapa 3, pendiente): los diseños siguen en la carpeta de OneDrive; los permisos se aplican dentro del
   programa, pero quien abra la carpeta a mano no pasa por ellos. Para que las otras PC entren falta abrir el puerto 8770
   en el firewall de esta PC (necesita un administrador de Windows).
+
+**2026-12-15 — Impresora de cinta en vivo (etapa 1: solo ver).** `servidor/impresora.js` lee Repetier-Server
+(192.168.0.96, Layerloop) cada segundo, solo mientras alguien mira, con acciones de solo lectura (listPrinter, stateList,
+listJobs, listModels) y reparte los cambios al programa (Server-Sent Events, con sesión y permiso de ver Impresión).
+La clave de la API va en el archivo de claves del servidor como `REPETIER_CLAVE=` (la pega Ernesto); opcionales
+`REPETIER_URL` y `REPETIER_SLUG`. En el programa: `app/enMaquina.js` (aviso en la barra de Inicio y del diseño, e
+Impresión → "En la máquina": avance, fin, capa, Z, temperaturas de 5 min, cámara si hay, cola y últimos archivos).
+Sin botones de pausa o stop: eso es la etapa 3. Probado con una impresora falsa; falta probar con la real.
+
+**2026-12-15 — Impresora de cinta: todas las funciones.** "En la máquina" tiene pestañas Impresión (pausa, continuar,
+detener, parada de emergencia, autoinicio, cola con copias/imprimir/quitar), Control (temperaturas, ventilador,
+velocidad, flujo, luz, mover ejes, home), Consola (G-code de a un comando), Archivos (subir, a la cola, imprimir,
+borrar) y Grabaciones. Las órdenes están en una lista fija en `servidor/impresora.js` (ORDENES) con límites
+(boquilla ≤ 290 °C, cama ≤ 110 °C, flujo 50–150 %, velocidad 10–300 %); mover/home y G28/G0/G1/G92/M84 por consola
+quedan bloqueados mientras imprime. Permisos de Impresión: agregar = subir y mandar a la cola; modificar = imprimir,
+pausa, stop, temperaturas, mover, consola; eliminar = quitar de la cola y borrar archivos. Cada orden queda en el
+registro con el usuario. Los nombres de acciones salen de la propia página de Repetier 1.4.18. Probado con una
+impresora falsa; falta probar con la real (necesita REPETIER_CLAVE).
+
+**2026-12-15 (tarde) — Impresora: apagar al terminar, mandar desde Preparar, historial, avisos y mantenimiento (demo).**
+- El servidor vigila la Layerloop siempre (cada 5 s; cada 1 s si alguien mira) y genera eventos: terminó, cancelada,
+  pausa, sin conexión, empezó. Cada programa abierto los muestra como aviso abajo a la derecha, con sonido y, si se
+  activa en "Avisos en esta PC", notificación de Windows.
+- "Al terminar, apagar calentadores y motores" (casilla en Impresión): al terminar la impresión en curso manda M104 S0,
+  M140 S0, M107, M84 (no si el autoinicio arrancó el siguiente). No corta la luz: en Repetier los botones Power On/Off,
+  Home y Light están vacíos y no hay relé. Por eso Home manda G28 y se quitó el botón de luz; nuevo "Enfriar y soltar motores".
+- Preparar → después de "Generar G-code" (o "Prueba chica") aparece "Mandar a la impresora": a la cola o imprimir ya.
+  Se guarda quién lo mandó y de qué pacientes (tabla impresora_envios).
+- Historial: el de Repetier (historyList; status 1 terminada, 2 cancelada) + "mandado por" cuando vino del programa;
+  resumen del año por mes (historySummary).
+- Mantenimiento (DEMO): tareas de ejemplo con cada cuántas horas (tabla impresora_mantenimiento); las horas salen del
+  historial de Repetier. Botón "Hecho" con permiso de modificar.
+- Cámara: solo aparece si Repetier tiene una configurada (getPrinterConfig.webcams); la Layerloop no tiene.
+
+**2026-12-16 — Impresión con el estilo nuevo.** `app/impresion.css`, enlazado al final de `app/index.html`. Solo cambia
+el aspecto: los IDs y lo que hace cada control siguen en `impresion.js` y `fuse.js`. Quitar esa línea vuelve a lo de antes.
+- **Cinta · Preparar:** los ajustes van en el panel azul, como en la pantalla de diseño. El resumen va en 4 cuadritos,
+  Generar G-code es un botón blanco y "Mandar a la impresora" sale como tarjeta blanca dentro del azul. El 3D va sobre
+  celeste. Ver/Material, la barra de capas y la cola usan píldoras y tarjetas redondeadas. Título y márgenes iguales a
+  "En la máquina".
+- **La vista de frente (capa actual)** flota sobre el 3D, a la izquierda del panel azul y encima de la barra de capas.
+  Así se ve siempre y el panel queda entero para los ajustes. No se quitó ni se ocultó nada.
+- **Fuse · Preparar:** lista de piezas en blanco, 3D celeste, panel azul a la derecha.
+- **Pruebas sin iniciar sesión:** `pruebas/prueba_impresion.html` (cola de ejemplo Caso A–C) y `pruebas/prueba_fuse.html`.
+
+**2026-12-16 — Máquinas con el estilo nuevo.** `app/maquinas.css`, enlazado al final de `app/index.html`. Quitar esa
+línea vuelve a lo de antes. Solo cambia el aspecto, no se quitó ni ocultó nada: revisado en las 5 pestañas.
+- Los tipos van como píldoras; el elegido en azul.
+- La lista va en tarjetas blancas y la elegida en azul.
+- El formulario va en blanco y cada grupo es una tarjeta gris con su título.
+- Los campos van en gris con el número en negrita; Guardar es azul y los otros botones grises.
+- **Prueba sin iniciar sesión:** `pruebas/prueba_maquinas.html`. Lo que se guarda ahí no toca la carpeta compartida.
+
+**2026-12-16 — Máquinas dentro de Fresado e Impresión.** Lo aprobó Ernesto después de ver `pruebas/maqueta_estructura.html`.
+- **Menú:** "Máquinas" ya no está en el menú de arriba. Solo aparece para un rol que vea Máquinas pero no Fresado ni Impresión.
+- **Cómo se elige:** en Fresado y en Impresión se elige la máquina arriba y debajo están sus pestañas:
+  - **Fresado:** Sensor Medica VX1R (Preparar · Ajustes = mesas de trabajo), Alarsis FH250 (maqueta: Preparar ·
+    Ajustes, que todavía no tiene perfil) y Materiales EVA.
+  - **Impresión:** Cinta PodoTec3D (Preparar · En la máquina · Ajustes = perfil de la cinta), Fuse 1 (demo: Preparar ·
+    En la máquina), Bambu Lab H2D (Ajustes) y Materiales impresión 3D.
+- **Ajustes:** es la misma pantalla de antes (`pintarMaquinas` con `ctx.tipos` y `ctx.titulo`), con los mismos campos
+  y el mismo archivo `Biblioteca/maquinas.json`. No se cambió ni quitó ningún parámetro.
+  - **Campos, revisados uno por uno:** mesas 59, materiales EVA 7, cinta 28, Bambu 5, materiales 3D 3.
+  - **Permisos:** Ajustes y Materiales se ven con el permiso Máquinas → ver y se guardan con Máquinas → modificar.
+- **Código:** `app/inicio.js` (`frMaq`, `impMaq`, `pestDe`) y los estilos al final de `app/impresion.css`. Los textos que
+  decían "Inicio → Máquinas" ahora dicen dónde está cada ajuste.
+- **Prueba hecha:** con una sesión simulada y `?almacenPrueba` se revisaron todas las máquinas y pestañas, sin errores.
+  Guardar en Ajustes llega a Preparar.
+
+**2026-12-16 — Reportes con el estilo nuevo.** `app/reportes.css`, enlazado al final de `app/index.html`. Quitar esa
+línea vuelve a lo de antes. Solo cambia el aspecto: los filtros, el detalle, la vista 3D, "Lo que anotó el programa", el
+estado, la respuesta, Guardar y Abrir el diseño siguen igual.
+- **Bandeja:** cada reporte es una tarjeta blanca y la raya de color sigue marcando la gravedad. Los filtros van como
+  píldoras.
+- **Ventana "⚑ Reportar problema":** sale con la misma letra, campos grises y botones redondeados, también en el diseño.
+- **Prueba:** `pruebas/prueba_reportes.html`, con reportes de ejemplo (Caso A–C). Se revisó que en los 3 filtros no quede
+  nada oculto y que Guardar cambie el estado.
+
+**2026-12-19 — Los diseñadores de Inicio son las cuentas con rol Diseñador.** Antes salía una tarjeta por cada carpeta de
+`Diseños/`.
+- **Carpeta de cada cuenta:** columna `carpeta` en `usuarios`. La pone el servidor al crear la cuenta o al pasarla a
+  Diseñador, con su nombre, y no cambia aunque se edite el nombre. Si el nombre ya está tomado: "Nombre (usuario)".
+- **Ruta nueva:** `GET /api/disenadores` (cuentas activas con rol Diseñador; pide ver Pacientes).
+- **Carpeta con pacientes y sin cuenta activa:** sale como "sin cuenta". Vacía y sin cuenta, no sale.
+- **Nuevo diseñador:** abre Usuarios → Nuevo usuario (solo el administrador). Un diseñador ve primero lo suyo.
+- **Servidor sin reiniciar o sin esa ruta:** Inicio muestra las carpetas, como antes.
+- **Diseños movidos:** los 24 diseños quedaron en la carpeta Ernesto y a nombre de ERNESTO.PORRAS (1 paciente venía de
+  Javier). Los `proyecto.json` de antes están en `%USERPROFILE%\.plantillas-servidor\respaldo-disenos-2026-12-19`.

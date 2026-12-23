@@ -1,3 +1,4 @@
+import { corrimientoBase } from './dibujoBase.js';
 // Laminador propio para la impresora de cinta sin fin PodoTec3D Model 1 — BETA (Ernesto, 2026-11-23).
 //
 // Copia lo que hace ideaMaker 5.3 con el perfil "PLANTAR3D- 08- OCT25" (G-code de referencia de Ernesto,
@@ -72,6 +73,9 @@ function mapaPieza(g, R = 0.25, Rm = 0.1) {
       if (n) G[k] = s / n;
     }
   }
+  // dibujo SVG en la base (2026-12-21): lo hundido. Lo que sobresale no: quedaría debajo de la cinta
+  const baja = corrimientoBase(g);
+  if (baja) for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const k = j * NX + i; if (!Number.isNaN(B[k] + T[k])) B[k] += baja(x0 + i * R, y0 + j * R, T[k], B[k]); }
   return { T, B, M, NX, NY, MX, MY, R, Rm, x0, y0, x1, y1, hmax, xmid: (x0 + x1) / 2, largo: y1 - y0 - 2, ancho: x1 - x0 - 2, ytoe: y1 - 1 };
 }
 // ¿hay plantilla en (x, y) a la altura h?
@@ -181,6 +185,54 @@ const CUB = [[0.8165, 0, 0.5774], [-0.4082, 0.7071, 0.5774], [-0.4082, -0.7071, 
 function campoRelleno(tipo, fam, per, X, u, h) {
   if (tipo === 'giroide') { const q = (2 * Math.PI) / per; return Math.sin(q * X) * Math.cos(q * u) + Math.sin(q * u) * Math.cos(q * h) + Math.sin(q * h) * Math.cos(q * X); }
   const n = CUB[fam]; return Math.sin((Math.PI * (n[0] * X + n[1] * u + n[2] * h)) / per);
+}
+// Une las puntas del relleno giroide siguiendo el borde del relleno, como ideaMaker (2026-12-16, sacado del G-code de
+// referencia de Ernesto): cada onda sigue por el borde hasta la onda de al lado, así sale casi un solo trazo por capa
+// (menos saltos y retracciones). T = trazos abiertos en mm; Ls = lazos del borde en mm; limite = lo más largo que se
+// camina por el borde para unir dos puntas; cerca = a qué distancia del borde tiene que quedar una punta.
+function unirTrazos(T, Ls, limite, cerca) {
+  const A = Ls.map(L => { const s = [0]; for (let i = 1; i <= L.length; i++) { const p = L[i - 1], q = L[i % L.length]; s.push(s[i - 1] + Math.hypot(q[0] - p[0], q[1] - p[1])); } return s; });
+  const puntas = [];
+  T.forEach((P, t) => { if (P.length < 2) return; for (const lado of [0, 1]) {
+    const [x, y] = lado ? P[P.length - 1] : P[0]; let m = null;
+    Ls.forEach((L, li) => { for (let i = 0; i < L.length; i++) {
+      const a = L[i], b = L[(i + 1) % L.length], ex = b[0] - a[0], ey = b[1] - a[1], l2 = ex * ex + ey * ey || 1e-12;
+      const u = Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / l2)), px = a[0] + u * ex, py = a[1] + u * ey, d = Math.hypot(x - px, y - py);
+      if (!m || d < m.d) m = { d, li, i, s: A[li][i] + u * Math.sqrt(l2), p: [px, py] };
+    } });
+    if (m && m.d <= cerca) puntas.push({ t, lado, ...m });
+  } });
+  // pares de puntas vecinas sobre el mismo lazo, de las más cercanas a las más lejanas
+  const pares = [];
+  Ls.forEach((L, li) => {
+    const E = puntas.filter(e => e.li === li).sort((a, b) => a.s - b.s), tot = A[li][L.length];
+    if (E.length > 1) for (let k = 0; k < E.length; k++) { const a = E[k], b = E[(k + 1) % E.length], g = (((b.s - a.s) % tot) + tot) % tot; if (g <= limite && a.t !== b.t) pares.push({ a, b, g }); }
+  });
+  pares.sort((p, q) => p.g - q.g);
+  const padre = T.map((_, i) => i), raiz = i => (padre[i] === i ? i : (padre[i] = raiz(padre[i])));
+  const con = new Map();   // punta (trazo·2 + lado) → { k: la otra punta, cam: camino por el borde }
+  for (const { a, b } of pares) {
+    const ka = a.t * 2 + a.lado, kb = b.t * 2 + b.lado; if (con.has(ka) || con.has(kb)) continue;
+    const ra = raiz(a.t), rb = raiz(b.t); if (ra === rb) continue;   // sin vueltas cerradas
+    padre[ra] = rb;
+    const L = Ls[a.li], n = L.length, cam = [a.p]; let i = (a.i + 1) % n, g = 0;
+    while (i !== (b.i + 1) % n && g++ < n) { cam.push(L[i]); i = (i + 1) % n; }
+    cam.push(b.p);
+    con.set(ka, { k: kb, cam }); con.set(kb, { k: ka, cam: [...cam].reverse() });
+  }
+  const usado = new Uint8Array(T.length), out = [];
+  const caminar = (t, entra) => {
+    const R = [];
+    while (true) {
+      usado[t] = 1; R.push(...(entra === 0 ? T[t] : [...T[t]].reverse()));
+      const c = con.get(t * 2 + (1 - entra)); if (!c || usado[c.k >> 1]) break;
+      R.push(...c.cam); t = c.k >> 1; entra = c.k & 1;
+    }
+    return R;
+  };
+  T.forEach((_, t) => { if (usado[t]) return; if (!con.has(t * 2)) out.push(caminar(t, 0)); else if (!con.has(t * 2 + 1)) out.push(caminar(t, 1)); });
+  T.forEach((_, t) => { if (!usado[t]) out.push(caminar(t, 0)); });
+  return out;
 }
 // simplificación (Douglas-Peucker) de un trazo abierto en mm
 function simple(P, tol = 0.02) {
@@ -295,13 +347,23 @@ export function gcodeCinta(piezas, op = {}) {
     const rellenoPatron = [];
     if (C.flujoRelleno > 0 && patron) {
       // separación medida para que el relleno lleve el mismo plástico que el concéntrico con igual % (plantilla de 240 mm)
-      const borde = (nParedes - 0.15) * anchoL / c, per = (C.tipoRelleno === 'giroide' ? 2.4 : 2.3) * anchoL / C.flujoRelleno;
+      // giroide (2026-12-16, medido en el G-code de ideaMaker): la onda se repite cada 2π / 2,44 · línea / % (a 20 % y
+      // 0,8 mm, 10,3 mm: ondas cada 5,15 mm), y el relleno llega hasta 0,3 líneas más adentro de la última pared, donde
+      // corren las uniones (pisan un 20 % la pared, como en ideaMaker)
+      const giro = C.tipoRelleno === 'giroide';
+      const borde = (giro ? nParedes + 0.3 : nParedes - 0.15) * anchoL / c, per = (giro ? (2 * Math.PI) / 2.44 : 2.3) * anchoL / C.flujoRelleno;
+      const trz = [];
       for (let fam = 0; fam < (C.tipoRelleno === 'giroide' ? 1 : 3); fam++) {
         const V = new Float32Array(nx * ny);
         for (let j = 0; j < ny; j++) { const s = Sc(j), h = s * sn, u = zm - s * cs;
-          for (let i = 0; i < nx; i++) { const k2 = j * nx + i; V[k2] = D[k2] >= borde ? campoRelleno(C.tipoRelleno, fam, per, Xc(i), u, h) : NaN; } }
-        for (const T of trazos(V, nx, ny, 0)) { const P = simple(T.map(aMm)); if (largoTrazo(P) > 1) rellenoPatron.push(P); }
+          // giroide (2026-12-16, Ernesto: que se vea como en ideaMaker): orientado a la capa, como lo hace ideaMaker en la
+          // cinta: en cada capa se corta el giroide "acostado" (X y s sobre el plano, la capa a lo alto). Así cada capa
+          // sale con ondas largas que se van corriendo de a poco, y no con los rulos del corte inclinado.
+          for (let i = 0; i < nx; i++) { const k2 = j * nx + i; V[k2] = D[k2] < borde ? NaN : C.tipoRelleno === 'giroide' ? campoRelleno('giroide', 0, per, Xc(i), s, zm * sn) : campoRelleno(C.tipoRelleno, fam, per, Xc(i), u, h); } }
+        for (const T of trazos(V, nx, ny, 0)) { const P = simple(T.map(aMm)); if (largoTrazo(P) > 1) trz.push(P); }
       }
+      if (giro) rellenoPatron.push(...unirTrazos(trz, lazos(D, nx, ny, borde).map(Q => Q.map(aMm)), 2 * per, 2.5 * c + 0.3).map(P => simple(P)));
+      else rellenoPatron.push(...trz);
     }
     let maxD = 0; for (const v of D) if (v > maxD) maxD = v;
     // cabecera de la capa

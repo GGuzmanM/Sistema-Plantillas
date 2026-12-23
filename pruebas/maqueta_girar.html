@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Maqueta · Girar el escaneo a mano</title>
+<!-- Propuesta visual (Ernesto, 22/12): girar e inclinar el escaneo con el ratón, sin escribir grados. Usa el motor y el
+     visor reales y el escaneo de ejemplo de escaneos/ (solo está en esta PC). No cambia el programa ni guarda nada. -->
+<style>
+  * { box-sizing: border-box; } html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.45 system-ui, "Segoe UI", sans-serif; display: grid; grid-template-columns: 370px minmax(0, 1fr); background: #e6eef9; color: #1d1d1f; }
+  aside { background: #0044ab; color: #fff; padding: 22px; overflow: auto; }
+  h1 { font-size: 25px; line-height: 1.12; letter-spacing: -.02em; margin: 0 0 6px; } aside > p { margin: 0 0 16px; color: #d6e4fb; }
+  h2 { font-size: 15px; margin: 20px 0 8px; }
+  button { font: inherit; font-weight: 600; border-radius: 10px; padding: 8px 10px; cursor: pointer; }
+  :focus-visible { outline: 3px solid #ffb21a; outline-offset: 2px; }
+  aside button { color: #fff; background: transparent; border: 1px solid rgba(255,255,255,.5); } aside button:hover { background: rgba(255,255,255,.12); }
+  aside button[aria-pressed=true] { background: #fff; color: #0044ab; border-color: #fff; }
+  .prop { display: grid; grid-template-columns: 58px 1fr; gap: 12px; align-items: center; width: 100%; text-align: left; margin-bottom: 8px; padding: 10px 12px; }
+  .prop svg { width: 58px; height: 48px; } .prop b { display: block; font-size: 15px; } .prop span span { font-weight: 400; font-size: 13px; }
+  .detalle { background: rgba(255,255,255,.1); border-radius: 12px; padding: 12px 14px; } .detalle p { margin: 0 0 8px; } .detalle p:last-child { margin: 0; }
+  .ancho { width: 100%; }
+  main { position: relative; min-width: 0; overflow: hidden; } main canvas, #capa { position: absolute; inset: 0; width: 100%; height: 100%; } main canvas { touch-action: none; cursor: default; } #capa { pointer-events: none; }
+  main.toma canvas { cursor: grab; } main.gira canvas { cursor: grabbing; }
+  .vistas { position: absolute; top: 14px; left: 14px; display: flex; gap: 4px; background: #fff; border-radius: 12px; padding: 5px; } .vistas button { border: 0; background: transparent; color: #1d1d1f; } .vistas button:hover { background: #e9f0fb; }
+  .panel { position: absolute; top: 14px; right: 14px; width: 270px; background: #fff; border-radius: 16px; padding: 14px; box-shadow: 0 8px 30px rgba(0,40,110,.14); }
+  .panel > b { font-size: 15px; } .modos { display: grid; grid-template-columns: repeat(3, 1fr); background: #ececee; border-radius: 10px; padding: 3px; margin: 10px 0; text-align: center; color: #6a6a70; }
+  .modos span { padding: 6px; border-radius: 8px; } .modos .si { background: #fff; color: #1d1d1f; font-weight: 650; }
+  .panel ul { list-style: none; margin: 0 0 10px; padding: 0; } .panel li { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #ececee; } .panel li b { font-weight: 650; }
+  .panel li i { display: inline-block; width: 10px; height: 10px; border-radius: 9px; margin-right: 7px; }
+  .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .panel button { background: #fff; border: 1px solid #c9c9ce; color: #1d1d1f; } .panel button:hover { background: #f3f5f9; } .panel button:disabled { color: #a0a0a6; cursor: default; }
+  .ayuda { position: absolute; left: 14px; bottom: 14px; background: #fff; border-radius: 12px; padding: 9px 14px; max-width: calc(100% - 28px); }
+  #capa text { font: 650 14px system-ui, "Segoe UI", sans-serif; }
+  @media (max-width: 900px) { body { grid-template-columns: 1fr; grid-template-rows: 70vh auto; height: auto; } main { order: -1; } }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Girar el escaneo a mano</h1>
+  <p>Tres formas de hacerlo con el ratón. Pruébelas: el escaneo empieza torcido para que lo enderece.</p>
+  <div id="props"></div>
+  <div class="detalle" id="detalle" aria-live="polite"></div>
+  <h2>Practicar</h2>
+  <button id="torcer" class="ancho">Torcer el escaneo otra vez</button>
+</aside>
+<main id="zona">
+  <canvas id="v" aria-label="Plantilla y escaneo en 3D"></canvas>
+  <svg id="capa" aria-hidden="true"></svg>
+  <div class="vistas"><button data-v="3d">3D</button><button data-v="arriba">Arriba</button><button data-v="lado">Costado</button><button data-v="atras">Atrás</button></div>
+  <div class="panel">
+    <b>Escaneo del pie izquierdo</b>
+    <div class="modos"><span>Mover</span><span class="si">Girar</span><span>Borrar</span></div>
+    <ul id="lectura"></ul>
+    <div class="dos"><button id="paso">↶ Paso</button><button id="lugar">Volver a su lugar</button></div>
+  </div>
+  <div class="ayuda" id="ayuda"></div>
+</main>
+<script type="module">
+import { prepararHorma, prepararAcabado, generar } from '../motor/plantilla.js';
+import { leerSTL, orientar, medirEscaneo, mallaEscaneo } from '../motor/escaneo.js';
+import { crearVisor } from '../app/visor.js';
+const $ = i => document.getElementById(i), leer = r => fetch('../biblioteca/' + r).then(r => r.json()), f1 = v => (Math.round(v * 2) / 2).toFixed(1).replace('.', ',').replace(',0', '');
+const AZUL = '#0b63e5', ROJO = '#d6382b', VERDE = '#13883b', RAD = Math.PI / 180;
+
+const PROPS = {
+  aros: { n: 'Aros de colores', c: 'Como la herramienta de Fusion',
+    d: `<ellipse cx="29" cy="24" rx="25" ry="9" stroke="${AZUL}"/><ellipse cx="29" cy="24" rx="8" ry="21" stroke="${ROJO}" transform="rotate(28 29 24)"/><ellipse cx="29" cy="24" rx="9" ry="21" stroke="${VERDE}" transform="rotate(-32 29 24)"/>`,
+    t: ['Tres aros alrededor del pie. Se agarra uno y se da vuelta: azul gira, rojo sube o baja la punta y verde inclina a los lados.', 'Se puede hacer todo desde una sola vista. Los aros se cruzan, así que hay que fijarse en el color.'],
+    a: 'Agarre un aro y gírelo.' },
+  asas: { n: 'Asas en el pie', c: 'Se tira de la parte que está mal',
+    d: `<path d="M20 44C14 34 18 22 20 14 23 3 38 3 40 14 42 26 40 34 36 44 33 49 23 49 20 44Z" stroke="currentColor"/><g fill="${ROJO}" stroke="none"><circle cx="30" cy="7" r="5"/><circle cx="28" cy="42" r="5"/></g><g fill="${VERDE}" stroke="none"><circle cx="17" cy="25" r="5"/><circle cx="42" cy="25" r="5"/></g>`,
+    t: ['Un botón en la punta, el talón y cada costado. Si la punta quedó alta, se agarra la punta y se baja. El azul, delante de los dedos, gira el pie.', 'Es la más directa: no hay que pensar en ejes. Para inclinar no sirve mirar desde Arriba.'],
+    a: 'Suba o baje la punta, el talón o un costado. Con el botón azul se gira.' },
+  dial: { n: 'Un solo aro', c: 'Cambia según desde dónde mire',
+    d: '<circle cx="29" cy="24" r="20" stroke="currentColor" stroke-dasharray="1.5 3.1" stroke-width="5"/><circle cx="29" cy="24" r="17" stroke="currentColor"/><circle cx="43" cy="10" r="5" fill="#ffb21a" stroke="none"/>',
+    t: ['Un aro grande con marcas, como un volante. Desde Arriba gira el pie, desde el Costado sube o baja la punta y desde Atrás inclina a los lados.', 'Es la más precisa y nunca se confunde de giro. Hay que cambiar de vista para cada uno.'],
+    a: 'Agarre el aro y dé vuelta. Cambie de vista para inclinar.' },
+};
+$('props').innerHTML = Object.entries(PROPS).map(([k, p], i) => `<button class="prop" data-p="${k}"><svg viewBox="0 0 58 48" fill="none" stroke-width="3" aria-hidden="true">${p.d}</svg><span><b>${i + 1}. ${p.n}</b><span>${p.c}</span></span></button>`).join('');
+
+// ---- plantilla y escaneo ----
+const bib = await leer('biblioteca.json'), meta = bib.hormas[0], horma = prepararHorma(await leer(meta.archivo), meta.ref), acabado = prepararAcabado(await leer(bib.acabados[0].archivo));
+const tri = orientar(leerSTL(await fetch('../escaneos/Podoscan3D_IZ.stl').then(r => { if (!r.ok) throw new Error('falta el escaneo de ejemplo'); return r.arrayBuffer(); })));
+const med = medirEscaneo(tri), pie = mallaEscaneo(tri), largo = Math.round(med.largo + 10);
+const g = generar(horma, { largo, antepie: 2, copa: 12, arco: 20, canto: 1.2, acabado, lado: 'izq' });
+function mallaPlantilla() {
+  const { ns, nr, x, y, z, zb } = g, N = x.length, pos = new Float32Array(6 * N), nor = new Float32Array(6 * N), idx = []; const cara = (a, b, c) => idx.push(a, b, c);
+  for (let q = 0; q < N; q++) { pos.set([x[q], y[q], z[q]], 3 * q); pos.set([x[q], y[q], zb[q]], 3 * (N + q)); }
+  for (let i = 0; i < ns; i++) { const j = (i + 1) % ns; for (let k = 0; k < nr - 1; k++) { const a = i * nr + k, b = j * nr + k; cara(a, b, b + 1); cara(a, b + 1, a + 1); cara(N + a, N + b + 1, N + b); cara(N + a, N + a + 1, N + b + 1); } cara(i * nr, N + i * nr, N + j * nr); cara(i * nr, N + j * nr, j * nr); }
+  for (let t = 0; t < idx.length; t += 3) { const [a, b, c] = [idx[t], idx[t + 1], idx[t + 2]].map(v => 3 * v), u = [0, 1, 2].map(i => pos[b + i] - pos[a + i]), v = [0, 1, 2].map(i => pos[c + i] - pos[a + i]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; for (const p of [a, b, c]) for (let i = 0; i < 3; i++) nor[p + i] += n[i]; }
+  for (const de of [0, N]) { const G = new Map(); for (let q = 0; q < N; q++) { if (q % nr < nr - 2) continue; const k = x[q].toFixed(3) + ',' + y[q].toFixed(3), l = G.get(k); l ? l.push(de + q) : G.set(k, [de + q]); }
+    for (const l of G.values()) if (l.length > 1) { const s = [0, 0, 0]; for (const r of l) for (let c = 0; c < 3; c++) s[c] += nor[3 * r + c]; for (const r of l) nor.set(s, 3 * r); } }
+  return { pos, nor, idx: new Uint32Array(idx), col: new Float32Array(pos.length).fill(.8) };
+}
+const plantilla = mallaPlantilla();
+let px0 = 1e9, px1 = -1e9, py0 = 1e9, py1 = -1e9; for (let i = 0; i < pie.pos.length; i += 3) { px0 = Math.min(px0, pie.pos[i]); px1 = Math.max(px1, pie.pos[i]); py0 = Math.min(py0, pie.pos[i + 1]); py1 = Math.max(py1, pie.pos[i + 1]); }
+let gx0 = 1e9, gx1 = -1e9; for (const v of g.x) { gx0 = Math.min(gx0, v); gx1 = Math.max(gx1, v); }
+const C = [(gx0 + gx1) / 2, largo / 2, 14], ANCHO = px1 - px0, LARGO = py1 - py0;
+
+// ---- giros ---- (los mismos tres números que ya guarda el programa: giro, inclX, inclY)
+const TORCIDO = { giro: 11, inclX: -8, inclY: 7 }, RECTO = { giro: 0, inclX: 0, inclY: 0 };
+const E = { prop: 'aros', r: { ...TORCIDO }, hist: [], hover: null, act: null };
+const rotar = r => { // p → Rz(giro) · Ry(inclY) · Rx(−inclX) · p
+  const a = r.inclX * RAD, b = r.inclY * RAD, c = r.giro * RAD, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cc = Math.cos(c), sc = Math.sin(c);
+  return (x, y, z) => { const y2 = y * ca + z * sa, z2 = -y * sa + z * ca, x3 = x * cb + z2 * sb, z3 = -x * sb + z2 * cb; return [x3 * cc - y2 * sc, x3 * sc + y2 * cc, z3]; };
+};
+let piso = 0;   // cuánto baja o sube el pie para quedar apoyado
+function mallaPie(alfa) {
+  const R = rotar(E.r), n = pie.pos.length, pos = new Float32Array(n), nor = new Float32Array(n), col = new Float32Array(n), zs = new Float32Array(n / 3), mx = (px0 + px1) / 2, my = (py0 + py1) / 2;
+  for (let i = 0; i < n; i += 3) { const p = R(pie.pos[i] - mx, pie.pos[i + 1] - my, pie.pos[i + 2]); pos[i] = p[0] + C[0]; pos[i + 1] = p[1] + C[1]; pos[i + 2] = zs[i / 3] = p[2]; nor.set(R(pie.nor[i], pie.nor[i + 1], pie.nor[i + 2]), i); col.set([.32, .8, .5], i); }
+  zs.sort(); piso = 3 - zs[Math.floor(zs.length * .02)]; for (let i = 2; i < n; i += 3) pos[i] += piso;
+  return { pos, nor, idx: pie.idx, col, alfa };
+}
+const visor = crearVisor($('v'));
+const pintar = () => { visor.poner([plantilla, mallaPie(.78)]); lectura(); };
+function lectura() {
+  const { giro, inclX, inclY } = E.r, fila = (c, n, v) => `<li><span><i style="background:${c}"></i>${n}</span><b>${v}</b></li>`;
+  $('lectura').innerHTML = fila(AZUL, 'Giro', Math.abs(giro) < .25 ? 'derecho' : `${f1(Math.abs(giro))}° a la ${giro > 0 ? 'izquierda' : 'derecha'}`)
+    + fila(ROJO, 'Punta', Math.abs(inclX) < .25 ? 'pareja' : `${f1(Math.abs(inclX))}° ${inclX > 0 ? 'abajo' : 'arriba'}`)
+    + fila(VERDE, 'Lado interno', Math.abs(inclY) < .25 ? 'parejo' : `${f1(Math.abs(inclY))}° ${inclY > 0 ? 'abajo' : 'arriba'}`);
+  $('paso').disabled = !E.hist.length;
+}
+
+// ---- ejes: n = eje, u y v = plano del aro; sg = signo del número que se cambia ----
+function ejesGiro() {
+  const c = E.r.giro * RAD, b = E.r.inclY * RAD, x = [Math.cos(c), Math.sin(c), 0], y = [-Math.sin(c), Math.cos(c), 0], z = [0, 0, 1];
+  return { giro: { n: z, u: [1, 0, 0], v: [0, 1, 0], sg: 1, color: AZUL, R: 98 },
+    inclX: { n: x.map((v, i) => v * Math.cos(b) - z[i] * Math.sin(b)), u: y, v: z.map((v, i) => v * Math.cos(b) + x[i] * Math.sin(b)), sg: -1, color: ROJO, R: 84 },
+    inclY: { n: y, u: z, v: x, sg: 1, color: VERDE, R: 70 } };
+}
+const punto = (e, a, R = e.R) => C.map((c, i) => c + R * (Math.cos(a) * e.u[i] + Math.sin(a) * e.v[i])), P = p => visor.proyectar(p), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const M = pts => 'M' + pts.map(p => p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join('L');
+const envolver = a => Math.atan2(Math.sin(a), Math.cos(a));
+const etiqueta = (x, y, t, c) => { const w = t.length * 8 + 22; return `<rect x="${x - w / 2}" y="${y - 15}" width="${w}" height="30" rx="15" fill="${c}"/><text x="${x}" y="${y + 5}" text-anchor="middle" fill="#fff">${t}</text>`; };
+const grados = d => `${d > 0 ? '+' : d < 0 ? '−' : ''}${f1(Math.abs(d))}°`;
+
+// asas: dónde están y qué cambian
+function asas() {
+  const R = rotar(E.r), en = (x, y, z) => { const p = R(x, y, z); return [p[0] + C[0], p[1] + C[1], p[2] + piso]; }, L = LARGO / 2, A = ANCHO / 2;
+  return [
+    { k: 'inclX', id: 'punta', t: 'Punta', b: en(8, L * .86, 6), sg: -1, br: L * .86, c: ROJO }, { k: 'inclX', id: 'talon', t: 'Talón', b: en(0, -L * .86, 6), sg: 1, br: L * .86, c: ROJO },
+    { k: 'inclY', id: 'interno', t: 'Lado interno', b: en(A * .8, 0, 8), sg: -1, br: A * .9, c: VERDE }, { k: 'inclY', id: 'externo', t: 'Lado externo', b: en(-A * .8, 0, 8), sg: 1, br: A * .9, c: VERDE },
+    { k: 'giro', id: 'girar', t: 'Girar', b: en(0, L + 24, 4), c: AZUL },
+  ].map(a => { const p = P(a.b); return p && { ...a, x: p.x, y: p.y - (a.k === 'giro' ? 0 : 34), bx: p.x, by: p.y }; }).filter(Boolean);
+}
+// aro único: el eje que más mira a la cámara
+const NOMBRE = { giro: 'Girar', inclX: 'Punta arriba o abajo', inclY: 'Inclinar a los lados' };
+function dial() {
+  const d = visor.ejes().dir, E3 = ejesGiro(); let m = null;
+  for (const k in E3) { const s = dot(d, E3[k].n); if (!m || Math.abs(s) > Math.abs(m.s) + .001) m = { k, s, ...E3[k] }; }
+  const c = P(C), h = $('v').clientHeight, w = $('v').clientWidth;
+  return { ...m, cx: c.x, cy: c.y, R: Math.min(h, w) * .36, sentido: Math.sign(m.s) * m.sg };   // sentido: vuelta contra reloj en pantalla → número
+}
+
+// ---- dibujo de la herramienta ----
+function dibujar() {
+  let h = ''; const act = E.act, sobre = act?.id ?? E.hover, dir = visor.ejes().dir;
+  if (E.prop === 'aros') {
+    const T = ejesGiro();
+    for (const k in T) {
+      const e = T[k], n = 96, on = sobre === k, ap = act && !on; let del = [], tras = [], trozos = [];
+      for (let i = 0; i <= n; i++) { const a = i / n * 2 * Math.PI, p3 = punto(e, a), p = P(p3), at = dot(p3.map((v, j) => v - C[j]), dir) < -1; if (trozos.length && trozos.at(-1).at === at) trozos.at(-1).l.push(p); else { const prev = trozos.at(-1)?.l.at(-1); trozos.push({ at, l: prev ? [prev, p] : [p] }); } }
+      for (const t of trozos) (t.at ? tras : del).push(M(t.l));
+      if (on && act) { const a0 = act.a0, a1 = a0 + act.giro, pts = [P(C)]; for (let i = 0; i <= 40; i++) pts.push(P(punto(e, a0 + (a1 - a0) * i / 40))); h += `<path d="${M(pts)}Z" fill="${e.color}" opacity=".25"/>`; }
+      h += `<path d="${tras.join('')}" fill="none" stroke="${e.color}" stroke-width="${on ? 5 : 3}" opacity="${ap ? .1 : .3}"/><path d="${del.join('')}" fill="none" stroke="#fff" stroke-width="${on ? 10 : 7}" opacity="${ap ? 0 : .8}"/><path d="${del.join('')}" fill="none" stroke="${e.color}" stroke-width="${on ? 7 : 4}" opacity="${ap ? .2 : 1}"/>`;
+    }
+  } else if (E.prop === 'asas') {
+    for (const a of asas()) {
+      const on = sobre === a.id, r = on ? 20 : 17, op = act && !on ? .25 : 1;
+      const ic = a.k === 'giro' ? '<path d="M-8 3A8.5 8.5 0 0 1 8 3M8 3l-4.5-1M8 3l1.5-4.5M-8 3l4.5-1M-8 3l-1.5-4.5"/>' : '<path d="M0-9V9M-4.5-4.5L0-9L4.5-4.5M-4.5 4.5L0 9L4.5 4.5"/>';
+      h += `<g opacity="${op}">${a.k === 'giro' ? '' : `<path d="M${a.bx} ${a.by}V${a.y}" stroke="${a.c}" stroke-width="3"/><circle cx="${a.bx}" cy="${a.by}" r="4" fill="${a.c}"/>`}<g transform="translate(${a.x} ${a.y})"><circle r="${r}" fill="${a.c}" stroke="#fff" stroke-width="3"/><g fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">${ic}</g></g></g>`;
+      if (on && !act) h += etiqueta(a.x, a.y - 38, a.t, a.c);
+    }
+  } else {
+    const d = act?.dial ?? dial(), on = !!sobre, c = d.color, { cx, cy, R } = d; let m = '';
+    for (let i = 0; i < 72; i++) { const a = i * 5 * RAD, l = i % 9 === 0 ? 15 : i % 3 === 0 ? 10 : 6; m += `M${cx + (R - 11) * Math.cos(a)} ${cy + (R - 11) * Math.sin(a)}L${cx + (R - 11 + l) * Math.cos(a)} ${cy + (R - 11 + l) * Math.sin(a)}`; }
+    h += `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="#fff" stroke-width="34" opacity="${on ? .95 : .75}"/><path d="${m}" stroke="${c}" stroke-width="2"/><circle cx="${cx}" cy="${cy}" r="${R + 17}" fill="none" stroke="${c}" stroke-width="2"/><circle cx="${cx}" cy="${cy}" r="${R - 17}" fill="none" stroke="${c}" stroke-width="2"/>`;
+    const a1 = act ? act.p1 : -Math.PI / 2;
+    if (act) { const a0 = act.p0, gr = act.vuelta, pts = [{ x: cx, y: cy }]; for (let i = 0; i <= 40; i++) { const a = a0 - gr * i / 40; pts.push({ x: cx + (R - 17) * Math.cos(a), y: cy + (R - 17) * Math.sin(a) }); } h += `<path d="${M(pts)}Z" fill="${c}" opacity=".2"/>`; }
+    h += `<circle cx="${cx + R * Math.cos(a1)}" cy="${cy + R * Math.sin(a1)}" r="14" fill="#ffb21a" stroke="#fff" stroke-width="3"/>` + (act ? '' : etiqueta(cx, cy + R + 2, NOMBRE[d.k], c));
+  }
+  if (act) h += etiqueta(act.mx, act.my - 40, grados(E.r[act.k] - act.v0) + (E.r[act.k] === 0 ? ' · derecho' : ''), act.color);
+  $('capa').innerHTML = h;
+}
+visor.alDibujar(dibujar);
+
+// ---- agarrar ----
+function bajo(x, y) {
+  if (E.prop === 'aros') { const T = ejesGiro(), dir = visor.ejes().dir; let m = null; for (const k in T) for (let i = 0; i < 180; i++) { const a = i * 2 * RAD, p3 = punto(T[k], a), p = P(p3), at = dot(p3.map((v, j) => v - C[j]), dir) < -1, d = Math.hypot(p.x - x, p.y - y) + (at ? 5 : 0); if (d < 15 && (!m || d < m.d)) m = { d, id: k, k, a0: a, e: T[k] }; } return m; }
+  if (E.prop === 'asas') return asas().map(a => ({ ...a, d: Math.hypot(a.x - x, a.y - y) })).filter(a => a.d < 24).sort((a, b) => a.d - b.d)[0] ?? null;
+  const d = dial(), r = Math.hypot(x - d.cx, y - d.cy); return Math.abs(r - d.R) < 26 ? { id: d.k, k: d.k, dial: d } : null;
+}
+const enPlano = (x, y, e) => { const { o, d } = visor.rayo(x, y), s = dot(d, e.n); if (Math.abs(s) < .22) return null; const t = dot(C.map((c, i) => c - o[i]), e.n) / s, q = o.map((v, i) => v + t * d[i] - C[i]); return Math.atan2(dot(q, e.v), dot(q, e.u)); };
+visor.alAgarrar((x, y) => {
+  const b = bajo(x, y); if (!b) return null;
+  const T = ejesGiro(), e = b.e ?? T[b.k], v0 = E.r[b.k], antes = { ...E.r };
+  E.act = { ...b, v0, color: e.color, giro: 0, vuelta: 0, mx: x, my: y }; $('zona').classList.add('gira');
+  const A = E.act; let ult, suma = 0;
+  if (b.dial) { A.p0 = A.p1 = ult = Math.atan2(y - b.dial.cy, x - b.dial.cx); }
+  else if (b.k === 'giro' && E.prop === 'asas' || E.prop === 'aros') {
+    ult = enPlano(x, y, e); A.a0 = b.a0 ?? ult ?? 0;
+    if (ult == null) { const q = P(punto(e, A.a0)), w = P(punto(e, A.a0 + .02)), tx = (w.x - q.x) / .02, ty = (w.y - q.y) / .02; A.tan = [tx, ty, tx * tx + ty * ty]; }   // el aro se ve de canto: se sigue la línea
+  }
+  const s0 = P(C), s1 = P([C[0], C[1], C[2] + 100]), o = P([C[0], C[1] + 100, C[2]]), escala = Math.max(Math.hypot(s1.x - s0.x, s1.y - s0.y), Math.hypot(o.x - s0.x, o.y - s0.y)) / 100;
+  return {
+    mover(mx, my) {
+      A.mx = mx; A.my = my; let d;   // d = grados que cambia el número
+      if (b.dial) { const a = Math.atan2(my - b.dial.cy, mx - b.dial.cx); suma -= envolver(a - ult); ult = a; d = suma / RAD * b.dial.sentido; }
+      else if (E.prop === 'asas' && b.k !== 'giro') d = b.sg * Math.atan((y - my) / escala / b.br) / RAD;
+      else { if (A.tan) suma = ((mx - x) * A.tan[0] + (my - y) * A.tan[1]) / A.tan[2]; else { const a = enPlano(mx, my, e); if (a != null) { suma += envolver(a - ult); ult = a; } } d = suma / RAD * e.sg; }
+      let v = Math.round((v0 + d) * 2) / 2; if (Math.abs(v) <= 1) v = 0;   // se pega en "derecho"
+      if (b.k !== 'giro') v = Math.max(-30, Math.min(30, v));
+      E.r[b.k] = v; const real = (v - v0) * RAD;
+      if (b.dial) { A.vuelta = real * b.dial.sentido; A.p1 = A.p0 - A.vuelta; } else A.giro = real * e.sg;
+      pintar();
+    },
+    soltar() { if (E.r[b.k] !== v0) E.hist.push(antes); E.act = null; $('zona').classList.remove('gira'); lectura(); visor.pedir(); },
+  };
+});
+$('v').addEventListener('pointermove', ev => { if (E.act || ev.buttons) return; const r = $('v').getBoundingClientRect(), b = bajo(ev.clientX - r.left, ev.clientY - r.top), id = b?.id ?? null; if (id !== E.hover) { E.hover = id; $('zona').classList.toggle('toma', !!id); visor.pedir(); } });
+
+// ---- pantalla ----
+const caja = [C[0] - 120, -45, -45, C[0] + 120, largo + 45, 70];
+function mirar(v) { visor.encuadrar(caja); visor.vista(v); }
+function elegir(p) {
+  E.prop = p; E.hover = null; document.querySelectorAll('[data-p]').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === p));
+  $('detalle').innerHTML = PROPS[p].t.map(t => `<p>${t}</p>`).join(''); $('ayuda').textContent = PROPS[p].a + ' Clic derecho y arrastrar: cambia la vista.';
+  mirar(p === 'dial' ? 'arriba' : '3d');
+}
+const cambiar = r => { E.hist.push({ ...E.r }); E.r = { ...r }; pintar(); };
+$('props').onclick = e => { const b = e.target.closest('[data-p]'); if (b) elegir(b.dataset.p); };
+document.querySelector('.vistas').onclick = e => { const b = e.target.closest('[data-v]'); if (b) mirar(b.dataset.v); };
+const deshacer = () => { const r = E.hist.pop(); if (r) { E.r = r; pintar(); } };
+$('paso').onclick = deshacer; $('lugar').onclick = () => cambiar(RECTO); $('torcer').onclick = () => cambiar(TORCIDO);
+addEventListener('keydown', e => { if (e.ctrlKey && e.key.toLowerCase() === 'z') { e.preventDefault(); deshacer(); } });
+window.maqueta = { E, visor, P, C, asas, dial, ejesGiro, punto, elegir, mirar };
+pintar(); elegir('aros');
+</script>
+</body>
+</html>

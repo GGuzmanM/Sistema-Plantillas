@@ -28,6 +28,7 @@ export async function api(ruta, { metodo = 'GET', cuerpo, sinSesion = false } = 
 }
 
 export const usuario = () => sesion?.usuario ?? null;
+export const tokenSesion = () => sesion?.token ?? null;   // para la conexión en vivo con la impresora (app/enMaquina.js)
 export const esAdmin = () => !!sesion?.usuario?.administrador;
 export function puede(modulo, accion = 'ver') { return !!sesion?.permisos?.[modulo]?.[accion]; }
 // para guardar: sin permiso avisa y corta lo que se estaba haciendo

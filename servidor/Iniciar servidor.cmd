@@ -3,7 +3,7 @@ rem Servidor de usuarios y permisos: arranca PostgreSQL (si no está) y el servi
 title Servidor de plantillas (usuarios y permisos)
 set "PG=%USERPROFILE%\PostgreSQL18\pgsql\bin"
 set "DATOS=%USERPROFILE%\PostgreSQL18\datos"
-"%PG%\pg_ctl.exe" -D "%DATOS%" status >nul 2>&1 || start "" /b "%PG%\pg_ctl.exe" -D "%DATOS%" -l "%DATOS%\registro.log" start
+"%PG%\pg_ctl.exe" -D "%DATOS%" status >nul 2>&1 || start "" /b "%PG%\pg_ctl.exe" -D "%DATOS%" -l "%PG%\..\..\datos.log" start
 timeout /t 4 /nobreak >nul
 cd /d "%~dp0"
 :otra

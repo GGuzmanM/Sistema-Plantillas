@@ -193,7 +193,7 @@
   #capa { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   /* la muestra se mezcla multiplicando: el papel blanco no tapa la plantilla, solo se ve el trazo */
   #lienzoMuestra { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: multiply; }
-  #filaContacto[hidden], #datosMuestra[hidden], #estadoContorno[hidden], #filaListaMuestras[hidden], #avisoMuestra[hidden] { display: none; }
+  #pzOvalo[hidden], #pzTipos[hidden], #pzForma[hidden], #pzFilaGiro[hidden], #pzFilaHueco[hidden], #pzRedibujar[hidden], #pzEsquinas[hidden], #filaAlzaTipo[hidden], #notaAlza[hidden], #filaContacto[hidden], #datosMuestra[hidden], #estadoContorno[hidden], #filaListaMuestras[hidden], #avisoMuestra[hidden] { display: none; }
   .aviso-muestra { margin: 8px 0 0; padding: 6px 8px; background: #fff6dc; border: 1px solid #e6c25a; border-radius: 6px; font-size: 12.5px; }
   .nota-contorno { margin-top: 10px; padding: 8px 10px; border-left: 3px solid var(--acento); background: #eef3fb; border-radius: 6px; font-size: 13px; }
   .visor.midiendo canvas#lienzo { cursor: crosshair; }
@@ -252,6 +252,10 @@
   .accion-corte label[hidden] { display: none; }
   .pe-pie { color: var(--suave); font-size: 12px; }
   #panelElemento > label { margin-top: 8px; }
+  .pe-color { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .pe-color input[type=color] { width: 44px; height: 30px; padding: 2px; border: 1px solid var(--linea); border-radius: 6px; background: #fff; cursor: pointer; }
+  .pe-color button { height: 30px; font-size: 12px; padding: 0 10px; }
+  .pe-color button[hidden] { display: none; }
   .pe-modos { grid-template-columns: repeat(4, 1fr); }
   .po-modos { grid-template-columns: 1fr 1fr; }
   #panelObjeto { border-top: 3px solid #3d8bd9; }
@@ -300,6 +304,15 @@
 <!-- rediseño de Inicio, Pacientes y Biblioteca (2026-12-14): solo dentro de #inicio; el diseño queda como estaba -->
 <link rel="stylesheet" href="inicio.css">
 <link rel="stylesheet" href="sesion.css">
+<link rel="stylesheet" href="fuseMaquina.css">
+<!-- pantalla de diseño nueva (2026-12-16, maqueta "Un submódulo a la vez"); la de antes está en app_borrador/ -->
+<link rel="stylesheet" href="diseno.css">
+<!-- Impresión · Cinta · Preparar con el estilo nuevo (2026-12-16); quitar esta línea vuelve a lo de antes -->
+<link rel="stylesheet" href="impresion.css">
+<!-- Máquinas con el estilo nuevo (2026-12-16); quitar esta línea vuelve a lo de antes -->
+<link rel="stylesheet" href="maquinas.css">
+<!-- Reportes con el estilo nuevo (2026-12-16); quitar esta línea vuelve a lo de antes -->
+<link rel="stylesheet" href="reportes.css">
 </head>
 <body>
 <!-- Pantalla de inicio (como la de LutraCAD): diseñadores, sus proyectos y la biblioteca -->
@@ -310,12 +323,16 @@
       <button data-inicio-vista="disenadores" class="activo">Inicio</button>
       <button data-inicio-vista="pacientes">Pacientes</button>
       <button data-inicio-vista="biblioteca">Biblioteca</button>
-      <button data-inicio-vista="maquinas">Máquinas</button>
+      <!-- Máquinas (2026-12-16): ya no va en el menú; sus ajustes están en Fresado e Impresión, junto a cada máquina -->
+      <button data-inicio-vista="maquinas" hidden data-fuera-menu>Máquinas</button>
       <button data-inicio-vista="fresado">Fresado</button>
       <button data-inicio-vista="impresion">Impresión</button>
       <button data-inicio-vista="reportes">Reportes <span class="rep-cuenta" hidden></span></button>
       <button data-inicio-vista="usuarios" hidden>Usuarios</button>
+      <!-- guía para diseñadores nuevos (2026-12-15): página aparte, app/guia.html -->
+      <a href="guia.html" class="nav-guia" title="Guía para diseñadores nuevos: 4 diseños de práctica que se revisan solos">Primeros pasos</a>
     </nav>
+    <span id="avisoMaquinaInicio" class="aviso-maquina"></span>
     <button class="reportar" data-reportar title="Mandar a Ernesto un error: qué pasó, cómo llegó y cómo debería solucionarse">⚑ Reportar problema</button>
     <button id="inicioVolver" class="pil negra" hidden>Volver al diseño</button>
     <!-- usuario de la sesión (2026-12-15): cambiar contraseña y salir -->
@@ -333,10 +350,12 @@
   <span id="proyectoActual" class="proyecto-actual sin-proyecto">Sin proyecto (no se guarda)</span>
   <a href="orden.html" target="_blank" rel="noopener" id="irIndicacion" title="Armar la indicación con clics y generar el PDF que el programa lee">Indicación del doctor <span class="etq-beta">beta</span></a>
   <span class="estado" id="estado">Cargando…</span>
+  <span id="avisoMaquinaDiseno" class="aviso-maquina"></span>
   <button class="reportar" data-reportar title="Mandar a Ernesto un error: qué pasó, cómo llegó y cómo debería solucionarse (si hay un diseño abierto, va vinculado a él)">⚑ Reportar problema</button>
   <span class="historial">
     <button id="deshacer" title="Deshacer (Ctrl+Z)" disabled>↶ Deshacer</button>
     <button id="rehacer" title="Rehacer (Ctrl+Y)" disabled>↷ Rehacer</button>
+    <button id="verHistorial" title="Ver los cambios de este diseño y volver a cualquiera" aria-expanded="false" aria-controls="panelHistorial">Historial</button>
   </span>
 </header>
 <main>
@@ -522,11 +541,11 @@
       <div class="corr-fila"><label for="alzaIzq">Alza (mm)</label>
         <input type="number" id="alzaIzq" step="0.5" min="0" max="15" value="0" aria-label="Alza, pie izquierdo (mm)">
         <input type="number" id="alzaDer" step="0.5" min="0" max="15" value="0" aria-label="Alza, pie derecho (mm)"></div>
-      <div class="fila"><label for="alzaTipo">Tipo de alza</label><span class="campo"><select id="alzaTipo">
+      <div class="fila" id="filaAlzaTipo" hidden><label for="alzaTipo">Tipo de alza</label><span class="campo"><select id="alzaTipo">
         <option value="talon">De talón (baja a 0 antes de los metatarsianos)</option>
         <option value="completa">Completa (pareja del talón a la punta)</option>
       </select></span></div>
-      <p class="nota-modulo">El alza sube talón, copa y arco juntos; la base no cambia.</p>
+      <p class="nota-modulo" id="notaAlza" hidden>El alza sube talón, copa y arco juntos; la base no cambia.</p>
     </section>
     <section data-en="diseno">
       <h2>Elementos</h2>
@@ -537,7 +556,11 @@
       <div class="dz-botones" role="group" aria-label="Dibujar una descarga o una prótesis">
         <button type="button" data-zona-nueva="descarga" aria-pressed="false" title="Descarga hueca: hunde la plantilla dentro del contorno que dibuje. Clic para poner puntos; clic en el primero o Enter para cerrar, Retroceso borra el último, Esc cancela (tecla Z)">Descarga</button>
         <button type="button" data-zona-nueva="relleno" aria-pressed="false" title="Prótesis: sube la plantilla dentro del contorno que dibuje, por ejemplo donde faltan dedos. Clic para poner puntos; clic en el primero o Enter para cerrar, Retroceso borra el último, Esc cancela">Prótesis</button>
+        <button type="button" data-zona-nueva="ovalo" aria-pressed="false" title="Descarga en óvalo: un clic en la plantilla pone el centro; el largo, el ancho y el giro se escriben en su panel">Óvalo</button>
       </div>
+      <!-- dibujo SVG en la base, como en Fusion (Ernesto, 2026-12-21) -->
+      <button type="button" id="agregarDibujo" class="ancho-total" title="Abre un SVG (un logo, un nombre) y lo pone por debajo de la plantilla: grabado, en relieve, como sello o en otro color">+ Dibujo en la base (SVG)…</button>
+      <input type="file" id="archivoDibujo" accept=".svg,image/svg+xml" hidden>
       <div class="combos">
         <select id="combinacion" aria-label="Combinaciones guardadas"><option value="">Combinaciones guardadas…</option></select>
         <button id="aplicarCombo" title="Poner los elementos de la combinación elegida">Aplicar</button>
@@ -547,6 +570,7 @@
       <!-- "Mover igual en los dos pies" va en cada elemento desde el 2026-11-19 -->
 
       <div id="listaElementos"></div>
+      <div id="listaDibujos" class="lista-dibujos"></div>
     </section>
     <!-- módulo 3 como LutraCAD (2026-11-17): EVA (fresado) o Imprimir (impresión 3D), según el método de producción -->
     <section data-en="produccion" id="seccionEVA">
@@ -586,7 +610,7 @@
         <div class="fila"><label for="ajRelleno">Relleno</label><span class="campo"><input type="number" id="ajRelleno" min="0" max="100" step="5"><span class="unidad">%</span></span></div>
         <div class="fila"><label for="ajTipo">Tipo de relleno</label><select id="ajTipo"></select></div>
         <div class="fila"><label for="ajParedes">Paredes</label><span class="campo"><input type="number" id="ajParedes" min="1" max="6" step="1"><span class="unidad"></span></span></div>
-        <p class="nota-modulo">Salen de la impresora de cinta elegida en 3. Imprimir (Inicio → Máquinas); lo que cambie aquí vale solo para este G-code. <a href="#" id="ajPerfil">Volver al perfil</a></p>
+        <p class="nota-modulo">Salen de la impresora de cinta elegida en 3. Imprimir (Impresión → Cinta PodoTec3D → Ajustes); lo que cambie aquí vale solo para este G-code. <a href="#" id="ajPerfil">Volver al perfil</a></p>
       </div>
     </section>
     <section data-en="exportar">
@@ -614,6 +638,12 @@
   </aside>
   <div class="visor">
     <canvas id="lienzo" aria-label="Vista 3D de la plantilla"></canvas>
+<!-- historial del diseño (Ernesto, 2026-12-22; app/historial.js) -->
+<section id="panelHistorial" aria-label="Historial del diseño" hidden>
+  <div class="ph-cab"><b>Historial del diseño</b><button type="button" data-cerrar title="Cerrar" aria-label="Cerrar">×</button></div>
+  <p>Clic en un paso para volver a ese punto.</p>
+  <ol></ol>
+</section>
     <canvas id="lienzoMuestra" aria-hidden="true"></canvas>
     <canvas id="capa" aria-hidden="true"></canvas>
     <div class="leyenda" id="leyenda" hidden></div>
@@ -649,19 +679,35 @@
     <!-- zona dibujada a mano (Ernesto, 2026-11-22): relleno de dedos (prótesis) o descarga hueca -->
     <div class="accion-corte" id="panelZona" hidden>
       <div class="pp-cab"><b id="pzNombre">Zona</b><button id="pzCerrar" title="Dejar de elegir la zona (Esc)" aria-label="Cerrar">×</button></div>
-      <div class="modos-corte pz-tipos" role="group" aria-label="Tipo de zona">
+      <div class="modos-corte pz-tipos" id="pzTipos" role="group" aria-label="Tipo de zona">
         <button data-tipo-zona="relleno" title="Sube la plantilla en la zona: relleno de dedos que faltan (prótesis)">Prótesis (relleno)</button>
         <button data-tipo-zona="descarga" title="Hunde la plantilla en la zona (descarga hueca), sin pasar del espesor mínimo">Descarga hueca</button>
       </div>
       <p id="pzAyuda"></p>
       <div id="pzValores">
+        <!-- forma (16/12, Ernesto): dibujada a mano u óvalo con largo, ancho y giro -->
+        <div class="modos-corte pz-fondo" id="pzForma" role="group" aria-label="Forma de la zona">
+          <button data-forma-zona="dibujada" title="El contorno que se dibujó con clics">Dibujada</button>
+          <button data-forma-zona="ovalo" title="Óvalo con largo, ancho y giro en mm (igual largo y ancho = círculo)">Óvalo</button>
+        </div>
+        <div class="pe-numeros" id="pzOvalo" hidden>
+          <label>Largo <input type="number" id="pzOvLargo" min="3" max="250" step="1"> mm</label>
+          <label>Ancho <input type="number" id="pzOvAncho" min="3" max="150" step="1"> mm</label>
+          <label id="pzFilaGiro">Giro <input type="number" id="pzOvGiro" min="-180" max="180" step="5"> °</label>
+        </div>
+        <!-- esquinas (16/12, Ernesto): rectas como se dibujaron, o curva suave por los mismos puntos (óvalo, círculo) -->
+        <div class="modos-corte pz-fondo" id="pzEsquinas" role="group" aria-label="Esquinas de la zona">
+          <button data-esquinas-zona="rectas" title="El contorno va recto de punto a punto (esquinas apenas redondeadas)">Esquinas rectas</button>
+          <button data-esquinas-zona="curvas" title="El contorno es una curva suave que pasa por los mismos puntos: con 4 o 5 puntos sale un óvalo o un círculo">Esquinas curvas</button>
+        </div>
         <!-- fondo de la descarga (2026-11-22): copia la forma (cada punto baja lo mismo) o queda plano -->
         <div class="modos-corte pz-fondo" id="pzFondo" role="group" aria-label="Fondo de la descarga">
           <button data-fondo-zona="forma" title="Cada punto baja la profundidad desde donde estaba: el fondo copia la forma del arco">Sigue la forma</button>
           <button data-fondo-zona="plano" title="El fondo queda horizontal, la profundidad debajo del punto más alto de la zona; lo que ya está más bajo no se toca">Fondo plano</button>
         </div>
         <label><span id="pzEtqAltura">Altura</span> <input type="number" id="pzAltura" min="0.5" max="40" step="0.5"> mm</label>
-        <label title="Cuánto tarda en llegar a la altura desde el contorno dibujado: poco = pared casi recta; mucho = rampa suave">Borde suave <input type="number" id="pzBorde" min="0.5" max="30" step="0.5"> mm</label>
+        <label id="pzFilaHueco" hidden title="Cuánto más baja la parte ovalada, para que haga de descarga; nunca deja menos de 1 mm de espesor">Hundir el óvalo <input type="number" id="pzHueco" min="0" max="10" step="0.5"> mm</label>
+        <label title="Cuánto tarda en llegar a la altura desde el contorno dibujado: poco = pared casi recta; mucho = rampa suave"><span id="pzEtqBorde">Borde suave</span> <input type="number" id="pzBorde" min="0.5" max="30" step="0.5"> mm</label>
         <div class="pe-botones">
           <button id="pzReflejar" title="Copia esta zona al otro pie, en espejo">Copiar al otro pie</button>
           <button id="pzRedibujar" title="Volver a dibujar el contorno de esta zona">Redibujar</button>
@@ -669,10 +715,32 @@
         </div>
       </div>
     </div>
+    <!-- dibujo SVG de la base (2026-12-21) -->
+    <div class="accion-corte" id="panelDibujo" hidden>
+      <div class="pp-cab"><b id="pdNombre">Dibujo</b><button id="pdCerrar" title="Dejar de elegir el dibujo (Esc)" aria-label="Cerrar">×</button></div>
+      <div class="modos-corte pz-fondo" role="group" aria-label="Cómo queda el dibujo">
+        <button data-forma-dibujo="grabado">Grabado</button><button data-forma-dibujo="relieve">En relieve</button>
+        <button data-forma-dibujo="sello">Sello</button><button data-forma-dibujo="colores">Dos colores</button>
+      </div>
+      <p id="pdAyuda"></p>
+      <label>Ancho <input type="number" id="pdAncho" min="3" max="250" step="1"> mm</label><p id="pdAlto"></p>
+      <label><span id="pdEtqProf">Profundidad</span> <input type="number" id="pdProf" min="0.1" max="5" step="0.1"> mm</label>
+      <label>Giro <input type="number" id="pdGiro" min="-180" max="180" step="5"> °</label>
+      <label id="pdFilaColor">Color del dibujo <input type="color" id="pdColor"></label>
+      <div class="modos-corte pd-lugar" role="group" aria-label="Llevar el dibujo a">
+        <button data-lugar-dibujo="talon">Talón</button><button data-lugar-dibujo="medio">Medio</button><button data-lugar-dibujo="antepie">Antepié</button>
+      </div>
+      <label id="pdFilaIgual"><input type="checkbox" id="pdIgual"> Mover igual en los dos pies</label>
+      <p id="pdAviso" role="status"></p>
+      <div class="pe-botones"><button id="pdOtro">Solo en este pie</button><button id="pdBorrar" class="peligro" title="Quitar el dibujo de los dos pies (Supr)">Eliminar</button></div>
+    </div>
     <!-- panel del elemento elegido (como "Configuración de recursos" de LutraCAD) -->
     <div class="accion-corte" id="panelElemento" hidden>
       <b id="peNombre"></b> <span id="pePie" class="pe-pie"></span>
       <label>Altura <input type="number" id="peAltura" min="0" max="15" step="0.5"> mm</label>
+      <!-- color del elemento (16/12, Ernesto): solo estético -->
+      <div class="pe-color"><label for="peColor">Color</label> <input type="color" id="peColor" title="Color del elemento en pantalla (no cambia la plantilla)">
+        <button id="peColorQuitar" type="button" title="Volver al color de siempre" hidden>Color de siempre</button></div>
       <div class="modos-corte pe-modos" role="group" aria-label="Qué hace arrastrar el elemento">
         <button data-modo-elem="mover" class="activo" title="Arrastrar corre el elemento">Mover</button>
         <button data-modo-elem="girar" title="Arrastrar gira el elemento alrededor de su centro">Girar</button>
@@ -708,26 +776,32 @@
     <div class="accion-corte" id="panelObjeto" hidden>
       <div class="pp-cab"><b id="poNombre"></b><button id="poCerrar" title="Terminar (Esc)" aria-label="Cerrar">×</button></div>
       <div class="modos-corte po-modos" role="group" aria-label="Qué hace arrastrar">
-        <button data-modo-obj="mover" class="activo" title="Arrastrar lo corre">Mover</button>
-        <button data-modo-obj="girar" title="Arrastrar lo gira alrededor de su centro">Girar</button>
+        <button data-modo-obj="mover" class="activo" title="Mover con las flechas">Mover</button>
+        <button data-modo-obj="girar" title="Dar vuelta con los aros">Girar</button>
         <button data-modo-obj="borrar" id="poModoBorrar" title="Arrastrar un rectángulo borra lo del escaneo que queda adentro (manos, restos)">Borrar</button>
       </div>
       <p class="pp-nota" id="poNota"></p>
       <!-- corregir el escaneo (Ernesto, 2026-12-01): inclinarlo y borrar lo que no es el pie (manos del doctor, restos) -->
       <div id="poEscaneo" hidden>
-        <div class="po-incl">
-          <label for="poInclX">Inclinar punta/talón</label>
-          <button data-incl="inclX" data-paso="-1" title="Baja el talón">−</button><input type="number" id="poInclX" step="0.5" value="0"><button data-incl="inclX" data-paso="1" title="Baja la punta">+</button><span>°</span>
-          <label for="poInclY">Inclinar a los lados</label>
-          <button data-incl="inclY" data-paso="-1" title="Baja el lado externo">−</button><input type="number" id="poInclY" step="0.5" value="0"><button data-incl="inclY" data-paso="1" title="Baja el lado interno">+</button><span>°</span>
-        </div>
+        <!-- girar con los aros de colores (Ernesto, 2026-12-22): aquí solo se lee cuánto va -->
+        <dl class="po-giros" id="poMovido" hidden>
+          <div><dt style="--aro:#d6382b">A los lados</dt><dd id="poLados"></dd></div>
+          <div><dt style="--aro:#13883b">A lo largo</dt><dd id="poLargo"></dd></div>
+          <div><dt style="--aro:#0b63e5">Altura</dt><dd id="poAlto"></dd></div>
+        </dl>
+        <dl class="po-giros" id="poGiros" hidden>
+          <div><dt style="--aro:#0b63e5">Giro</dt><dd id="poGiro"></dd></div>
+          <div><dt style="--aro:#d6382b">Punta</dt><dd id="poPunta"></dd></div>
+          <div><dt style="--aro:#13883b">Lado interno</dt><dd id="poInterno"></dd></div>
+        </dl>
         <div class="pe-botones">
           <button id="poSueltas" title="Deja solo la pieza más grande del escaneo (el pie): borra manos y restos que no están pegados al pie">Quitar partes sueltas</button>
           <button id="poRecuperar" title="Vuelve al escaneo como llegó: sin borrar nada y sin inclinar">Recuperar el escaneo</button>
         </div>
       </div>
       <div class="pe-botones">
-        <button id="poLugar" title="Deshacer lo corrido y girado a mano">Volver a su lugar</button>
+        <button id="poPaso" title="Deshace el último cambio (Ctrl+Z)">↶ Paso</button>
+        <button id="poLugar" title="Quita lo corrido, girado e inclinado a mano">Volver a su lugar</button>
         <button id="poListo" class="primario">Listo</button>
       </div>
     </div>
@@ -756,6 +830,8 @@
         <button data-vista="ancho" class="activo">A lo ancho</button>
         <button data-vista="largo">A lo largo</button>
       </div>
+      <!-- 2026-12-16: el perfil va en proporción real; este botón agranda el alto para ver detalles chicos -->
+      <button id="altoCorte" class="alto-corte" aria-pressed="false" title="Agrandar la altura para ver detalles chicos (las distancias siguen reales)">Agrandar alto</button>
       <button id="cerrarCorte" title="Cerrar el corte" aria-label="Cerrar el corte">×</button>
     </div>
     <div class="ayuda">Arrastrar: mover · Clic derecho + arrastrar: girar · Rueda: acercar · Ctrl+arrastrar elemento: girarlo · Teclas: 1–5 vistas, M medir, R regla, A alturas, Ctrl+Z deshacer</div>
@@ -770,5 +846,6 @@
   <div class="ve-cuerpo" id="veLista"></div>
 </dialog>
 <script type="module" src="app.js"></script>
+<script type="module" src="diseno.js"></script>
 </body>
 </html>

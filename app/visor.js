@@ -6,15 +6,17 @@
 // LutraCAD, que pinta cada elemento de un color liso).
 const VS = `#version 300 es
 in vec3 aPos; in vec3 aNor; in vec3 aCol; in vec3 aCol2; in float aMarca;
-uniform mat4 uVista, uProy;
-out vec3 vNor; out vec3 vPos; out vec3 vCol; out vec3 vCol2; out float vMarca;
-void main() { vec4 p = uVista * vec4(aPos, 1.0); vPos = p.xyz; vNor = mat3(uVista) * aNor; vCol = aCol; vCol2 = aCol2; vMarca = aMarca; gl_Position = uProy * p; }`;
+uniform mat4 uVista, uProy; uniform vec3 uDesp;
+out vec3 vNor; out vec3 vPos; out vec3 vCol; out vec3 vCol2; out float vMarca; out vec2 vMundo; out float vAlto;
+void main() { vec3 q = aPos + uDesp; vAlto = q.z; vec4 p = uVista * vec4(q, 1.0); vPos = p.xyz; vMundo = aPos.xy; vNor = mat3(uVista) * aNor; vCol = aCol; vCol2 = aCol2; vMarca = aMarca; gl_Position = uProy * p; }`;
 
 const FS = `#version 300 es
 precision highp float;
-uniform float uAlfa;
-in vec3 vNor; in vec3 vPos; in vec3 vCol; in vec3 vCol2; in float vMarca; out vec4 color;
+uniform float uAlfa; uniform float uPuntos; uniform float uCorte;
+in float vAlto;
+in vec3 vNor; in vec3 vPos; in vec3 vCol; in vec3 vCol2; in float vMarca; in vec2 vMundo; out vec4 color;
 void main() {
+  if (vAlto > uCorte) discard;   // corte por capas (Fuse, 2026-12-21)
   vec3 n = normalize(vNor), v = normalize(-vPos);
   if (dot(n, v) < 0.0) n = -n;   // las dos caras se iluminan igual
   vec3 l1 = normalize(vec3(-0.45, 0.65, 0.65)), l2 = normalize(vec3(0.7, -0.25, 0.35));
@@ -22,6 +24,12 @@ void main() {
   float d = 0.55 * max(dot(n, l1), 0.0) + 0.2 * max(dot(n, l2), 0.0) + 0.33 * max(dot(n, v), 0.0) + 0.13;
   float s = pow(max(dot(n, normalize(l1 + v)), 0.0), 48.0) * 0.16;
   float w = max(fwidth(vMarca), 1e-4), k = clamp((vMarca - 0.5) / w + 0.5, 0.0, 1.0);
+  // perforaciones (portada, 2026-12-16): uPuntos = separación en mm; col2 es el color del agujero y la marca dice dónde hay
+  if (uPuntos > 0.0) {
+    vec2 c = vMundo / uPuntos; c.x += 0.5 * mod(floor(c.y), 2.0);
+    float r = length(fract(c) - 0.5) * uPuntos, a = max(fwidth(r), 1e-3);
+    k = step(0.5, vMarca) * (1.0 - smoothstep(0.17 * uPuntos - a, 0.17 * uPuntos + a, r));
+  }
   color = vec4(mix(vCol, vCol2, k) * d + vec3(s), uAlfa);
 }`;
 
@@ -71,7 +79,8 @@ export function crearVisor(canvas) {
   gl.bindAttribLocation(prog, 3, 'aCol2'); gl.bindAttribLocation(prog, 4, 'aMarca');
   gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-  const uVista = gl.getUniformLocation(prog, 'uVista'), uProy = gl.getUniformLocation(prog, 'uProy'), uAlfa = gl.getUniformLocation(prog, 'uAlfa');
+  const uVista = gl.getUniformLocation(prog, 'uVista'), uProy = gl.getUniformLocation(prog, 'uProy'), uAlfa = gl.getUniformLocation(prog, 'uAlfa'), uPuntos = gl.getUniformLocation(prog, 'uPuntos'), uDesp = gl.getUniformLocation(prog, 'uDesp'), uCorte = gl.getUniformLocation(prog, 'uCorte');
+  let corte = 1e9;   // altura del corte: lo que está más arriba no se dibuja
 
   const fov = (30 * Math.PI) / 180;
   // orto = sin perspectiva (como Bambu en las vistas de los lados): el tamaño de lo que se ve no depende de la distancia
@@ -86,7 +95,7 @@ export function crearVisor(canvas) {
     // col = color por punto (r, g, b de 0 a 1); sin él, todo en el color de la plantilla
     // alfa < 1 = transparente (el escaneo del pie sobre la plantilla)
     // col2 + marca (opcionales) = color de los elementos y dónde va (ver FS)
-    mallas = lista.map(({ pos, nor, idx, col, col2, marca, alfa = 1 }) => {
+    mallas = lista.map(({ pos, nor, idx, col, col2, marca, alfa = 1, puntos = 0, desp = null, entera = false }) => {
       if (!col) { col = new Float32Array(pos.length); for (let i = 0; i < col.length; i += 3) col.set([0.93, 0.92, 0.89], i); }
       col2 ??= new Float32Array(pos.length); marca ??= new Float32Array(pos.length / 3);
       const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
@@ -97,7 +106,7 @@ export function crearVisor(canvas) {
       });
       const bi = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bi); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
       gl.bindVertexArray(null);
-      return { vao, bufs: [...bufs, bi], n: idx.length, alfa };
+      return { vao, bufs: [...bufs, bi], n: idx.length, alfa, puntos, desp, entera };
     });
     pedir();
   }
@@ -156,7 +165,8 @@ export function crearVisor(canvas) {
       if (transparente) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
       for (const m of mallas) {
         if ((m.alfa < 1) !== transparente) continue;
-        gl.uniform1f(uAlfa, m.alfa);
+        gl.uniform1f(uAlfa, m.alfa); gl.uniform1f(uPuntos, m.puntos);
+        gl.uniform3fv(uDesp, m.desp ?? [0, 0, 0]); gl.uniform1f(uCorte, m.entera ? 1e9 : corte);   // desp = corrimiento en mm (se puede cambiar sin volver a subir la malla)
         gl.bindVertexArray(m.vao);
         gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_INT, 0);
       }
@@ -247,6 +257,7 @@ export function crearVisor(canvas) {
   new ResizeObserver(pedir).observe(canvas);
 
   return { poner, encuadrar, vista, girarA, pedir, proyectar, rayo, captura, ejes,
+           cortar: z => { corte = z ?? 1e9; pedir(); },
            camara: () => ({ giro: cam.giro, elev: cam.elev, orto: cam.orto }),
            orbitar: (dx, dy) => { cam.giro -= dx * 0.4; cam.elev = Math.max(-90, Math.min(90, cam.elev + dy * 0.4)); pedir(); },
            perspectivaSiNo: si => { cam.orto = !si; pedir(); },

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Prueba · Máquinas</title>
+<link rel="stylesheet" href="../app/estilo.css">
+<link rel="stylesheet" href="../app/tema.css">
+<link rel="stylesheet" href="../app/inicio.css">
+<link rel="stylesheet" href="../app/sesion.css">
+<link rel="stylesheet" href="../app/maquinas.css">
+</head>
+<body class="en-inicio">
+<!-- Prueba de Inicio → Máquinas (app/maquinas.js) sin iniciar sesión: lo que se guarda queda solo en esta página
+     (se pierde al recargar), no toca la carpeta compartida. -->
+<div id="inicio"><div style="height:60px"><!-- en lugar del menú de arriba --></div><div class="inicio-cuerpo" id="cuerpo"></div></div>
+<script type="module">
+import { pintarMaquinas } from '../app/maquinas.js';
+let datos = null;
+pintarMaquinas(document.getElementById('cuerpo'), { datos: () => datos, guardar: async d => { datos = d; } });
+</script>
+</body>
+</html>

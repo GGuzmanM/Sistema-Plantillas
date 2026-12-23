@@ -1,3 +1,4 @@
+import { baseConDibujo } from './dibujoBase.js';
 // Motor de geometría de plantillas. No tiene pantalla: recibe una horma y los valores del diseño,
 // y devuelve la malla, las medidas y el STL. Unidades en mm. Talón en Y = 0, dedos hacia +Y, base en Z = 0.
 //
@@ -197,7 +198,7 @@ export function prepararHorma(datos, ref, op = {}) {
     return [leer(H, x, y, yH) - antepie - a, a, v];
   };
   return { largo, ancho, cont, borde, altura, partes,
-           ref: { antepie, copa: suma / n, copaNominal: ref.copa, antepieNominal: ref.antepie, arco, arcoPos, copaLado: op.copaLado, capas } };
+           ref: { antepie, copa: suma / n, copaNominal: ref.copa, antepieNominal: ref.antepie, arco, arcoPos, copaLado: op.copaLado, capas, bordeInterno: op.relieve?.borde?.length ? op.relieve.borde : null } };
 }
 
 // Copa y arco por capas (2026-11-19). La capa de la copa se escala para llegar a la copa pedida y la del arco para
@@ -642,6 +643,25 @@ export function prepararElemento(def) {
   return forma;
 }
 
+// Borde de afuera de la plantilla fila por fila (descarga de apófisis, 19/12). ext = 1 si afuera es +X (pie derecho), -1 si
+// es -X. Devuelve y => { x: dónde está el borde (ya por ext), alto: altura del borde, adentro: lo más bajo de esa fila }.
+export function bordeExterno(x, y, z, nr, ext) {
+  const P = 3; let y0 = Infinity, y1 = -Infinity;
+  for (const v of y) { if (v < y0) y0 = v; if (v > y1) y1 = v; }
+  const n = Math.max(2, Math.ceil((y1 - y0) / P) + 1), X = new Array(n).fill(-Infinity), A = new Array(n).fill(0), B = new Array(n).fill(Infinity);
+  for (let q = 0; q < y.length; q++) {
+    const i = Math.round((y[q] - y0) / P); if (z[q] < B[i]) B[i] = z[q];
+    if (q % nr === 0 && ext * x[q] > X[i]) { X[i] = ext * x[q]; A[i] = z[q]; }
+  }
+  for (let i = 1; i < n; i++) { if (X[i] === -Infinity) { X[i] = X[i - 1]; A[i] = A[i - 1]; } if (B[i] === Infinity) B[i] = B[i - 1]; }
+  const liso = V => V.map((_, i) => { let s = 0, c = 0; for (let k = Math.max(0, i - 2); k <= Math.min(n - 1, i + 2); k++) { s += V[k]; c++; } return s / c; });
+  const Al = liso(A), Bl = liso(B);
+  return Y => {
+    const u = Math.min(Math.max((Y - y0) / P, 0), n - 1), i = Math.min(Math.floor(u), n - 2), t = u - i, en = V => V[i] + (V[i + 1] - V[i]) * t;
+    return { x: en(X), alto: en(Al), adentro: en(Bl) };
+  };
+}
+
 // Genera la malla de la plantilla. p = { largo, ancho?, antepie, copa, arco?, lado: 'izq' | 'der', acabado?, canto?,
 // elementos?: [{ forma, altura }], lados?, arcos?, anillos? }. Los elementos suben la cara de arriba; la de abajo
 // no cambia. Sin `ancho`, el ancho crece en proporción al largo. La horma es de pie izquierdo;
@@ -654,7 +674,18 @@ export function generar(h, p) {
   const sL = p.largo / h.largo, sW = p.ancho ? p.ancho / h.ancho : sL, W = h.ancho * sW;
   const L = h.largo, C = h.cont;
   // por capas si la horma las trae (todas las de la biblioteca); curvaAlturas queda para hormas sin capas
-  const fc = h.partes && h.ref.capas ? alturasPorCapas(h.ref, p) : null, f = fc ?? curvaAlturas(h.ref, p);
+  // Arco pedido más bajo que la copa, o casi igual (2026-12-21, Ernesto: copa 14 con arco 13, "sale así"): la horma se
+  // quedaba sin capa de arco y el borde interno caía de la copa al antepié en unos 20 mm. Se parte de la horma con el
+  // arco apenas más alto que la copa y formaArco lleva la loma al alto pedido: la misma curva, que ahí baja en vez de
+  // subir. La copa, la cima y el largo de la bajada quedan donde siempre.
+  let fc = h.partes && h.ref.capas ? alturasPorCapas(h.ref, p) : null, arcoBajo = null;
+  if (fc && p.formaArco !== 'horma' && p.arco != null && p.arco < p.copa + 1.2) {
+    for (let mas = 1.2; mas <= 7; mas += 0.8) {
+      const g = alturasPorCapas(h.ref, { ...p, arco: p.copa + mas });
+      if (g.arcoMin == null) { fc = g; arcoBajo = true; break; }
+    }
+  }
+  const f = fc ?? curvaAlturas(h.ref, p);
   const alturaEn = (px, py) => {
     const yH = correrArco(py);
     if (!fc) return f(h.altura(px, py, yH));
@@ -898,7 +929,33 @@ export function generar(h, p) {
   // la horma cruda (2026-12-05, Ernesto: con la cuña interna el arco salía con escalón y ondas).
   let arcoEn = null;
   const alturaArriba = (px, py) => { const z0 = alturaEn(px, py); return arcoEn ? arcoEn(px, py, z0) : z0; };
+  let cimaArco = null;   // dónde quedó la cima de la loma (fracción del largo)
   if (p.formaArco !== 'horma') formaArco();
+  // Puntos rojos del editor de hormas (Ernesto, 2026-12-23: "corrígelo"): cuánto sube o baja el borde interno en cada
+  // tramo, h.ref.bordeInterno = [[fila de la horma, factor sobre el antepié], …]. Va DESPUÉS de formaArco y solo del
+  // lado interno. Antes iba en el relieve de la horma: formaArco volvía a dibujar la loma y el reescalado que lleva la
+  // cima a su alto subía el borde externo (hasta 3,7 mm). Se mide en la fila de la horma (correrArco), así acompaña a
+  // la cima si se corre. En la cima el factor es 1 y nada pasa del alto de la cima.
+  if (h.ref.bordeInterno) {
+    const fB = curvaPuntos(h.ref.bordeInterno); let tope = p.antepie;
+    for (let q = 0; q < ns * nr; q++) tope = Math.max(tope, z[q]);
+    const mover = (px, py, z0) => {
+      const [xi, xd] = h.borde(Math.min(Math.max(py, 0.02 * L), 0.98 * L));
+      const v = xd > xi ? Math.min(Math.max((px - xi) / (xd - xi), 0), 1) : 0.5;
+      // en la punta del talón los dos lados se juntan: ahí no se toca
+      const w = suave((v - 0.3) / 0.6) * suave(py / L / 0.08); if (!w || z0 <= p.antepie) return z0;
+      const sube = (z0 - p.antepie) * (fB(correrArco(py) / L) - 1) * w, hay = tope - z0;
+      if (sube <= 0) return z0 + sube;
+      // al subir se acerca al alto de la cima sin pasarlo: desde la mitad de lo que falta, cada vez menos (cortarlo en
+      // seco dejaba un pliegue)
+      if (hay < 1e-6) return z0;
+      const s = sube / hay; return z0 + hay * (s <= 0.5 ? s : 1 - 0.5 * Math.exp(1 - 2 * s));
+    };
+    for (let i = 0; i < ns; i++) for (let k = 0; k < nr; k++) {
+      const q = i * nr + k; z[q] = mover(cx[i] + rk[k] * (ex[i] - cx[i]), cy[i] + rk[k] * (ey[i] - cy[i]), z[q]);
+    }
+    const loma = arcoEn; arcoEn = (px, py, z0) => mover(px, py, loma ? loma(px, py, z0) : z0);
+  }
   function formaArco() {
     // bq = posición de cada punto en tramos, con decimales: el ajuste se interpola entre tramos (2026-12-05: redondeado
     // al tramo más cercano dejaba escalones de fila a fila donde el ajuste cambia rápido, p. ej. con Mover ápice −10)
@@ -914,14 +971,24 @@ export function generar(h, p) {
     for (let b = NB - 2; b >= 0; b--) if (!Number.isFinite(M[b])) M[b] = M[b + 1];
     const U = b => b / (NB - 1), B = u => Math.round(u * (NB - 1));
     let bA = B(0.2); for (let b = B(0.2); b <= B(0.6); b++) if (M[b] > M[bA]) bA = b;
-    const ua = U(bA), Za = M[bA];
+    let ua = U(bA), Za = M[bA];
     let Zc = 0, nz = 0; for (let b = B(0.08); b <= B(0.14); b++) { Zc += M[b]; nz++; } Zc /= nz;
+    if (arcoBajo != null) {
+      // la cima, casi al ras de la copa, se busca con un arco más alto (la misma horma): así no se corre
+      const alta = alturasPorCapas(h.ref, { ...p, arco: p.copa + 7 }); let mx = -Infinity;
+      for (let b = B(0.2); b <= B(0.6); b++) {
+        const py = U(b) * L, [xi, xd] = h.borde(py), yH = correrArco(py);
+        for (const v of [0.7, 0.8, 0.9, 0.96]) { const [c, a, w] = h.partes(xi + v * (xd - xi), py, yH), k = alta(c, a, yH / L, w); if (k > mx) { mx = k; bA = b; } }
+      }
+      ua = arcoBajo = U(bA); Za = Math.max(p.arco, p.antepie);
+    }
     // sin arco por encima de la copa no hay campana que dibujar
-    if (Za < Zc + 1) return;
+    else if (Za < Zc + 1) return;
+    cimaArco = ua;
     let Zf = Infinity; for (let b = bA; b <= B(0.85); b++) Zf = Math.min(Zf, M[b]);
     // largo de la bajada (2026-12-04, Ernesto: "se ve ajustado"): la curva pasa por la mitad de la altura donde la
     // horma ya pasaba, así la bajada queda tan larga como hoy. p.largoArco (1 = la de la horma) la abre o la cierra.
-    let bH = bA; while (bH < B(0.9) && M[bH] - Zf > 0.5 * (Za - Zf)) bH++;
+    let bH = bA; while (bH < B(0.9) && M[bH] - Zf > 0.5 * (M[bA] - Zf)) bH++;
     const kL = Math.min(Math.max(p.largoArco ?? 1, 0.6), 1.6);
     // Mover ápice corre la loma ENTERA, con la misma forma (2026-12-05, Ernesto: "cuando muevo el ápice quisiera que
     // se mueva el arco pero siguiendo la regla de la forma de arco; siento que se deforma"). Antes la bajada no podía
@@ -1000,7 +1067,9 @@ export function generar(h, p) {
   // p.alturaBorde = { interno, externo }: mm que sube (o baja) el borde de ese lado, muestreado parejo a lo largo
   // (fracción del largo desde el talón). Sube del todo en el borde y se apaga suave hasta el 40 % del ancho, así la
   // cara de arriba acompaña sin escalón. Nunca baja del espesor del antepié.
+  let dzBorde = null;   // lo que subió o bajó cada punto: el frente delgado de la 3/4 no lo rebaja (paso 6)
   if (p.alturaBorde?.interno || p.alturaBorde?.externo) {
+    dzBorde = new Float32Array(ns * nr);
     const ab = p.alturaBorde, perf = (arr, u) => {
       if (!arr?.length) return 0;
       const n = arr.length - 1, t = Math.min(Math.max(u, 0), 1) * n, i = Math.min(Math.floor(t), n - 1), fr = t - i;
@@ -1012,7 +1081,7 @@ export function generar(h, p) {
       const v = xd > xi ? Math.min(Math.max((px - xi) / (xd - xi), 0), 1) : 0.5;
       // en la horma el lado interno es el de x alta (en el pie derecho se espeja después)
       const dz = perf(ab.interno, u) * suave((v - 0.4) / 0.6) + perf(ab.externo, u) * suave((0.6 - v) / 0.6);
-      if (dz) z[q] = Math.max(z[q] + dz, Math.min(z[q], p.antepie));
+      if (dz) { const z0 = z[q]; z[q] = Math.max(z0 + dz, Math.min(z0, p.antepie)); dzBorde[q] = z[q] - z0; }
     }
   }
   // 2c) "Corrección del arco medial" como LutraCAD (medida en sus vistas de costado, 2026-11-17): suma p.arcoMedial mm
@@ -1235,10 +1304,44 @@ export function generar(h, p) {
     }
     return P;
   };
+  // descargas que se pisan (Ernesto, 16/12): antes se sumaban (3 + 3 = 6 mm en el cruce, con una canaleta donde una
+  // entra en la otra); ahora se unen: cada una se mide desde la cara de antes de las descargas (z0) y en cada punto
+  // queda la más honda. Se aplican juntas al final. Las prótesis (relleno) siguen sumando como antes.
+  const z0 = Float32Array.from(z), meta = new Float32Array(y.length).fill(Infinity);
   for (const zn of p.zonas ?? []) {
-    const P = zn.puntos?.length >= 3 ? redondear(zn.puntos) : zn.puntos, nP = P?.length ?? 0, dist = new Float32Array(y.length).fill(-99);
+    // zn.suave (16/12): el contorno ya viene como curva densa (esquinas curvas): no se le redondean las esquinas
+    const P = zn.puntos?.length >= 3 && !zn.suave ? redondear(zn.puntos) : zn.puntos, nP = P?.length ?? 0, dist = new Float32Array(y.length).fill(-99);
     distZonas.push(dist);
     if (nP < 3 || !(zn.altura > 0)) continue;
+    if (zn.apofisis && zn.ovalo) {
+      // Descarga de apófisis (Ernesto, 19/12): baja el borde de afuera. A lo largo: hacia el talón sube suave hasta la copa
+      // en `borde` mm; hacia los dedos la pared no vuelve a subir (queda al nivel de la descarga, o al de la plantilla
+      // de al lado si es más alta). De afuera hacia adentro llega hasta ovalo.ancho / 2 mm.
+      const ext = p.lado === 'der' ? 1 : -1, cy = P.reduce((s, v) => s + v[1], 0) / nP, medio = zn.ovalo.largo / 2, anc = Math.max(zn.ovalo.ancho / 2, 2);
+      const s5 = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (6 * t - 15) + 10)), sube = Math.max(zn.borde ?? 20, 2);
+      // los elementos de encima se miden aparte: en la descarga se van, adelante y atrás quedan como estaban
+      const el = new Float32Array(y.length); for (const e of elementos) if (e.aporte) for (let q = 0; q < y.length; q++) el[q] += e.aporte[q];
+      const base = z0.map((v, q) => v - el[q]), fila = bordeExterno(x, y, base, nr, ext);
+      // nunca más hondo que la plantilla de al lado: si se corre a donde la pared es baja no queda un pozo con escalón
+      const F = Math.max(fila(cy).alto - zn.altura, fila(cy).adentro + 0.5), K = 0.8;
+      for (let q = 0; q < y.length; q++) {
+        const f = fila(y[q]), d = f.x - ext * x[q], v = y[q] - cy;
+        dist[q] = (1 - Math.hypot(d / anc, v / medio)) * Math.min(anc, medio);
+        // zn.hueco (21/12, Ernesto): dentro del óvalo baja esos mm más, con entrada suave desde su contorno; el espesor
+        // mínimo (1 mm) lo cuida el piso de las descargas
+        const hoyo = zn.hueco > 0 ? zn.hueco * s5((1 - Math.hypot(d / anc, v / medio)) / 0.55) : 0;
+        const w = (1 - s5((-v - medio) / sube)) * (1 - s5((d / anc - 0.6) / 0.4)); if (w <= 0 && hoyo <= 0) continue;
+        const tope = F + s5((v - medio) / 15) * Math.max(f.adentro + 0.5 - F, 0);
+        const h = Math.max(K - Math.abs(base[q] - tope), 0) / K, baja = base[q] - (Math.min(base[q], tope) - h * h * K / 4);   // unión sin quiebre
+        const quita = w * (baja + el[q] * s5((v + medio + sube) / sube) * (1 - s5((v - medio) / 15))) + hoyo;
+        if (quita <= 0.01) continue;
+        meta[q] = Math.min(meta[q], z0[q] - quita);
+        // en resina la cara de abajo sube con la pared de la copa: baja junto con ella para que el borde pueda bajar,
+        // con el mismo espesor que tenía (hasta el del canto)
+        zb[q] = Math.max(0, Math.min(zb[q], z0[q] - quita - Math.max(Math.min(z0[q] - zb[q], canto), p.espesorDescarga ?? 1)));
+      }
+      continue;
+    }
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const [a, b] of P) { x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); }
     const borde = Math.max(zn.borde ?? 4, 0.5), s5 = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (6 * t - 15) + 10));
@@ -1260,18 +1363,20 @@ export function generar(h, p) {
     // mm desde donde estaba (el fondo copia la forma del arco)
     const plano = zn.tipo === 'descarga' && zn.fondo === 'plano';
     let zFondo = -Infinity;
-    if (plano) { for (let q = 0; q < y.length; q++) if (dist[q] > 0) zFondo = Math.max(zFondo, z[q]); zFondo -= zn.altura; }
+    if (plano) { for (let q = 0; q < y.length; q++) if (dist[q] > 0) zFondo = Math.max(zFondo, z0[q]); zFondo -= zn.altura; }
     for (let q = 0; q < y.length; q++) {
       const d = dist[q];
       if (d <= 0) continue;
-      const w = s5(d / borde), a = plano ? w * Math.max(z[q] - zFondo, 0) : zn.altura * w;
-      if (zn.tipo === 'descarga') {
-        if (a <= 0) continue;
-        const piso = Math.min(z[q], zb[q] + (p.espesorDescarga ?? 1)), obj = z[q] - a, r = 0.25;
-        let zt = obj >= piso + 4 * r ? obj : piso + r * Math.log(1 + Math.exp((obj - piso) / r));
-        zt = Math.max(zt, piso); he[q] += zt - z[q]; z[q] = zt;
-      } else { z[q] += a; he[q] += a; }
+      const w = s5(d / borde), a = plano ? w * Math.max(z0[q] - zFondo, 0) : zn.altura * w;
+      if (zn.tipo === 'descarga') { if (a > 0) meta[q] = Math.min(meta[q], z0[q] - a); }
+      else { z[q] += a; he[q] += a; }
     }
+  }
+  for (let q = 0; q < y.length; q++) {
+    if (!(meta[q] < z[q])) continue;
+    const piso = Math.min(z[q], zb[q] + (p.espesorDescarga ?? 1)), obj = meta[q], r = 0.25;
+    let zt = obj >= piso + 4 * r ? obj : piso + r * Math.log(1 + Math.exp((obj - piso) / r));
+    zt = Math.max(zt, piso); he[q] += zt - z[q]; z[q] = zt;
   }
   // 5b) Cascarón de la 3/4 (2026-12-10): la cara de abajo queda tc.espesor mm debajo de la de arriba, medido en la
   // normal (en la pared de la copa la caída vertical es mayor que el espesor: se divide por el coseno de la pendiente,
@@ -1314,7 +1419,9 @@ export function generar(h, p) {
       for (let i = 0; i < ns; i++) for (let k = 1; k < nr - 1; k++) {
         const q = i * nr + k, qa = ((i - 1 + ns) % ns) * nr + k, qb = ((i + 1) % ns) * nr + k;
         const m = (2 * zc[q] + zc[qa] + zc[qb] + zc[q - 1] + zc[q + 1]) / 6;
-        zb[q] = Math.min(Math.max(m, 0), z[q] - Math.min(t, canto));   // el alisado no deja más delgado que el canto
+        // el alisado no deja más delgado que el canto, ni la base debajo del piso (auditoría 2026-12-21: donde la plantilla es
+        // más fina que el canto, por ejemplo en una descarga, bajaba de 0)
+        zb[q] = Math.max(Math.min(Math.max(m, 0), z[q] - Math.min(t, canto)), 0);
       }
     }
     // en la espina y en los abanicos varios puntos de la malla son el mismo: la misma cara de abajo (si no, el sólido
@@ -1340,9 +1447,12 @@ export function generar(h, p) {
       // en resina la base curva se aplana hacia el corte (si no, la cara de arriba copiaba la subida de la base junto
       // al borde y quedaba un pliegue de 17° a lo largo del costado); en EVA la base ya es plana
       zb[q] *= w;
-      const e = z[q] - zb[q];
+      // el borde subido o bajado a mano (Editar línea de corte, de costado) queda como se dibujó: se afina la plantilla
+      // sin esa edición y se le suma después (2026-12-21, Ernesto: "cuando quiero elevar ese lado del arco no se eleva")
+      // (en resina la base curva sigue a la cara de arriba: sin la edición estaría más abajo, en proporción)
+      const db = dzBorde ? dzBorde[q] : 0, sin = z[q] - db, e = db ? sin - zb[q] * (sin / z[q]) : z[q] - zb[q];
       if (e <= g) continue;
-      const baja = (e - g) * (1 - w);
+      const baja = Math.min((e - g) * (1 - w), Math.max(z[q] - zb[q] - g, 0));
       z[q] -= baja; he[q] -= Math.min(Math.max(he[q], 0), baja);
     }
   }
@@ -1357,10 +1467,19 @@ export function generar(h, p) {
     const y0 = 0.25 * L * sL, s3 = u => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
     for (let i = 0; i < ns; i++) for (let k = 1; k < nr; k++) {
       const q = i * nr + k, q0 = i * nr, d = Math.hypot(x[q] - x[q0], y[q] - y[q0]);
-      const w = s3((y[q] - y0) / P) * s3((d - 3) / 5) * s3((dC[q] - 3) / 5);
+      // 16/12 (Ernesto): las nervaduras en todo el ancho y hasta el frente: antes dejaban 3–8 mm sin tocar junto al borde
+      // y al corte; ahora ~1–3 mm del borde y 2–6 mm del corte (el canto y el filo siguen igual)
+      const w = s3((y[q] - y0) / P) * s3((d - 1) / 2) * s3((dC[q] - 2) / 4);   // el filo del corte sigue en su grosor
       if (w <= 0) continue;
       const c = 0.5 + 0.5 * Math.cos((2 * Math.PI * (y[q] - y0)) / P);   // 1 = nervadura, 0 = ranura
-      const obj = Math.min(Math.max(z[q] - (Tg + (Tc - Tg) * c), 0), z[q] - Math.min(Tg, z[q] - zb[q]));
+      // 16/12 (Ernesto): donde la plantilla va baja (lado externo, apoyado en el piso) la nervadura de 3,2 mm pasaba el
+      // piso y se cortaba plana: quedaban franjas planas con ranuras finas. Ahí la nervadura llega justo al piso en su
+      // cresta y la ranura se achica en proporción (en el frente delgado nunca más fina que su grosor, 0,9 mm): la ola sigue
+      // igual que en el resto, también donde la plantilla es más delgada que la ranura.
+      // (fuera del frente delgado la ranura sigue sin bajar del canto)
+      const Tq = Math.min(Tc, z[q]), Tr = Math.min(Tg, Math.max(z[q] * Tg / Tc, Tg - (Tg - Math.min(tc.grosor, Tg)) * (bisel?.[q] ?? 0)));
+      if (Tq <= Tr) continue;
+      const obj = Math.max(z[q] - (Tr + (Tq - Tr) * c), 0);
       zb[q] += w * (obj - zb[q]);
     }
     const grupos = new Map();   // puntos repetidos de la malla (espina, abanicos): la misma cara de abajo
@@ -1411,8 +1530,8 @@ export function generar(h, p) {
     }
   }
   // aportes: cuánto sube cada elemento en cada punto (en el orden de p.elementos), para saber cuál se toca con el ratón
-  return { ns, nr, x, y, z, zb, he, rk, margen, distZonas, aportes: elementos.map(e => e.aporte), dibujos: elementos.map(e => e.dibujo ?? e.aporte), uvs: elementos.map(e => e.uv), bisel, cortados,
-           p: { ...p, arco: f.arco, arcoMin: f.arcoMin ?? null, copaLado: h.ref.copaLado, tresCuartos: tc } };
+  return { ns, nr, x, y, z, zb, he, rk, cimaArco, filaHorma: Array.from({ length: 101 }, (_, i) => correrArco((i / 100) * L) / L), margen, distZonas, aportes: elementos.map(e => e.aporte), dibujos: elementos.map(e => e.dibujo ?? e.aporte), uvs: elementos.map(e => e.uv), bisel, cortados,
+           p: { ...p, arco: f.arco, ...(arcoBajo != null ? { arco: Math.max(p.arco, p.antepie), arcoBajo } : {}), arcoMin: arcoBajo != null ? null : f.arcoMin ?? null, copaLado: h.ref.copaLado, tresCuartos: tc } };
 }
 
 // Contacto total en el arco (como el "Full Contact" de LutraCAD). c = { altura(x, y) → z de la planta del pie o null,
@@ -1561,6 +1680,12 @@ export function medidas(g) {
       total += w; if (zb[q] < 0.05) apoyo += w;
     }
   }
+  // arco más bajo que la copa (2026-12-21): el punto más alto es de la copa; el arco se mide en su cima, lado interno
+  if (g.p?.arcoBajo != null) {
+    arco = 0; let xm = 0, nm = 0; const cerca = q => Math.abs((y[q] - y0) / base - g.p.arcoBajo) < 0.012;
+    for (let i = 0; i < ns; i++) if (cerca(i * nr)) { xm += x[i * nr]; nm++; } xm /= nm || 1;
+    for (let q = 0; q < x.length; q++) if (cerca(q) && (g.p.lado === 'der' ? x[q] < xm : x[q] > xm) && z[q] > arco) { arco = z[q]; arcoY = y0 + g.p.arcoBajo * base; }
+  }
   return { largo, anchoAntepie: banda(0.55, 0.9), anchoTalon: banda(0.03, 0.25), copa: suma / n, copaMin, copaMax,
            arco, arcoDesdeTalon: (arcoY - y0) / base, antepie, canto, espesor, apoyo: apoyo / total, frente: Number.isFinite(frente) ? frente : null };
 }
@@ -1597,7 +1722,8 @@ export function lisura(g) {
 
 // Cierra la malla en un sólido: cara de arriba, cara de abajo y pared alrededor.
 // Devuelve los triángulos como números seguidos (9 por triángulo), con la normal hacia afuera.
-export function solido(g) {
+// dosColores = con los dibujos de dos colores hundidos, para imprimirlos con su otra pieza (piezaDibujo); si no, a ras
+export function solido(g, { dosColores = false } = {}) {
   const { ns, nr, x, y, z, zb } = g, tri = [];
   const P = (i, k, arriba) => [x[i * nr + k], y[i * nr + k], arriba ? z[i * nr + k] : zb[i * nr + k]];
   const igual = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
@@ -1614,11 +1740,16 @@ export function solido(g) {
     for (let k = 0; k < nr - 1; k++) {
       cara(P(i, k, 1), P(j, k, 1), P(j, k + 1, 1));
       cara(P(i, k, 1), P(j, k + 1, 1), P(i, k + 1, 1));
+      if (g.svg?.length) continue;   // con dibujo en la base, la cara de abajo sale aparte
       cara(P(i, k, 0), P(j, k + 1, 0), P(j, k, 0));
       cara(P(i, k, 0), P(i, k + 1, 0), P(j, k + 1, 0));
     }
     cara(P(i, 0, 1), P(i, 0, 0), P(j, 0, 0));
     cara(P(i, 0, 1), P(j, 0, 0), P(j, 0, 1));
+  }
+  if (g.svg?.length) {
+    const b = baseConDibujo(g, { plano: !dosColores }), Q = q => [b.x[q], b.y[q], b.zb[q]];
+    for (let t = 0; t < b.idx.length; t += 3) cara(Q(b.idx[t]), Q(b.idx[t + 2]), Q(b.idx[t + 1]));
   }
   return new Float32Array(tri);
 }

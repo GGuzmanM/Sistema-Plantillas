@@ -11,7 +11,9 @@ const ACC = { ver: 'Ver', agregar: 'Agregar', modificar: 'Modificar', eliminar: 
 const cuando = iso => iso ? new Date(iso).toLocaleString('es-PE', { dateStyle: 'short', timeStyle: 'short' }) : 'nunca';
 let parte = 'usuarios';
 
-export async function pintarUsuarios(cuerpo) {
+// nuevo: abre de una vez la ventana de usuario nuevo (Inicio → Nuevo diseñador)
+export async function pintarUsuarios(cuerpo, { nuevo = false } = {}) {
+  if (nuevo) parte = 'usuarios';
   cuerpo.innerHTML = '<div class="lb"><p class="nota" style="padding:40px">Leyendo usuarios…</p></div>';
   let d;
   try { d = await api('/api/admin'); } catch (e) { cuerpo.innerHTML = `<div class="lb"><div class="zona-gris"><p>${esc(e.message)}</p></div></div>`; return; }
@@ -68,6 +70,7 @@ export async function pintarUsuarios(cuerpo) {
     return;
   }
   $c('#nuevoUsuario').onclick = () => editarUsuario(d, null, repintar);
+  if (nuevo) editarUsuario(d, null, repintar);
   all('[data-editar-u]', b => b.onclick = () => editarUsuario(d, d.usuarios.find(u => u.id === +b.dataset.editarU), repintar));
   all('[data-desbloquear]', b => b.onclick = () => hacer(() => api(`/api/admin/usuarios/${b.dataset.desbloquear}`, { metodo: 'PATCH', cuerpo: { desbloquear: true } })));
   all('[data-baja]', b => b.onclick = () => {

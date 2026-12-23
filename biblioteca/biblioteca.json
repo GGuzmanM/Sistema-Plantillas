@@ -1,7 +1,7 @@
 {
   "tiposHorma": {
     "nota": "Clasificación del área (Ernesto, 2026-11-16): diseños delgados y estándar. Cada tipo trae la copa y el antepié por defecto; una horma puede cambiar los suyos en 'valores'.",
-    "delgado": { "nombre": "Delgadas", "copa": 10, "antepie": 1.5,
+    "delgado": { "nombre": "Delgadas", "copa": 7, "antepie": 1.5,
                  "calzados": ["Crocs", "Resinas 3D", "Botines", "Mocasines", "Zapatos de vestir", "Sandalias", "Chimpunes"] },
     "estandar": { "nombre": "Estándar", "copa": 14, "antepie": 2,
                   "calzados": ["Urbanas", "Deportivas", "Botas de seguridad"] }
@@ -93,7 +93,7 @@
     }
   ],
   "productos": [
-    { "id": "resina", "nombre": "Resina 3D (Class, Glam, 3D)", "horma": "guia_tallas", "tipo": "delgado", "antepie": 1.5, "copa": 10, "acabado": "base_curva", "canto": 1.2,
+    { "id": "resina", "nombre": "Resina 3D (Class, Glam, 3D)", "horma": "guia_tallas", "tipo": "delgado", "antepie": 1.5, "copa": 7, "acabado": "base_curva", "canto": 1.2,
       "densidad": 1.2, "notaDensidad": "g/cm³ del material macizo, para el peso aproximado del par. A confirmar con el material real: con espuma o relleno pesa menos." },
     { "id": "eva_urbana", "nombre": "EVA urbanas, deportivas y botas", "horma": "guia_tallas", "tipo": "estandar", "antepie": 2, "copa": 14,
       "margenPulido": 5, "notaMargen": "mm que se suman al largo de la guía de tallas para pulir (Ernesto, 2026-11-13)" }

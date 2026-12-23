@@ -35,8 +35,8 @@ zip en `Respaldos_Programa_Plantillas/`. Si la sesión se corta, se sigue desde 
 ## Bloque 6 (si alcanza)
 - [x] 11. Muestra 2D: "Abrir muestra (PNG con regla)…" en Base (o arrastrar el PNG). Encuentra el contorno solo
       (aunque el trazo sea muy tenue), mide largo y ancho, sabe qué pie es y lo dibuja debajo en la vista Arriba
-      (espejo en el otro pie). Se corre y gira a mano. Botón para usar su largo y ancho. Probado con Karol
-      (241,7 × 85,0, izquierdo) y Nicole (259,6 × 92,2, derecho).
+      (espejo en el otro pie). Se corre y gira a mano. Botón para usar su largo y ancho. Probado con dos muestras
+      (241,7 × 85,0, izquierdo) y (259,6 × 92,2, derecho).
 - [x] 12. Orden del doctor (borrador): `app/orden.html` (enlace arriba en el programa). Genera la receta; el
       programa la abre, muestra la nota del doctor y, si la talla es "según escaneo", toma las medidas del
       escaneo. Probado de punta a punta.

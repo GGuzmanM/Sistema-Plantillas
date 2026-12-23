@@ -1,0 +1,65 @@
+/* Reportes con el estilo nuevo (Ernesto, 2026-12-16): letra Archivo, píldoras y tarjetas redondeadas, como Inicio,
+   Impresión y Máquinas. Solo cambia el aspecto: todo lo de app/reportes.js sigue igual (filtros, detalle, lo que anotó
+   el programa, estado, respuesta, Guardar, Abrir el diseño). Para volver a lo de antes: quitar este archivo de index.html. */
+#inicio .inicio-cuerpo:has(.rep-lista) { --rp-azul: #0044ab; --rp-tinta: #202327; --rp-suave: #62676e; --rp-gris: #eeeeec; --rp-gris2: #e2e2df; --rp-tinte: #e6eefa;
+  padding: 0 56px 30px; max-width: 1680px; margin: 0 auto; font-family: "Archivo", "Segoe UI", system-ui, sans-serif; color: var(--rp-tinta); }
+
+/* arriba: título y filtros como píldoras */
+#inicio .inicio-titulo:has(.rep-filtros) { display: flex; align-items: center; gap: 12px 20px; flex-wrap: wrap; margin: 26px 0 8px; }
+#inicio .inicio-titulo:has(.rep-filtros) h2 { font: 800 clamp(30px, 2.6vw, 42px)/1.05 "Archivo", "Segoe UI", sans-serif; letter-spacing: -.035em; margin: 0; color: var(--rp-tinta); }
+#inicio .rep-filtros { gap: 4px; padding: 5px; border-radius: 99px; background: #fff; margin-left: 0; }
+#inicio .rep-filtros button { height: 34px; padding: 0 16px; border-radius: 99px; color: var(--rp-tinta); font: 600 13.5px "Archivo", sans-serif; }
+#inicio .rep-filtros button:hover:not(.activo) { background: var(--rp-gris); }
+#inicio .rep-filtros button.activo { background: var(--rp-tinta); color: #fff; box-shadow: none; }
+#inicio .inicio-cuerpo:has(.rep-lista) > .maq-intro { color: var(--rp-suave); font-size: 13.5px; line-height: 1.45; max-width: 110ch; margin: 0 0 18px; }
+
+/* cada reporte: tarjeta blanca; la gravedad sigue marcada con la raya de color a la izquierda */
+#inicio .rep-lista { gap: 12px; max-width: 1100px; }
+#inicio .rep-item { border: 0; border-left: 6px solid #d4d4d8; border-radius: 22px; padding: 20px 24px; box-shadow: none; }
+#inicio .rep-item.grav-frena { border-left-color: #f59e0b; }
+#inicio .rep-item.grav-bloquea { border-left-color: #dc2626; }
+#inicio .rep-item.est-resuelto { border-left-color: #22c55e; }
+#inicio .rep-cab { gap: 6px 12px; align-items: center; }
+#inicio .rep-titulo { font-size: 17px; font-weight: 800; letter-spacing: -.02em; }
+#inicio .rep-meta { color: var(--rp-suave); font-size: 13px; }
+#inicio .rep-grav { font-weight: 600; color: var(--rp-tinta); }
+#inicio .rep-estado { font-size: 12px; font-weight: 700; padding: 4px 11px; border-radius: 99px; }
+#inicio .rep-diseno { margin: 12px 0 6px; font-size: 13.5px; color: var(--rp-suave); gap: 10px; }
+#inicio .rep-diseno b { color: var(--rp-tinta); }
+#inicio .rep-diseno button { height: 34px; padding: 0 16px; border: 0; border-radius: 99px; background: var(--rp-azul); color: #fff; font: 600 13px "Archivo", sans-serif; box-shadow: none; }
+#inicio .rep-diseno button:hover:not(:disabled) { background: #00398f; }
+#inicio .rep-item > details > summary { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; margin-top: 6px; border-radius: 99px; background: var(--rp-gris); color: var(--rp-tinta); font-size: 13px; font-weight: 600; }
+#inicio .rep-item > details > summary:hover { background: var(--rp-gris2); }
+#inicio .rep-item h4 { margin: 16px 0 4px; font-size: 13px; font-weight: 800; color: var(--rp-tinta); text-transform: none; letter-spacing: -.01em; }
+#inicio .rep-texto { font-size: 14px; line-height: 1.5; }
+#inicio .rep-texto.vacio { color: var(--rp-suave); }
+#inicio .rep-img { border: 0; border-radius: 16px; background: var(--rp-tinte); max-height: 360px; }
+#inicio .rep-auto { margin-top: 14px; font-size: 13px; color: var(--rp-suave); background: #f6f6f4; border-radius: 14px; padding: 10px 14px; }
+#inicio .rep-auto summary { font-weight: 600; color: var(--rp-tinta); }
+#inicio .rep-auto pre { font: 12px/1.4 Consolas, "Cascadia Mono", monospace; }
+
+/* respuesta: estado, texto y Guardar */
+#inicio .rep-respuesta { grid-template-columns: 190px 1fr auto; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--rp-gris); }
+#inicio .rep-respuesta label { font-size: 12.5px; font-weight: 600; color: var(--rp-suave); gap: 5px; }
+#inicio .rep-respuesta select, #inicio .rep-respuesta textarea { border: 1.5px solid transparent; border-radius: 10px; background: var(--rp-gris); color: var(--rp-tinta); font: inherit; font-size: 13.5px; font-weight: 400; padding: 8px 10px; box-shadow: none; }
+#inicio .rep-respuesta select { height: 40px; }
+#inicio .rep-respuesta select:hover, #inicio .rep-respuesta textarea:hover { background: var(--rp-gris2); }
+#inicio .rep-respuesta select:focus, #inicio .rep-respuesta textarea:focus { outline: none; border-color: var(--rp-azul); background: #fff; }
+#inicio .rep-respuesta button { height: 40px; padding: 0 22px; border: 0; border-radius: 99px; background: var(--rp-tinta); color: #fff; font: 600 13.5px "Archivo", sans-serif; box-shadow: none; }
+#inicio .rep-respuesta button:hover:not(:disabled) { background: #3a3e44; }
+#inicio .rep-respuesta small { color: var(--rp-suave); }
+#inicio .rep-vacio, #inicio .rep-cargando { background: #fff; border: 0; border-radius: 22px; padding: 26px; color: var(--rp-suave); text-align: center; }
+
+/* ventana "⚑ Reportar problema" (en Inicio y en el diseño): mismos campos, letra y botones nuevos */
+.rep-form { font-family: "Archivo", "Segoe UI", system-ui, sans-serif; gap: 12px; }
+.rep-form h3 { font: 800 22px "Archivo", sans-serif; letter-spacing: -.02em; }
+.rep-form input[type=text], .rep-form textarea, .rep-form select { border: 1.5px solid transparent; border-radius: 10px; background: #eeeeec; padding: 9px 11px; }
+.rep-form input:focus, .rep-form textarea:focus, .rep-form select:focus { outline: none; border-color: #0044ab; background: #fff; }
+.rep-form label.rep-check input { accent-color: #0044ab; }
+.rep-mini { border: 0; border-radius: 12px; background: #e6eefa; }
+.rep-pie button { height: 40px; padding: 0 20px; border: 0; border-radius: 99px; background: #eeeeec; font: 600 13.5px "Archivo", sans-serif; }
+.rep-pie button:hover:not(:disabled) { background: #e2e2df; }
+.rep-pie button.primario { background: #0044ab; color: #fff; }
+.rep-pie button.primario:hover:not(:disabled) { background: #00398f; }
+
+@media (max-width: 960px) { #inicio .inicio-cuerpo:has(.rep-lista) { padding: 0 20px 22px; } #inicio .rep-respuesta { grid-template-columns: 1fr; } }

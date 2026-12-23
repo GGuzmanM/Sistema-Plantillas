@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Prueba · Reportes</title>
+<link rel="stylesheet" href="../app/estilo.css">
+<link rel="stylesheet" href="../app/tema.css">
+<link rel="stylesheet" href="../app/inicio.css">
+<link rel="stylesheet" href="../app/sesion.css">
+<link rel="stylesheet" href="../app/reportes.css">
+</head>
+<body class="en-inicio">
+<!-- Prueba de Inicio → Reportes (app/reportes.js) sin iniciar sesión: reportes de ejemplo (Caso A–C), nada se guarda
+     en la carpeta compartida. -->
+<div id="inicio"><div style="height:60px"></div><div class="inicio-cuerpo" id="cuerpo"></div></div>
+<button id="abrirVentana" style="position:fixed;right:16px;bottom:16px">Abrir ventana Reportar problema</button>
+<script type="module">
+import { pintarReportes, abrirVentanaReporte } from '../app/reportes.js';
+const c = Object.assign(document.createElement('canvas'), { width: 480, height: 300 }), g = c.getContext('2d');
+g.fillStyle = '#9ab8f0'; g.beginPath(); g.ellipse(180, 150, 60, 120, -0.6, 0, 7); g.fill(); g.beginPath(); g.ellipse(300, 150, 60, 120, -0.6, 0, 7); g.fill();
+const img = c.toDataURL();
+const ahora = Date.now(), d = h => new Date(ahora - h * 3600e3).toISOString();
+let lista = [
+  { id: 'r1', creado: d(2), autor: 'Ernesto', gravedad: 'frena', estado: 'nuevo', que: 'Mala generación del arco', pasos: '', solucion: '', imagen: true, modulo: '2. Diseño',
+    diseno: { paciente: 'Caso A', carpeta: 'Caso A/diseño 1', disenador: 'Ernesto' }, errores: [], acciones: [{ hora: d(2), texto: 'Abrió el diseño' }], pantalla: '1920×945', navegador: 'Chrome' },
+  { id: 'r2', creado: d(30), autor: 'Ernesto', gravedad: 'bloquea', estado: 'revision', que: 'Mal generado de plantilla con forma de muestra', pasos: 'Cargué la muestra y apreté Generar.', solucion: 'Que siga el borde de afuera.',
+    diseno: { paciente: 'Caso B', carpeta: 'Caso B/diseño 1', disenador: 'Ernesto' }, errores: [{ hora: d(30), tipo: 'error', texto: 'TypeError: ejemplo' }], acciones: [], pantalla: '1920×945', navegador: 'Chrome' },
+  { id: 'r3', creado: d(80), autor: 'Ernesto', gravedad: 'menor', estado: 'resuelto', que: 'El botón tapaba la vista', respuesta: 'Corregido.', respondido: d(70), errores: [], acciones: [] },
+];
+const op = { leer: async () => lista.map(x => ({ ...x })), guardar: async r => { lista = lista.map(x => x.id === r.id ? r : x); }, imagen: async () => img, alCambiar: () => {}, abrirDiseno: async () => alert('(prueba) abrir el diseño') };
+pintarReportes(document.getElementById('cuerpo'), op);
+document.getElementById('abrirVentana').onclick = () => abrirVentanaReporte({ guardar: async () => {}, modulo: () => 'Inicio', diseno: () => null });
+</script>
+</body>
+</html>

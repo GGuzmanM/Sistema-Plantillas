@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Maqueta · Estructura de máquinas</title>
+<link rel="stylesheet" href="../app/estilo.css">
+<link rel="stylesheet" href="../app/tema.css">
+<link rel="stylesheet" href="../app/inicio.css">
+<link rel="stylesheet" href="../app/sesion.css">
+<link rel="stylesheet" href="../app/impresion.css">
+<link rel="stylesheet" href="../app/maquinas.css">
+<style>
+  /* Maqueta de estructura (Ernesto, 2026-12-16): sin el módulo Máquinas en el menú; cada proceso (Fresado, Impresión)
+     tiene sus máquinas arriba y, en cada una, Preparar · En la máquina · Ajustes. Las pantallas son las REALES del
+     programa (mismos campos y parámetros); solo cambia dónde está cada cosa. */
+  #inicio .inicio-cuerpo { padding: 0 56px 30px; max-width: 1680px; margin: 0 auto; }
+  .mq-aviso { margin: 14px 0 0; padding: 10px 16px; border-radius: 14px; background: #fff3cd; color: #6b4e00; font: 13.5px/1.45 "Archivo", sans-serif; }
+  .mq-aviso b { font-weight: 800; }
+  .mq-maqs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 18px 0 0; font-family: "Archivo", sans-serif; }
+  .mq-maqs .sep { width: 1px; height: 26px; background: #d6d6d2; margin: 0 6px; }
+  .mq-maqs small { color: #62676e; font-size: 12.5px; margin-right: 2px; }
+  .mq-pest { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 0; padding: 6px; background: #fff; border-radius: 99px; width: fit-content; }
+  .mq-pest button { height: 34px; padding: 0 18px; border: 0; border-radius: 99px; background: none; color: #202327; font: 600 13.5px "Archivo", sans-serif; cursor: pointer; }
+  .mq-pest button:hover:not(.si) { background: #eeeeec; }
+  .mq-pest button.si { background: #202327; color: #fff; }
+  .mq-nota { margin: 22px 0 0; padding: 22px 24px; border-radius: 22px; background: #fff; font: 14.5px/1.5 "Archivo", sans-serif; color: #202327; max-width: 80ch; }
+  .mq-nota h3 { margin: 0 0 6px; font: 800 20px "Archivo", sans-serif; letter-spacing: -.02em; }
+  #inicio .inicio-barra { display: flex; align-items: center; }
+  #inicio .inicio-nav button[disabled] { opacity: .45; cursor: default; }
+  #mqCont > .inicio-titulo:first-child, #mqCont > div > .inicio-titulo:first-child { margin-top: 18px; }
+</style>
+</head>
+<body class="en-inicio">
+<div id="inicio">
+  <div class="inicio-barra">
+    <b class="marca">limablue plantillas</b>
+    <nav class="inicio-nav" id="mqNav">
+      <button disabled title="Igual que ahora">Inicio</button>
+      <button disabled title="Igual que ahora">Pacientes</button>
+      <button disabled title="Igual que ahora">Biblioteca</button>
+      <button data-proc="fresado">Fresado</button>
+      <button data-proc="impresion">Impresión</button>
+      <button disabled title="Igual que ahora">Reportes</button>
+      <button disabled title="Igual que ahora">Usuarios</button>
+      <button disabled title="Igual que ahora">Primeros pasos</button>
+    </nav>
+  </div>
+  <div class="inicio-cuerpo">
+    <p class="mq-aviso"><b>Maqueta de estructura.</b> "Máquinas" ya no está en el menú: sus ajustes van dentro de Fresado e Impresión,
+      junto a cada máquina. Las pantallas son las reales, con los mismos parámetros; aquí usan valores de fábrica y pacientes de
+      ejemplo (Caso A–C), y nada se guarda en la carpeta compartida.</p>
+    <div class="mq-maqs" id="mqMaqs"></div>
+    <div class="mq-pest" id="mqPest" role="tablist"></div>
+    <div id="mqCont"></div>
+  </div>
+</div>
+<script type="module">
+import { pintarImpresion, soltarImpresion } from '../app/impresion.js';
+import { pintarEnMaquina, soltarEnMaquina } from '../app/enMaquina.js';
+import { pintarFuse, soltarFuse } from '../app/fuse.js';
+import { pintarFresado } from '../app/fresado.js';
+import { pintarAlarsis, soltarAlarsis } from '../app/alarsis.js';
+import { pintarMaquinas, listaMaquinas } from '../app/maquinas.js';
+
+// ---- datos de ejemplo (sintéticos) ----
+const aB64 = a => { const b = new Uint8Array(a.buffer); let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); };
+function forma(largo, ancho, lado) {
+  const ns = 64, nr = 8, n = ns * nr, x = new Float32Array(n), y = new Float32Array(n), z = new Float32Array(n), zb = new Float32Array(n);
+  for (let i = 0; i < ns; i++) {
+    const t = i / ns * 2 * Math.PI, v = (1 - Math.cos(t)) / 2, w = ancho * (0.62 + 0.38 * Math.sin(Math.PI * Math.min(1, v * 1.15))) / 2;
+    for (let k = 0; k < nr; k++) {
+      const f = 1 - k / (nr - 1), j = i * nr + k;
+      x[j] = Math.sin(t) * w * f * (lado === 'izq' ? 1 : -1); y[j] = largo / 2 + (v - 0.5) * largo * (0.98 * f + 0.02);
+      const u = y[j] / largo, interno = Math.max(0, x[j] * (lado === 'izq' ? 1 : -1)) / (ancho / 2);
+      zb[j] = 0; z[j] = 2.5 + 8 * Math.exp(-(((u - 0.4) / 0.13) ** 2)) * interno + 4 * Math.max(0, 0.25 - u) * 4 * (1 - f * 0.3);
+    }
+  }
+  return { ns, nr, x: aB64(x), y: aB64(y), z: aB64(z), zb: aB64(zb) };
+}
+const mats = [{ id: 'class_tpu', nombre: 'Class TPU' }, { id: 'glam_tpu', nombre: 'Glam TPU' }, { id: 'resina_3d', nombre: '3D' }];
+const cola = [['Caso A', 255, 92, 0], ['Caso B', 240, 88, 1], ['Caso C', 270, 98, 2]].map(([paciente, largo, ancho, m], i) => ({
+  id: 'demo' + i, enviado: '1', creado: String(i), estado: 'pendiente', pies: 'ambos', paciente, largo, talla: 'L ' + largo, material: mats[m],
+  izq: forma(largo, ancho, 'izq'), der: forma(largo, ancho, 'der') }));
+let datosMaq = null;   // ajustes: solo en esta página (valores de fábrica al abrir)
+const ajustes = (tipos, titulo) => c => pintarMaquinas(c, { datos: () => datosMaq, guardar: async d => { datosMaq = d; }, tipos, titulo });
+const nota = (tit, txt) => c => { c.innerHTML = `<div class="mq-nota"><h3>${tit}</h3><p>${txt}</p></div>`; };
+
+// ---- la estructura propuesta ----
+const PROC = {
+  fresado: { maquinas: [
+      { id: 'vx1r', nombre: 'Sensor Medica VX1R', pest: {
+        preparar: ['Preparar', c => pintarFresado(c, { leerCola: async () => [], guardarEnCola: async () => {}, quitarDeCola: async () => {}, guardarGcode: async () => {}, maquinas: () => listaMaquinas(datosMaq), carpeta: () => '(maqueta)' })],
+        ajustes: ['Ajustes', ajustes(['mesas'], 'Ajustes · VX1R')] } },
+      { id: 'alarsis', nombre: 'Alarsis FH250 · 2 caras', demo: true, pest: {
+        preparar: ['Preparar', c => pintarAlarsis(c)],
+        ajustes: ['Ajustes', nota('Ajustes · Alarsis FH250', 'Todavía no tiene ajustes propios: la Alarsis es una maqueta. Cuando tenga su G-code real, su perfil irá aquí, igual que el de la VX1R.')] } },
+    ], comunes: [{ id: 'matEva', nombre: 'Materiales EVA', pest: { ajustes: ['Materiales', ajustes(['materiales'], 'Materiales EVA')] } }] },
+  impresion: { maquinas: [
+      { id: 'cinta', nombre: 'Cinta PodoTec3D', pest: {
+        preparar: ['Preparar', c => pintarImpresion(c, { leerCola: async () => cola, guardarEnCola: async () => {}, quitarDeCola: async () => {}, guardarGcode: async () => {}, maquinas: () => listaMaquinas(datosMaq), carpeta: () => '(maqueta)' })],
+        maquina: ['En la máquina', c => pintarEnMaquina(c)],
+        ajustes: ['Ajustes', ajustes(['cintas'], 'Ajustes · impresora de cinta')] } },
+      { id: 'fuse', nombre: 'Fuse 1', demo: true, pest: {
+        preparar: ['Preparar', c => pintarFuse(c, { leerCola: async () => cola, leerLotes: async () => [], guardarLote: async () => 'maqueta', marcarLote: async () => {}, usuario: () => 'maqueta' }, 'preparar')],
+        maquina: ['En la máquina', c => pintarFuse(c, { leerCola: async () => cola, leerLotes: async () => [], guardarLote: async () => 'maqueta', marcarLote: async () => {}, usuario: () => 'maqueta' }, 'maquina')] } },
+      { id: 'bambu', nombre: 'Bambu Lab H2D', pest: {
+        ajustes: ['Ajustes', ajustes(['impresoras'], 'Ajustes · Bambu Lab H2D')] } },
+    ], comunes: [{ id: 'mat3d', nombre: 'Materiales impresión 3D', pest: { ajustes: ['Materiales', ajustes(['resinas'], 'Materiales impresión 3D')] } }] },
+};
+const E = { proc: 'impresion', maq: { fresado: 'vx1r', impresion: 'cinta' }, pest: {} };
+
+function pintar() {
+  soltarImpresion(); soltarEnMaquina(); soltarFuse(); soltarAlarsis();
+  const P = PROC[E.proc], todas = [...P.maquinas, ...P.comunes];
+  const m = todas.find(x => x.id === E.maq[E.proc]) ?? todas[0];
+  const claves = Object.keys(m.pest); if (!claves.includes(E.pest[m.id])) E.pest[m.id] = claves[0];
+  document.querySelectorAll('#mqNav [data-proc]').forEach(b => b.classList.toggle('activo', b.dataset.proc === E.proc));
+  const chip = x => `<button class="pil mini ${x.id === m.id ? 'si' : 'gris'}" data-maq="${x.id}">${x.nombre}${x.demo ? ' · demo' : ''}</button>`;
+  document.getElementById('mqMaqs').innerHTML = `<small>Máquina:</small>${P.maquinas.map(chip).join('')}<span class="sep"></span>${P.comunes.map(chip).join('')}`;
+  document.getElementById('mqPest').innerHTML = claves.map(k => `<button role="tab" class="${E.pest[m.id] === k ? 'si' : ''}" data-pest="${k}">${m.pest[k][0]}</button>`).join('');
+  document.getElementById('mqPest').hidden = claves.length < 2;
+  const cont = document.getElementById('mqCont'); cont.innerHTML = '';
+  m.pest[E.pest[m.id]][1](cont);
+  document.querySelectorAll('#mqMaqs [data-maq]').forEach(b => b.onclick = () => { E.maq[E.proc] = b.dataset.maq; pintar(); });
+  document.querySelectorAll('#mqPest [data-pest]').forEach(b => b.onclick = () => { E.pest[m.id] = b.dataset.pest; pintar(); });
+}
+document.querySelectorAll('#mqNav [data-proc]').forEach(b => b.onclick = () => { E.proc = b.dataset.proc; pintar(); });
+pintar();
+</script>
+</body>
+</html>

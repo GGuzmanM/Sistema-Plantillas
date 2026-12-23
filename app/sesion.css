@@ -76,3 +76,147 @@ table.permisos input:disabled { cursor: default; }
 #inicio .usuario-menu .usu-rol { padding: 8px 12px 10px; font-size: 12px; color: var(--lb-suave); border-bottom: 1px solid var(--lb-gris); margin-bottom: 4px; }
 #inicio .usuario-menu[hidden] { display: none; }
 @media (max-width: 1080px) { #inicio .pac.usu { grid-template-columns: 1fr; } #inicio .pac.usu .fin { justify-content: flex-start; } }
+
+/* búsqueda en todos los diseñadores (2026-12-15): cada resultado dice de quién es */
+#inicio .pac.con-quien { grid-template-columns: minmax(170px, 1.1fr) minmax(0, 2fr) 230px auto; }
+#inicio .pac .quien { display: inline-block; background: var(--lb-tinte); color: var(--lb-azul); font-weight: 700; border-radius: 99px; padding: 3px 10px; margin-right: 8px; font-size: 12px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; white-space: nowrap; }
+@media (max-width: 1080px) { #inicio .pac.con-quien { grid-template-columns: 1fr; } }
+
+/* impresora de cinta en vivo (2026-12-15, app/enMaquina.js): aviso en las barras y panel "En la máquina" */
+.aviso-maquina:empty { display: none; }
+.maq-aviso { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 14px; border: 0; border-radius: 99px; background: #eef2f8; color: #202327; font: 600 13px "Archivo", "Segoe UI", system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
+.maq-aviso[hidden] { display: none; }
+.maq-aviso i { width: 8px; height: 8px; border-radius: 50%; background: #9aa0a6; flex: none; }
+.maq-aviso.si i { background: #0044ab; animation: maq-latido 1.6s ease-in-out infinite; }
+.maq-aviso.pausa i { background: #e0a100; } .maq-aviso.mal i { background: #b3261e; } .maq-aviso.libre i { background: #39a96b; }
+.maq-aviso:hover { background: #e6eefa; }
+@keyframes maq-latido { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .maq-aviso.si i { animation: none; } }
+#inicio .imp-partes { display: flex; gap: 8px; padding: 18px 56px 0; max-width: 1680px; margin: 0 auto; }
+#inicio .maq-vivo { display: grid; gap: 18px; padding: 18px 56px 40px; max-width: 1680px; margin: 0 auto; }
+#inicio .maq-tarjeta { background: #fff; border-radius: 22px; padding: 26px 30px; box-shadow: 0 1px 0 rgba(16,24,40,.04); min-width: 0; }
+#inicio .maq-tarjeta h3 { margin: 0 0 14px; font-size: 16px; font-weight: 700; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+#inicio .maq-cab { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+#inicio .maq-trabajo { font-size: 18px; overflow-wrap: anywhere; }
+#inicio .maq-estado { display: inline-flex; align-items: center; gap: 8px; border-radius: 99px; padding: 5px 12px; font-size: 13px; font-weight: 700; background: var(--lb-gris); }
+#inicio .maq-estado i { width: 8px; height: 8px; border-radius: 50%; background: #39a96b; }
+#inicio .maq-estado.si { background: var(--lb-tinte); color: var(--lb-azul); } #inicio .maq-estado.si i { background: var(--lb-azul); animation: maq-latido 1.6s ease-in-out infinite; }
+#inicio .maq-estado.pausa i { background: #e0a100; } #inicio .maq-estado.mal i { background: #b3261e; }
+#inicio .maq-numeros { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+#inicio .maq-numeros.seis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+#inicio .maq-numeros div { display: grid; gap: 2px; align-content: start; }
+#inicio .bb-dato { width: 84px; height: 32px; border: 1px solid #d8dde4; border-radius: 10px; padding: 0 8px; font: inherit; }
+#inicio .maq-numeros strong { font-family: var(--lb-fina); font-weight: 400; font-size: clamp(26px, 2.6vw, 42px); letter-spacing: -.03em; line-height: 1.05; }
+#inicio .maq-numeros div:first-child strong { font-family: var(--lb-gruesa); font-weight: 850; color: var(--lb-azul); }
+#inicio .maq-numeros span { font-size: 13px; color: var(--lb-suave); }
+#inicio .maq-barra { height: 12px; border-radius: 99px; background: var(--lb-gris); overflow: hidden; margin-bottom: 10px; }
+#inicio .maq-barra i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--lb-azul), var(--lb-claro)); transition: width .6s; }
+#inicio .maq-fila { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+#inicio .maq-temp { display: grid; grid-template-columns: 90px 110px 1fr; align-items: center; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--lb-gris); }
+#inicio .maq-temp strong { font-size: 20px; }
+#inicio .maq-temp svg { grid-column: 1 / -1; width: 100%; height: 40px; }
+#inicio .maq-temp polyline { fill: none; stroke: var(--lb-claro); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+#inicio .maq-cam img { width: 100%; border-radius: 14px; background: var(--lb-gris); aspect-ratio: 4 / 3; object-fit: cover; }
+#inicio .maq-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
+#inicio .maq-tabla th { text-align: left; font-size: 12px; color: var(--lb-suave); text-transform: uppercase; letter-spacing: .04em; padding: 6px 8px; }
+#inicio .maq-tabla td { padding: 9px 8px; border-top: 1px solid var(--lb-gris); overflow-wrap: anywhere; }
+#inicio .maq-sin { background: #fff; border-radius: 22px; padding: 30px; } #inicio .maq-sin p { margin: 6px 0 0; color: var(--lb-suave); }
+/* impresora: pestañas y controles (15/12) */
+#inicio .maq-pest { display: flex; gap: 6px; flex-wrap: wrap; }
+#inicio .maq-pest button { height: 36px; padding: 0 16px; border: 0; border-radius: 99px; background: #fff; color: var(--lb-suave); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+#inicio .maq-pest button.si { background: #202327; color: #fff; }
+#maqCuerpo { display: grid; gap: 18px; }
+#inicio .maq-acciones { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--lb-gris); }
+#inicio .maq-acciones [hidden] { display: none; }
+#inicio .maq-int { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; margin-left: 6px; }
+#inicio .maq-emergencia { margin-left: auto; background: #b3261e; color: #fff; }
+#inicio .maq-emergencia:hover { background: #8f1e18; }
+#inicio .maq-acc { white-space: nowrap; text-align: right; }
+#inicio .maq-acc .pil { margin-left: 4px; }
+#inicio .maq-copias { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; }
+#inicio .maq-copias .pil.mini { width: 32px; padding: 0; justify-content: center; }
+#inicio .maq-ctrl { display: grid; grid-template-columns: 90px minmax(110px, 1fr) 80px auto auto auto; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--lb-gris); font-size: 14px; }
+#inicio .maq-ctrl input, #inicio .maq-mandar input, #inicio .maq-subir select { height: 32px; border: 1px solid #d8dde4; border-radius: 10px; padding: 0 10px; font: inherit; min-width: 0; }
+#inicio .maq-ctrl.solo { display: flex; } #inicio .maq-ctrl.solo span { width: 90px; }
+/* flechas y pasos de Control, como en Repetier (19/12) */
+#inicio .maq-pos { display: flex; justify-content: space-between; gap: 12px; max-width: 420px; border: 1px solid var(--lb-gris); border-radius: 12px; padding: 10px 16px; font-size: 14px; color: var(--lb-suave); }
+#inicio .maq-pos b { font-size: 17px; color: #202327; margin-left: 6px; font-variant-numeric: tabular-nums; }
+#inicio .maq-flechas { display: flex; gap: 48px; margin: 18px 0; }
+#inicio .maq-cruz { display: grid; grid-template: ". u ." 48px "l c r" 48px ". d ." 48px / 48px 48px 48px; gap: 8px; }
+#inicio .maq-ejez { display: grid; grid-template-rows: repeat(3, 48px); gap: 8px; justify-items: center; }
+#inicio .maq-cruz .f-arriba { grid-area: u; } #inicio .maq-cruz .f-izq { grid-area: l; } #inicio .maq-cruz .f-der { grid-area: r; } #inicio .maq-cruz .f-abajo { grid-area: d; }
+#inicio .maq-cruz span, #inicio .maq-ejez span { display: grid; place-items: center; font-size: 14px; white-space: nowrap; } #inicio .maq-cruz span { grid-area: c; }
+#inicio .maq-flecha { width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid #d8dde4; border-radius: 12px; background: #fff; color: #202327; cursor: pointer; padding: 0; }
+#inicio .maq-flecha svg { width: 22px; height: 22px; }
+#inicio .maq-flecha:hover:not(:disabled) { border-color: var(--lb-azul); color: var(--lb-azul); }
+#inicio .maq-flecha:active:not(:disabled) { background: var(--lb-azul); color: #fff; }
+#inicio .maq-flecha:disabled { opacity: .35; cursor: default; }
+#inicio .maq-ext { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+#inicio .maq-ext label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+#inicio .maq-ext input { width: 90px; height: 40px; border: 1px solid #d8dde4; border-radius: 10px; padding: 0 10px; font: inherit; }
+#inicio .maq-leyenda svg { width: 14px; height: 14px; vertical-align: -2px; }
+#inicio .maq-pasotxt { margin: 14px 0 6px; }
+#inicio .maq-pasos { display: flex; max-width: 420px; border: 1px solid #d8dde4; border-radius: 12px; overflow: hidden; }
+#inicio .maq-pasos button { flex: 1; height: 40px; border: 0; border-left: 1px solid #d8dde4; background: #fff; font: inherit; font-size: 14px; cursor: pointer; }
+#inicio .maq-pasos button:first-child { border-left: 0; }
+#inicio .maq-pasos button.si { background: var(--lb-azul); color: #fff; font-weight: 700; }
+#inicio .pil:disabled { opacity: .45; cursor: not-allowed; }
+#inicio .maq-consola { height: 360px; overflow: auto; background: #14171a; color: #d7dde3; border-radius: 14px; padding: 12px 14px; font: 12.5px/1.55 Consolas, "Cascadia Mono", monospace; }
+#inicio .maq-consola span { color: #7d8792; margin-right: 10px; }
+#inicio .maq-consola .cs-enviado { color: #8fb8ff; } #inicio .maq-consola .cs-error { color: #ff9b93; }
+#inicio .maq-mandar { display: flex; gap: 8px; margin-top: 12px; } #inicio .maq-mandar input { flex: 1; font-family: Consolas, monospace; }
+#inicio .maq-subir { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+#inicio #grVideo { width: 100%; max-height: 520px; margin-top: 14px; border-radius: 14px; background: #000; }
+/* impresora: avisos, historial, mantenimiento (15/12 tarde) */
+#inicio .maq-arriba { display: flex; gap: 12px 20px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+#inicio .maq-pref { display: flex; gap: 14px; align-items: center; font-size: 13px; color: var(--lb-suave); flex-wrap: wrap; }
+#inicio .maq-pref label { display: inline-flex; gap: 6px; align-items: center; color: #202327; }
+.maq-demo { font-style: normal; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; background: #fff3cd; color: #7a5a00; border-radius: 99px; padding: 2px 7px; vertical-align: 2px; }
+#inicio .maq-etq { display: inline-block; border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 700; background: var(--lb-gris); }
+#inicio .maq-etq.terminada, #inicio .maq-etq.bien { background: #e3f4ea; color: #1d6b40; }
+#inicio .maq-etq.cancelada, #inicio .maq-etq.mal { background: #fdeceb; color: #b3261e; }
+#inicio .maq-etq.ojo { background: #fff3cd; color: #7a5a00; }
+#inicio .maq-meses { display: grid; grid-template-columns: repeat(12, 1fr); gap: 8px; height: 130px; align-items: end; margin-top: 14px; }
+#inicio .maq-meses div { display: grid; grid-template-rows: 1fr auto; height: 100%; gap: 4px; text-align: center; }
+#inicio .maq-meses i { align-self: end; display: block; background: var(--lb-claro); border-radius: 6px 6px 2px 2px; min-height: 2px; }
+#inicio .maq-meses span { font-size: 12px; color: var(--lb-suave); }
+#inicio .fu-mt-bot { display: flex; gap: 6px; justify-content: flex-end; }
+#inicio .maq-mt { display: grid; gap: 6px; min-width: 160px; font-size: 13px; }
+#inicio .maq-barra.chica { height: 8px; margin: 0; }
+#inicio .maq-barra.chica.ojo i { background: #e0a100; } #inicio .maq-barra.chica.mal i { background: #b3261e; } #inicio .maq-barra.chica.bien i { background: #39a96b; }
+#maqAvisos { position: fixed; right: 18px; bottom: 18px; z-index: 9999; display: grid; gap: 10px; width: min(380px, calc(100vw - 36px)); }
+.maq-toast { position: relative; display: grid; gap: 2px; padding: 14px 40px 14px 16px; border-radius: 16px; background: #fff; color: #202327; box-shadow: 0 10px 30px rgba(16,24,40,.18); border-left: 6px solid #0044ab; font: 14px "Archivo", "Segoe UI", system-ui, sans-serif; }
+.maq-toast.bien { border-left-color: #39a96b; } .maq-toast.mal { border-left-color: #b3261e; } .maq-toast.ojo { border-left-color: #e0a100; }
+.maq-toast span { overflow-wrap: anywhere; } .maq-toast small { color: #6b7280; }
+.maq-toast button { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: none; font-size: 18px; cursor: pointer; color: #6b7280; }
+.maq-toast button:hover { background: #f1f3f6; }
+@media (max-width: 960px) { #inicio .maq-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); } #inicio .maq-ctrl { grid-template-columns: 80px 1fr 70px auto; } #inicio .maq-emergencia { margin-left: 0; } #inicio .maq-vivo, #inicio .imp-partes { padding-left: 20px; padding-right: 20px; } }
+
+/* Fuse 1+: avisos, seguimiento de lotes y fallas (2026-12-23) */
+#inicio .fu-avisos, #inicio #fuCuerpo > .maq-tarjeta + .maq-tarjeta, #inicio .fu-listos { margin-top: 18px; }
+#inicio .fu-lote-cab { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 20px; margin-bottom: 12px; }
+#inicio .fu-lote-cab h3 { margin: 0 0 4px; }
+#inicio .fu-lista { list-style: none; margin: 0 0 12px; padding: 0; }
+#inicio .fu-lista li { display: grid; grid-template-columns: 170px 1fr; gap: 14px; padding: 10px 0 10px 14px; border-left: 3px solid #9aa0a6; margin-bottom: 8px; }
+#inicio .fu-lista li.bien { border-color: #39a96b; } #inicio .fu-lista li.mal { border-color: #b3261e; } #inicio .fu-lista li.ojo { border-color: #e0a100; } #inicio .fu-lista li.info { border-color: #0044ab; }
+#inicio .fu-lista time { font-size: 13px; color: var(--lb-suave); }
+#inicio .fu-pasos { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#inicio .fu-pasos > i { color: #9aa0a6; font-style: normal; }
+#inicio #fvEstado .maq-vivo { padding: 0; margin: 0; max-width: none; }
+#inicio .fu-paso { display: grid; gap: 1px; min-width: 190px; height: auto; min-height: 0; line-height: 1.35; padding: 8px 14px; border: 1px solid #d5dae1; border-radius: 12px; background: #fff; color: #202327; text-align: left; font: inherit; cursor: pointer; }
+#inicio .fu-paso b { font-size: 14px; } #inicio .fu-paso small { font-size: 12px; color: #5f6368; }
+#inicio .fu-paso.hecho { background: #e3f4ea; border-color: #a9d9bd; } #inicio .fu-paso.hecho b { color: #1d6b40; }
+#inicio .fu-paso:hover:not(:disabled) { border-color: #0044ab; } #inicio .fu-paso:disabled { cursor: default; } #inicio .fu-paso:focus-visible { outline: 2px solid #0044ab; outline-offset: 2px; }
+#inicio .fu-pac { margin-top: 12px; } #inicio .fu-todos { display: flex; gap: 8px; margin-top: 12px; } #inicio .fu-mal { color: #b3261e; }
+#inicio .fu-listos summary { cursor: pointer; font-weight: 700; padding: 8px 4px; } #inicio .fu-listos .maq-tarjeta { margin-top: 12px; }
+.fu-dialogo { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 26px 30px; border: 0; border-radius: 22px; color: #202327; background: #fff; }
+.fu-dialogo::backdrop { background: rgba(16,24,40,.45); }
+.fu-dialogo form { display: grid; gap: 14px; } .fu-dialogo h3, .fu-dialogo p { margin: 0; } .fu-dialogo form > label { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
+.fu-dialogo :is(select, textarea) { width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid #c9ced6; border-radius: 10px; background: #fff; color: inherit; font: 400 14px inherit; font-family: inherit; }
+.fu-dialogo fieldset { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0; padding: 10px 14px; border: 1px solid #c9ced6; border-radius: 10px; font-size: 14px; } .fu-dialogo legend { font-weight: 600; }
+.fu-dialogo img { max-width: 100%; max-height: 220px; border-radius: 10px; } .fu-dialogo-bot { display: flex; justify-content: flex-end; gap: 10px; }
+#inicio .fu-mapa { display: block; width: min(300px, 100%); margin: 0 auto; } #inicio .fu-mapa rect { fill: #f3f5f8; stroke: #9aa0a6; } #inicio .fu-mapa .centro { fill: none; stroke-dasharray: 3 3; stroke-width: .7; } #inicio .fu-mapa circle { stroke: #fff; stroke-width: 1; }
+#inicio .fu-leyenda { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; font-size: 13px; } #inicio .fu-leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+#inicio .fu-fallas { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 18px; } #inicio .fu-fallas article { display: grid; grid-template-columns: 120px 1fr; gap: 14px; align-items: start; } #inicio .fu-fallas p { margin: 6px 0; }
+#inicio .fu-foto { width: 120px; height: 120px; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: #eef0f3; cursor: zoom-in; } #inicio .fu-foto img { width: 100%; height: 100%; object-fit: cover; } #inicio .fu-foto.nada { display: grid; place-items: center; cursor: default; color: #5f6368; font-size: 13px; }
+@media (max-width: 720px) { #inicio .fu-lista li { grid-template-columns: 1fr; gap: 2px; } #inicio .fu-fallas { grid-template-columns: 1fr; } }

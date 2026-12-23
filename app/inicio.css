@@ -25,6 +25,8 @@
 #inicio .inicio-nav { gap: 2px; margin: 0 auto; }
 #inicio .inicio-nav button { height: 36px; padding: 0 14px; border: 0; border-radius: 10px; font-size: 14px; font-weight: 500; color: var(--lb-tinta); white-space: nowrap; }
 #inicio .inicio-nav button:hover { background: var(--lb-gris); }
+#inicio .inicio-nav .nav-guia { display: inline-flex; align-items: center; height: 36px; padding: 0 14px; border-radius: 10px; font-size: 14px; font-weight: 500; color: var(--lb-tinta); text-decoration: none; white-space: nowrap; }
+#inicio .inicio-nav .nav-guia:hover { background: var(--lb-gris); }
 #inicio .inicio-nav button.activo { background: var(--lb-gris); font-weight: 700; }
 #inicio .inicio-barra .reportar { height: 36px; margin: 0; border: 0; background: transparent; border-radius: 10px; }
 #inicio .inicio-barra .reportar:hover { background: #fff1e6; }
@@ -70,6 +72,10 @@
 #inicio .lb .buscar, #inicio .lb .campo-nombre { height: 42px; border-radius: 99px; border: 0; background: #fff; color: var(--lb-tinta); padding: 0 20px; width: 250px; font: inherit; }
 #inicio .bloque > .bloque-cab .buscar { background: var(--lb-gris); }
 #inicio .cambiar { display: flex; gap: 8px; flex-wrap: wrap; margin: -6px 0 20px; }
+/* Pacientes: filtro por material (2026-12-21) */
+#inicio .filtro-mat { align-items: center; margin: 0 0 16px; } #inicio .filtro-mat[hidden], #inicio .chip[hidden] { display: none; }
+#inicio .filtro-mat .nota { margin: 0 4px 0 0; }
+#inicio .filtro-mat .pil { gap: 7px; } #inicio .filtro-mat small { font-size: 12px; font-weight: 500; opacity: .65; }
 /* menú de opciones (⋯) de una fila o una tarjeta */
 #inicio .menu { position: relative; z-index: 2; }
 #inicio .menu[open] { z-index: 6; }
@@ -138,7 +144,7 @@
 #inicio .lb .ficha.usada .estrella { color: rgba(255,255,255,.5); } #inicio .lb .ficha.usada .estrella.si { color: #ffd166; } #inicio .ficha.usada .menu summary:hover { background: rgba(255,255,255,.18); }
 #inicio .lb .bib-tipo { font-weight: 800; font-size: 19px; letter-spacing: -.03em; margin: 30px 0 14px; } #inicio .lb .bib-tipo:first-of-type { margin-top: 0; } #inicio .bib-tipo small { font-weight: 400; font-size: 13px; letter-spacing: 0; color: var(--lb-suave); }
 
-@media (max-width: 1240px) { #inicio .bento { grid-template-columns: repeat(4, minmax(0, 1fr)); } #inicio .inicio-nav button { padding: 0 10px; } }
+@media (max-width: 1240px) { #inicio .bento { grid-template-columns: repeat(4, minmax(0, 1fr)); } #inicio .inicio-nav button, #inicio .inicio-nav .nav-guia { padding: 0 10px; } }
 @media (max-width: 1080px) {
   #inicio .inicio-barra { height: auto; flex-wrap: wrap; padding: 14px 18px 8px; } #inicio .marca { margin-right: auto; }
   #inicio .inicio-nav { order: 9; width: 100%; margin: 0; overflow-x: auto; scrollbar-width: thin; }

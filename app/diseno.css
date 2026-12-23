@@ -1,0 +1,172 @@
+/* Pantalla de diseño nueva (Ernesto, 2026-12-16), como la maqueta "Un submódulo a la vez": panel azul a la izquierda
+   con un submódulo a la vez, 3D a la derecha. Todo va dentro de body.nd (lo pone diseno.js); la pantalla de antes
+   está en app_borrador/. */
+body.nd { --nd-azul: #0044ab; --nd-claro: #d3e3fb; --nd-linea: rgba(255,255,255,.22); --nd-campo: rgba(255,255,255,.14); }
+body.nd main { grid-template-columns: minmax(440px, 38%) minmax(0, 1fr); }
+
+/* arriba: los módulos en la barra */
+body.nd header .modulos { position: static; display: inline-flex; gap: 2px; margin: 0 6px; padding: 3px; background: #efefec; border: 0; border-radius: 12px; box-shadow: none; }
+body.nd header .modulos button { height: 32px; padding: 0 14px; border: 0; border-radius: 9px; background: none; box-shadow: none; color: #3c3c43; font-weight: 600; font-size: 14px; }
+body.nd header .modulos button:hover:not(.activo) { background: rgba(255,255,255,.7); }
+body.nd header .modulos button.activo { background: #fff; color: var(--nd-azul); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+body.nd #notaModulo { display: none; }
+
+/* la columna azul: panel con scroll y pie fijo */
+body.nd .nd-col { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; background: var(--nd-azul); color: #fff; }
+body.nd main > .nd-col > aside { background: none; border: 0; padding: 18px clamp(20px, 2.4vw, 40px) 24px; color: #fff; min-height: 0; overflow: auto; scrollbar-color: rgba(255,255,255,.4) transparent; }
+body.nd .nd-subs { position: sticky; top: -18px; z-index: 6; display: flex; align-items: flex-start; gap: 12px; margin: -18px -8px 0; padding: 14px 8px 12px; background: var(--nd-azul); border-bottom: 1px solid var(--nd-linea); }
+body.nd .nd-subs [role=tablist] { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+body.nd .nd-subs [role=tab] { height: 34px; border: 0; background: none; color: var(--nd-claro); padding: 0 14px; border-radius: 99px; font-size: 14px; font-weight: 600; box-shadow: none; }
+body.nd .nd-subs [role=tab]:hover { background: rgba(255,255,255,.12); color: #fff; }
+body.nd .nd-subs [role=tab][aria-selected=true] { background: #fff; color: var(--nd-azul); }
+body.nd .nd-todo { display: flex; align-items: center; gap: 7px; height: 34px; color: var(--nd-claro); font-size: 13.5px; white-space: nowrap; cursor: pointer; }
+body.nd .nd-todo input { accent-color: #fff; width: 16px; height: 16px; margin: 0; }
+body.nd .nd-titulo { margin: 22px 0 6px; } body.nd .nd-titulo[hidden] { display: none; }
+body.nd .nd-titulo h2 { font: 800 clamp(30px, 2.6vw, 42px)/1.05 "Archivo", "Segoe UI", sans-serif; letter-spacing: -.035em; color: #fff; margin: 0; }
+body.nd .nd-titulo p { margin: 8px 0 0; color: var(--nd-claro); font-size: 15px; max-width: 48ch; }
+body.nd .nd-pie { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px clamp(20px, 2.4vw, 40px); border-top: 1px solid var(--nd-linea); }
+body.nd .nd-pie button { height: 48px; border: 0; background: none; color: #fff; font-size: 16px; padding: 0 12px; box-shadow: none; }
+body.nd .nd-pie button[hidden] { display: inline-block; visibility: hidden; }
+body.nd .nd-pie .nd-sig { background: #fff; color: var(--nd-azul); font-weight: 700; padding: 0 28px; border-radius: 99px; }
+body.nd .nd-pie .nd-sig:hover { background: #eef4ff; }
+
+/* las secciones: sin caja, el título va grande arriba */
+body.nd aside section { background: none !important; border: 0 !important; box-shadow: none !important; padding: 10px 0 4px !important; margin: 0 !important; color: #fff; }
+body.nd aside section.nd-fuera { display: none !important; }
+body.nd aside section > h2 { display: none; }
+body.nd aside.nd-vertodo section > h2 { display: block; background: none; border: 0; margin: 18px 0 6px; padding: 0; }
+body.nd aside.nd-vertodo section + section { border-top: 1px solid var(--nd-linea) !important; margin-top: 18px !important; }
+body.nd aside.nd-vertodo section > h2 .plegar { pointer-events: none; font: 800 26px/1.1 "Archivo", sans-serif; letter-spacing: -.03em; color: #fff; padding: 0; background: none; }
+body.nd aside.nd-vertodo section > h2 .flecha, body.nd aside.nd-vertodo section > h2 .resumen { display: none; }
+body.nd aside section h3, body.nd aside section h3.subtitulo { color: #fff; font-size: 14px; font-weight: 700; text-transform: none; letter-spacing: 0; margin: 18px 0 10px; border-top: 0; padding-top: 0; }
+body.nd aside p, body.nd aside .nota, body.nd aside .nota-modulo, body.nd aside .auto, body.nd aside small { color: var(--nd-claro); }
+body.nd aside label, body.nd aside .etiqueta { color: #fff; }
+body.nd aside a { color: #fff; }
+
+/* campos */
+body.nd aside .fila { gap: 12px; padding: 5px 0; align-items: center; }
+body.nd aside .fila > label, body.nd aside .fila > .etiqueta { color: #fff; font-size: 14.5px; font-weight: 500; }
+body.nd aside .fila.nd-con-barra { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 1.1fr) auto auto; }
+body.nd aside .fila.nd-con-barra:has(.nd-barra[hidden]) { grid-template-columns: minmax(0, 1fr) auto auto; }
+body.nd .nd-barra[hidden] { display: none; }
+body.nd aside .candado { width: 30px; height: 30px; padding: 0; border-radius: 8px !important; font-size: 13px; }
+body.nd aside .izqder { color: var(--nd-claro); font-size: 11.5px; }
+body.nd aside input.bloqueado { opacity: .75; cursor: pointer; }
+/* talla (lista propia del programa) */
+body.nd aside .sel-talla .st-boton { background: var(--nd-campo); color: #fff; border: 1.5px solid transparent; border-radius: 9px; box-shadow: none; }
+body.nd aside .sel-talla .st-boton * { color: #fff; }
+body.nd aside .sel-talla .st-lista { color: #1d1d1f; } body.nd aside .sel-talla .st-lista * { color: inherit; }
+body.nd aside .fila.nd-con-barra > .auto, body.nd aside .fila.nd-con-barra > p { grid-column: 1 / -1; }
+body.nd aside input[type=number], body.nd aside input[type=text], body.nd aside input[type=search], body.nd aside select, body.nd aside textarea {
+  background: var(--nd-campo); color: #fff; border: 1.5px solid transparent; border-radius: 9px; box-shadow: none; height: 36px; font: inherit; font-size: 14.5px; }
+body.nd aside input[type=number] { font-weight: 700; text-align: right; width: 76px; }
+body.nd aside input::placeholder { color: rgba(255,255,255,.55); }
+body.nd aside input:hover:not(:disabled), body.nd aside select:hover:not(:disabled) { background: rgba(255,255,255,.2); }
+body.nd aside input:focus, body.nd aside select:focus, body.nd aside textarea:focus { outline: none; border-color: #fff; background: #fff; color: var(--nd-azul); }
+body.nd aside select option, body.nd aside select optgroup { color: #1d1d1f; background: #fff; }
+body.nd aside input:disabled, body.nd aside select:disabled { opacity: .45; }
+body.nd aside .campo { display: inline-flex; align-items: center; gap: 4px; justify-content: flex-end; }
+body.nd aside .unidad { color: var(--nd-claro); font-size: 12.5px; min-width: 22px; }
+body.nd aside input[type=checkbox] { accent-color: #fff; }
+
+/* barra al lado del número */
+body.nd .nd-barra { -webkit-appearance: none; appearance: none; width: 100%; height: 4px; margin: 0; border-radius: 2px; background: linear-gradient(90deg, #fff calc(var(--p, 0) * 100%), rgba(255,255,255,.3) 0); cursor: pointer; }
+body.nd .nd-barra::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+body.nd .nd-barra:disabled { opacity: .35; cursor: default; }
+
+/* botones del panel */
+body.nd aside button:not(.plegar):not([role=tab]) { background: none; color: #fff; border: 1.5px solid rgba(255,255,255,.45); border-radius: 10px; box-shadow: none; font-weight: 600; }
+body.nd aside button:not(.plegar):not([role=tab]):hover:not(:disabled) { border-color: #fff; background: rgba(255,255,255,.08); }
+body.nd aside button.primario, body.nd aside button.activo, body.nd aside button[aria-pressed=true] { background: #fff !important; color: var(--nd-azul) !important; border-color: #fff !important; }
+body.nd aside button:disabled { opacity: .4; }
+body.nd aside .botones-tipo button { min-height: 72px; border-radius: 12px; }
+body.nd aside .botones-tipo button svg { color: rgba(255,255,255,.55); }
+body.nd aside .botones-tipo button .bt-nombre { color: #fff; font-size: 15px; } body.nd aside .botones-tipo button .bt-dato { color: var(--nd-claro); }
+body.nd aside .botones-tipo button.activo svg, body.nd aside .botones-tipo button.activo .bt-nombre { color: var(--nd-azul); }
+body.nd aside .botones-tipo button.activo .bt-dato { color: #3b5b8f; }
+
+/* cajas desplegables (margen para pulir, 3/4, más ajustes) */
+body.nd aside details.caja-opcion, body.nd aside details.mas-ajustes { background: rgba(255,255,255,.1); border: 0; border-radius: 12px; padding: 0 14px; margin: 12px 0 4px; }
+body.nd aside details.caja-opcion > summary, body.nd aside details.mas-ajustes > summary { color: #fff; font-weight: 650; font-size: 14.5px; padding: 12px 0; }
+body.nd aside .co-estado { color: var(--nd-claro); } body.nd aside .co-estado.si { color: #fff; }
+body.nd aside details[open] > .co-cuerpo, body.nd aside details.mas-ajustes[open] { padding-bottom: 12px; }
+
+/* correcciones (izq. / der.), elementos, avisos */
+body.nd aside .corr-fila { color: #fff; } body.nd aside .corr-cab span { color: var(--nd-claro); }
+body.nd aside .elemento { background: rgba(255,255,255,.1) !important; border: 0 !important; border-radius: 12px !important; color: #fff; }
+body.nd aside .elemento * { color: inherit; }
+body.nd aside .avisos li { background: rgba(255,255,255,.1); border: 0; border-radius: 10px; color: #fff; }
+/* avisos amarillos del panel azul (16/12): letra oscura, el blanco del panel no se leía sobre el amarillo */
+body.nd aside .aviso-muestra { background: #fff6dc; border: 1px solid #e6c25a; color: #5a3d00 !important; opacity: 1; line-height: 1.4; }
+body.nd aside .aviso-muestra * { color: inherit !important; opacity: 1; }
+body.nd aside .aviso-muestra b { color: #3d2900 !important; }
+/* elementos de la indicación del doctor sin revisar (23/12): lo mismo, el blanco de la tarjeta tapaba su color */
+body.nd aside .elemento .por-revisar { background: #fff6dc; border: 1px solid #e6c25a; color: #5a3d00; padding: 8px 10px; font-size: 13px; line-height: 1.4; }
+body.nd aside .elemento .por-revisar button:not(.plegar):not([role=tab]) { background: #fff; color: #5a3d00; border: 1.5px solid #b98a1e; border-radius: 8px; height: auto; min-height: 30px; padding: 4px 12px; font-size: 13px; }
+body.nd aside .elemento .por-revisar button:not(.plegar):not([role=tab]):hover { background: #5a3d00; border-color: #5a3d00; color: #fff; }
+/* "Forma de la plantilla: contorno de …" (16/12): era un cuadro claro con letra blanca; ahora va como los demás recuadros del panel */
+body.nd aside .recuperar { background: rgba(255,255,255,.1); border: 0; border-left: 3px solid #fff; border-radius: 10px; color: #fff; line-height: 1.4; }
+body.nd aside .nota-contorno { background: rgba(255,255,255,.1); border: 0; border-left: 3px solid #fff; border-radius: 10px; color: #fff; line-height: 1.4; }
+body.nd aside .nota-contorno b { color: #fff; }
+body.nd aside .orden { background: rgba(255,255,255,.1); border: 0; border-left: 3px solid #fff; border-radius: 10px; color: #fff; line-height: 1.4; }
+
+/* mensajes del programa flotando sobre el 3D, debajo de las barras de herramientas (16/12) */
+body.nd .nd-msg { position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 6; max-width: min(620px, calc(100% - 40px));
+  background: #0b3d91; color: #fff; border-radius: 12px; padding: 10px 16px; font-size: 13.5px; line-height: 1.45; box-shadow: 0 6px 20px rgba(0,0,0,.18); cursor: pointer; }
+body.nd .nd-msg.mal { background: #b3261e; }
+body.nd .nd-msg[hidden] { display: none; }
+
+/* arriba del 3D: lo que va del diseño */
+body.nd .nd-vaa { position: absolute; left: 16px; right: 16px; bottom: var(--nd-bajo, 46px); z-index: 3; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: none; }
+body.nd .nd-vaa span { background: rgba(255,255,255,.94); border-radius: 99px; padding: 5px 12px; font-size: 12.5px; color: #6e6e73; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+body.nd .nd-vaa b { color: #1d1d1f; font-weight: 650; margin-right: 3px; }
+/* Medidas y Elementos se prenden y apagan con un clic (dibujan sobre el 3D) */
+body.nd .nd-vaa button { pointer-events: auto; cursor: pointer; border: 1.5px solid transparent; background: rgba(255,255,255,.94); border-radius: 99px; padding: 4px 12px; font-size: 12.5px; color: #6e6e73; box-shadow: 0 1px 2px rgba(0,0,0,.06); height: auto; }
+body.nd .nd-vaa button:hover { border-color: #0044ab; }
+body.nd .nd-vaa button[aria-pressed=true] { background: #0044ab; color: #d3e3fb; }
+body.nd .nd-vaa button[aria-pressed=true] b { color: #fff; }
+body.nd .visor { background: #e6eefa; }
+
+/* horma con su silueta */
+body.nd aside .nd-fila-horma { display: block; }
+body.nd aside .nd-fila-horma > label { display: block; margin: 14px 0 10px; font-weight: 700; }
+body.nd aside .nd-hormas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+body.nd aside .nd-hormas button { min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; padding: 12px 6px 10px; }
+body.nd aside .nd-hormas button svg { flex: 1; width: 40px; height: auto; max-height: 92px; color: rgba(255,255,255,.6); transform: rotate(0); }
+body.nd aside .nd-hormas button.activo svg { color: var(--nd-azul); }
+
+/* ventana de elementos como la Biblioteca */
+dialog.nd-ve { border: 0; border-radius: 24px; padding: 0; width: min(1080px, 92vw); max-height: 86vh; box-shadow: 0 30px 80px rgba(0,20,60,.35); }
+dialog.nd-ve::backdrop { background: rgba(0, 30, 80, .45); }
+dialog.nd-ve h3 { font: 800 20px/1.1 "Archivo", sans-serif; letter-spacing: -.02em; color: #1d1d1f; margin: 22px 0 12px; }
+dialog.nd-ve .ve-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); gap: 12px; }
+dialog.nd-ve .ve-tarjeta { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-height: 210px; padding: 16px 18px; background: #f3f3f1; border: 0; border-radius: 20px; text-align: left; box-shadow: none; color: #1d1d1f; transition: background .15s, color .15s; }
+dialog.nd-ve .ve-tarjeta canvas { align-self: center; margin: auto; max-width: 96px; height: auto; }
+dialog.nd-ve .ve-tarjeta .sil { display: block; align-self: center; width: 104px; aspect-ratio: 1; margin: auto; background: #0044ab; -webkit-mask: var(--im) center/contain no-repeat; mask: var(--im) center/contain no-repeat; transition: background .15s; }
+dialog.nd-ve .ve-tarjeta > span:not(.nd-mm) { font-weight: 650; font-size: 14.5px; }
+dialog.nd-ve .ve-tarjeta .nd-mm { color: #6e6e73; font-size: 12.5px; } dialog.nd-ve .ve-tarjeta .nd-mm b { font: 400 22px/1 "Newsreader", Georgia, serif; color: inherit; margin-right: 2px; }
+dialog.nd-ve .ve-tarjeta:hover { background: #0044ab; color: #fff; } dialog.nd-ve .ve-tarjeta:hover .sil { background: #fff; } dialog.nd-ve .ve-tarjeta:hover .nd-mm { color: #d3e3fb; }
+
+/* barra de arriba en ventanas angostas: sin cortes de línea */
+body.nd header h1, body.nd header #proyectoActual, body.nd header #irIndicacion, body.nd header .estado { white-space: nowrap; }
+body.nd header #proyectoActual { overflow: hidden; text-overflow: ellipsis; max-width: 18ch; min-width: 10ch; flex-shrink: 0; }
+@media (max-width: 1280px) { body.nd header h1 { display: none; } body.nd header .modulos button { padding: 0 10px; font-size: 13px; } }
+
+/* largo y ancho sobre el 3D (Medidas y alturas) */
+body.nd .nd-cotas { position: absolute; z-index: 2; pointer-events: none; overflow: visible; }
+body.nd .nd-cotas path { stroke: #0044ab; stroke-width: 1.6; fill: none; }
+body.nd .nd-cotas path.guia { stroke-dasharray: 4 4; stroke-width: 1.2; opacity: .8; }
+body.nd .nd-cotas circle { fill: #0044ab; }
+body.nd .nd-cotas rect { fill: #0044ab; }
+body.nd .nd-cotas text { fill: #fff; font: 700 12.5px "Archivo", system-ui, sans-serif; text-anchor: middle; }
+
+/* correcciones: las casillas Izq. / Der. separadas (Ernesto, 16/12: se chocaban) */
+body.nd aside .corr-fila, body.nd aside .corr-cab { grid-template-columns: minmax(0, 1fr) 80px 80px; column-gap: 12px; align-items: center; }
+body.nd aside .corr-fila input[type=number] { width: 100%; box-sizing: border-box; }
+body.nd aside .corr-cab span { text-align: center; }
+body.nd aside #alzaTipo { width: auto; min-width: 220px; max-width: 100%; }
+
+/* corte: botón "Agrandar alto" al lado de A lo ancho / A lo largo */
+.panel-corte { z-index: 5; }
+.panel-corte .alto-corte { width: auto; white-space: nowrap; background: #fff; border: 1px solid #d5dbe5; color: #1d1d1f; position: absolute; top: 9px; right: 236px; height: 30px; padding: 0 12px; border-radius: 8px; font-size: 12.5px; }
+.panel-corte .alto-corte.activo, .panel-corte .alto-corte.activo:hover { background: #0044ab; color: #fff; border-color: #0044ab; }

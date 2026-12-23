@@ -86,4 +86,4 @@ else {
   console.log(`Administrador "${usuario}" creado.`);
 }
 await pool.end();
-console.log('\nListo. Para arrancar el servidor:  node servidor.js   (o doble clic en "Abrir servidor.cmd")\n');
+console.log('\nListo. Para arrancar el servidor:  node servidor.js   (o doble clic en "Iniciar servidor.cmd")\n');

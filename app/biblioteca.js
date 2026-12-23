@@ -101,7 +101,7 @@ export function pintarBiblioteca(cuerpo, ctx) {
           ? `<button data-duplicar="${esc(e.id)}" title="Hacer una copia con otro nombre">Duplicar</button><button data-borrar="${esc(e.id)}" class="peligro">Borrar</button>`
           : e.modificado ? `<button data-original="${esc(e.id)}" title="Deshacer la modificación: vuelve a la forma con que viene el programa">Volver al original</button>` : '')}</div>
         <i class="sil" ${CON_IMAGEN.includes(e.id) ? `style="--im:url(../biblioteca/imagenes/${e.id}.png)"` : `data-mini="${esc(e.id)}"`}></i>
-        <button class="abre" data-editar="${esc(e.id)}" title="${e.propio ? 'Propio de Lima Blue' : e.modificado ? 'Del programa (modificado)' : 'Del programa'} · Editar: al guardar elige si es un elemento nuevo o si sobrescribe este">${esc(e.nombre)}</button>
+        ${e.zona ? `<b class="abre" title="Se agrega en 2. Diseño → Agregar elemento: un clic marca su lugar y sus medidas se cambian en su panel">${esc(e.nombre)}</b>` : `<button class="abre" data-editar="${esc(e.id)}" title="${e.propio ? 'Propio de Lima Blue' : e.modificado ? 'Del programa (modificado)' : 'Del programa'} · Editar: al guardar elige si es un elemento nuevo o si sobrescribe este">${esc(e.nombre)}</button>`}
         <span class="pie-f"><span>${!uso ? '' : !veces(e) ? 'sin usar' : veces(e) === 1 ? 'en 1 diseño' : `en ${veces(e)} diseños`}</span><span class="num">${String(e.altura).replace('.', ',')} mm</span></span></div>`;
     const contenido = seccion === 'hormas' ? pintarHormas(menu)
       : `<div class="bento">${visibles.map(ficha).join('')}</div>${visibles.length ? '' : `<p class="nota">${filtro ? 'Nada coincide con la búsqueda.' : seccion === 'descargas' ? 'Todavía no hay descargas.' : 'Todavía no hay elementos.'}</p>`}
@@ -109,7 +109,7 @@ export function pintarBiblioteca(cuerpo, ctx) {
     cuerpo.innerHTML = `<div class="lb"><div class="bloque primero"><div class="bloque-cab"><h1 class="tit">${{ hormas: 'Hormas', elementos: 'Elementos', descargas: 'Descargas' }[seccion]} de la <b>biblioteca</b><i></i></h1>
           <div class="der">${seccion === 'hormas' ? '' : `<input type="search" class="buscar" id="buscarElemento" placeholder="Buscar ${seccion === 'descargas' ? 'descarga' : 'elemento'}" aria-label="Buscar" value="${esc(filtro)}">`}
             ${item('elementos', 'Elementos')}${item('hormas', 'Hormas')}${item('descargas', 'Descargas')}
-            ${seccion === 'hormas' ? '' : `<button class="pil negra" id="nuevoElemento" data-descarga="${seccion === 'descargas'}">${seccion === 'descargas' ? 'Nueva descarga' : 'Nuevo elemento'}</button>`}</div></div>
+            ${seccion === 'hormas' ? (hormas.some(h => h.editable) ? '<button class="pil negra" id="nuevaHorma" title="Crear una horma a partir de la forma que más se le parece">Nueva horma</button>' : '') : `<button class="pil negra" id="nuevoElemento" data-descarga="${seccion === 'descargas'}">${seccion === 'descargas' ? 'Nueva descarga' : 'Nuevo elemento'}</button>`}</div></div>
           ${contenido}</div></div>
       <div id="editorElemento"></div>`;
     cuerpo.querySelectorAll('[data-seccion]').forEach(b => b.onclick = () => {
@@ -131,6 +131,7 @@ export function pintarBiblioteca(cuerpo, ctx) {
     const buscar = cuerpo.querySelector('#buscarElemento');
     if (buscar) buscar.oninput = e => { filtro = e.target.value.trim().toLowerCase(); const p = e.target.selectionStart; pintar(); const b = cuerpo.querySelector('#buscarElemento'); b.focus(); b.setSelectionRange(p, p); };
     const nuevo = cuerpo.querySelector('#nuevoElemento'); if (nuevo) nuevo.onclick = () => elegirBase(nuevo.dataset.descarga === 'true');
+    const nuevaH = cuerpo.querySelector('#nuevaHorma'); if (nuevaH) nuevaH.onclick = elegirBaseHorma;
     cuerpo.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => {
       const d = ctx.datos(), f = new Set(d.favoritos ?? []), id = b.dataset.fav;
       f.has(id) ? f.delete(id) : f.add(id); ctx.guardar({ ...d, favoritos: [...f] }); pintar();
@@ -189,7 +190,7 @@ export function pintarBiblioteca(cuerpo, ctx) {
           <canvas width="184" height="260" data-mini-horma="${esc(h.id)}" aria-label="Dibujo de la horma ${esc(h.nombre)}"></canvas>
           ${h.editable ? `<button class="abre" data-editar-horma="${esc(h.id)}" title="Editar el contorno y el relieve; al guardar elige si es una horma nueva o si sobrescribe esta">${esc(h.nombre)}</button>` : `<b class="abre">${esc(h.nombre)}</b>`}
           <span class="pie-f"><span>copa ${n1(h.copa)} · espesor ${n1(h.antepie)} mm</span><span>arco al ${Math.round(h.arcoPos * 100)} %</span></span></div>`).join('')}</div>`;
-    }).join('') + '<p class="nota" style="margin-top:16px">La horma se elige en el diseño ("Horma"). Delgadas: copa 10 y espesor 1,5 mm; estándar: copa 14 y espesor 2 mm.</p>';
+    }).join('') + '<p class="nota" style="margin-top:16px">La horma se elige en el diseño ("Horma"). Delgadas: copa 7 y espesor 1,5 mm; estándar: copa 14 y espesor 2 mm.</p>';
   }
 
   // ---- Editor de hormas (Ernesto, 2026-11-17): como el de elementos, en pantalla completa ----
@@ -212,14 +213,15 @@ export function pintarBiblioteca(cuerpo, ctx) {
       </div>
       <div class="editor-grid eh-grid">
         <div class="editor-campos">
-          <label>Nombre <input type="text" id="eh-nombre" value="${esc(def.nombre)}"></label>
+          <label>Nombre <input type="text" id="eh-nombre" value="${esc(def.nombre)}" placeholder="Nombre de la horma"></label>
           <label>Tipo <select id="eh-tipo">${Object.entries(tipos).map(([id, t]) => `<option value="${id}" ${def.tipo === id ? 'selected' : ''}>${id === 'estandar' ? 'Estándar' : 'Delgada'} · copa ${t.copa} · espesor ${String(t.antepie).replace('.', ',')}</option>`).join('')}</select></label>
           <label>Cima del arco (% desde el talón) <input type="number" id="eh-arcopos" min="28" max="52" step="1" value="${Math.round((def.valores.arcoPos ?? 0.35) * 100)}"></label>
           <label>Radio al mover el contorno (mm) <input type="number" id="eh-radio" min="10" max="120" step="5" value="45"></label>
           <button id="eh-deshacer" disabled>↶ Deshacer el último cambio</button>
           <p class="bib-nota">Haga clic en la plantilla y elija qué editar; los puntos aparecen sobre la misma plantilla 3D (solo los del lado que se ve):<br>
             <b>✂ Editar línea de corte</b>: puntos azules en el borde; arrástrelos para mover el contorno, que se mueve suave alrededor (más radio = tramo más largo).<br>
-            <b>✎ Editar alturas</b>: rojos (lado interno, arco) y amarillos (borde externo, copa); arrástrelos hacia arriba o abajo para subir o bajar la plantilla en ese tramo.</p>
+            <b>✎ Editar alturas</b>: rojos (lado interno, arco) y amarillos (borde externo, copa); arrástrelos hacia arriba o abajo para subir o bajar la plantilla en ese tramo.<br>
+            <b>Varios puntos a la vez</b>: Ctrl + clic en cada punto, o Ctrl + arrastrar para encerrarlos en un recuadro (también con el botón <b>Elegir varios</b>). Después arrastre cualquiera de los elegidos y se mueven todos.</p>
           <p class="bib-nota" id="eh-medidas"></p>
         </div>
         <div class="editor-3d"><canvas id="eh-3d"></canvas><canvas class="ed-3d-capa" id="eh-capa"></canvas><canvas class="ed-cubo" id="eh-cubo" width="120" height="120"></canvas>
@@ -250,6 +252,9 @@ export function pintarBiblioteca(cuerpo, ctx) {
     const FIN = { interno: 0.72, externo: 0.62 };
     const COLOR = { contorno: '#1d5fbf', interno: '#d9301c', externo: '#d4a600' };
     let seleccionada = false, conPuntos = false, puntos3 = [], arr = null, cajaP = null, cajaG = null;
+    // puntos elegidos (Ernesto, 2026-12-23: mover varios a la vez), por su clave para que sigan elegidos al rehacer la horma
+    const elegidosP = new Set(); let varios = false, recuadro = null;
+    const claveP = hd => hd.tipo === 'contorno' ? 'c' + hd.m : hd.tipo + hd.t;
     const largoAcum = P => { const a = [0]; for (let i = 1; i <= P.length; i++) a.push(a[i - 1] + Math.hypot(P[i % P.length][0] - P[i - 1][0], P[i % P.length][1] - P[i - 1][1])); return a; };
     // del contorno de la horma (mm propios) a la plantilla de muestra de 260 mm y de vuelta, por la caja de cada uno
     function cajas() {
@@ -270,7 +275,7 @@ export function pintarBiblioteca(cuerpo, ctx) {
         for (let m = 0; m < NP; m++) {
           const s = (m / NP) * tot; let i = 0; while (i < P.length - 1 && ac[i + 1] < s) i++;
           const [X, Y] = aG(P[i]), nx = X - xm, ny = (Y - ym) * 0.25, l = Math.hypot(nx, ny) || 1;
-          puntos3.push({ tipo: 'contorno', i, p: [X, Y, zBorde(X, Y) + 0.3], n: [nx / l, ny / l, 0] });
+          puntos3.push({ tipo: 'contorno', m, i, p: [X, Y, zBorde(X, Y) + 0.3], n: [nx / l, ny / l, 0] });
         }
       }
       if (conPuntos !== 'alturas') return;
@@ -279,7 +284,7 @@ export function pintarBiblioteca(cuerpo, ctx) {
         const yy = t * L; let q0 = -1;
         if (lado === 'interno') { for (let q = 0; q < g.x.length; q++) if (Math.abs(g.y[q] - yy) < 1.6 && g.x[q] > 0 && (q0 < 0 || g.z[q] > g.z[q0])) q0 = q; }
         else { let dm = Infinity; for (let i = 0; i < g.ns; i++) { const q = i * g.nr; if (g.x[q] < 0 && Math.abs(g.y[q] - yy) < dm) { dm = Math.abs(g.y[q] - yy); q0 = q; } } }
-        if (q0 >= 0) puntos3.push({ tipo: lado, t, p: [g.x[q0], g.y[q0], g.z[q0] + 0.3], z0: per[lado === 'interno' ? 'sil' : 'ext'][Math.round(t * per.N)], n: [lado === 'interno' ? 1 : -1, 0, 0] });
+        if (q0 >= 0) puntos3.push({ tipo: lado, t, p: [g.x[q0], g.y[q0], g.z[q0] + 0.3], z0: per[lado === 'interno' ? 'int' : 'ext'][Math.round(t * per.N)], n: [lado === 'interno' ? 1 : -1, 0, 0] });
       }
     }
     // se ve si mira hacia la cámara (desde arriba se ven todos)
@@ -296,10 +301,17 @@ export function pintarBiblioteca(cuerpo, ctx) {
         def.puntos.forEach((pp, k) => { const [X, Y] = aG(pp), s = V.proyectar([X, Y, zBorde(X, Y)]); if (s) k ? c.lineTo(s.x, s.y) : c.moveTo(s.x, s.y); }); c.closePath(); c.stroke();
       }
       for (const hd of puntos3) {
-        if (arr?.h !== hd && !seVe(hd)) continue;
-        const s = V.proyectar(arr?.h === hd && arr.pAhora ? arr.pAhora : hd.p); if (!s?.visible) continue;
+        const va = arr?.grupo.includes(hd), el = va || elegidosP.has(claveP(hd));
+        if (!va && !seVe(hd)) continue;
+        const s = V.proyectar(va && arr.donde ? arr.donde(hd) : hd.p); if (!s?.visible) continue;
+        // elegido: más grande, con un aro naranja; por dentro sigue el color de su lado
         c.fillStyle = arr?.h === hd ? '#e0661b' : COLOR[hd.tipo]; c.strokeStyle = '#fff'; c.lineWidth = 2;
-        c.beginPath(); c.arc(s.x, s.y, 6, 0, 7); c.fill(); c.stroke();
+        if (el) { c.save(); c.fillStyle = '#fff'; c.beginPath(); c.arc(s.x, s.y, 11, 0, 7); c.fill(); c.strokeStyle = '#e0661b'; c.lineWidth = 3; c.beginPath(); c.arc(s.x, s.y, 9.5, 0, 7); c.stroke(); c.restore(); }
+        c.beginPath(); c.arc(s.x, s.y, 6, 0, 7); c.fill(); if (!el) c.stroke();
+      }
+      if (recuadro) {
+        const { x0, y0, x1, y1 } = recuadro; c.save(); c.fillStyle = 'rgba(224,102,27,.1)'; c.strokeStyle = '#e0661b'; c.lineWidth = 1.5; c.setLineDash([5, 4]);
+        c.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); c.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); c.restore();
       }
       if (arr?.etiqueta) {
         const s = V.proyectar(arr.pAhora); c.font = '600 13px system-ui'; const tw = c.measureText(arr.etiqueta).width;
@@ -315,43 +327,87 @@ export function pintarBiblioteca(cuerpo, ctx) {
       }
       return adentro;
     };
+    const botonesVarios = () => `<button id="eh-varios" aria-pressed="${varios}" title="Prendido: clic en un punto lo agrega o lo quita, y arrastrar un recuadro elige los que quedan adentro (también con Ctrl)">Elegir varios</button>${elegidosP.size ? `<button id="eh-soltar" title="Ningún punto elegido (Esc)">Soltar ${elegidosP.size}</button>` : ''}`;
+    const editar = modo => { conPuntos = modo; elegidosP.clear(); varios = false; if (!modo) seleccionada = false; armarPuntos(); pintarBarra(); V.pedir(); };
+    const elegirP = () => { pintarBarra(); V.pedir(); };
     function pintarBarra() {
       barra.hidden = !(seleccionada || conPuntos);
       barra.innerHTML = conPuntos === 'corte'
-        ? '<span>Editando la línea de corte: arrastre los puntos azules</span><button class="primario" id="eh-fin">Terminar</button>'
+        ? '<span>Editando la línea de corte: arrastre los puntos azules</span>' + botonesVarios() + '<button class="primario" id="eh-fin">Terminar</button>'
         : conPuntos === 'alturas'
-        ? '<span>Editando alturas: rojos = lado interno (arco) · amarillos = borde externo (copa)</span><button class="primario" id="eh-fin">Terminar</button>'
+        ? '<span>Editando alturas: rojos = lado interno (arco) · amarillos = borde externo (copa)</span>' + botonesVarios() + '<button class="primario" id="eh-fin">Terminar</button>'
         : '<span>Plantilla seleccionada</span><button class="primario" id="eh-corte">✂ Editar línea de corte</button><button class="primario" id="eh-puntos">✎ Editar alturas</button>';
       const b1 = $c('#eh-puntos'), b2 = $c('#eh-fin'), b3 = $c('#eh-corte');
-      if (b1) b1.onclick = () => { conPuntos = 'alturas'; armarPuntos(); pintarBarra(); V.pedir(); };
-      if (b3) b3.onclick = () => { conPuntos = 'corte'; armarPuntos(); pintarBarra(); V.pedir(); };
-      if (b2) b2.onclick = () => { conPuntos = false; seleccionada = false; pintarBarra(); V.pedir(); };
-      $c('#eh-ayuda').textContent = conPuntos ? 'Arrastrar un punto: editar · Arrastrar en otro lado: mover la vista · Clic derecho + arrastrar: girar · Rueda: acercar'
+      if (b1) b1.onclick = () => editar('alturas');
+      if (b3) b3.onclick = () => editar('corte');
+      if (b2) b2.onclick = () => editar(false);
+      const b4 = $c('#eh-varios'), b5 = $c('#eh-soltar');
+      if (b4) { b4.classList.toggle('activo', varios); b4.onclick = () => { varios = !varios; elegirP(); }; }
+      if (b5) b5.onclick = () => { elegidosP.clear(); elegirP(); };
+      $c('#eh-ayuda').textContent = conPuntos ? (varios ? 'Clic en un punto: elegirlo o soltarlo · Arrastrar en otro lado: recuadro para elegir varios · Arrastrar un elegido: mover todos ·' : 'Arrastrar un punto: editar · Ctrl + clic o Ctrl + recuadro: elegir varios · Arrastrar en otro lado: mover la vista ·') + ' Clic derecho + arrastrar: girar · Rueda: acercar'
         : 'Plantilla izquierda de 260 mm · Clic en la plantilla: editar con puntos · Arrastrar: mover · Clic derecho + arrastrar: girar · Rueda: acercar';
     }
-    V.alClic((px, py) => { if (conPuntos) return; const s = dentro(px, py); if (s !== seleccionada) { seleccionada = s; pintarBarra(); } });
-    // agarrar un punto (solo editando): lo demás sigue moviendo la vista
-    V.alAgarrar((px, py) => {
-      if (!conPuntos || !g) return null;
+    const puntoEn = (px, py) => {
       let mejor = null, dmin = 12;
       for (const hd of puntos3) { if (!seVe(hd)) continue; const s = V.proyectar(hd.p); if (!s?.visible) continue; const d = Math.hypot(s.x - px, s.y - py); if (d < dmin) { dmin = d; mejor = hd; } }
-      if (!mejor) return null;
+      return mejor;
+    };
+    // un clic sin arrastrar: con Ctrl, Mayús o "Elegir varios" agrega o quita el punto; sin nada, afuera suelta los elegidos
+    const clicPunto = (px, py, ev) => {
+      const hd = puntoEn(px, py), suma = varios || ev?.ctrlKey || ev?.metaKey || ev?.shiftKey;
+      if (hd) { const k = claveP(hd); if (suma) elegidosP.has(k) ? elegidosP.delete(k) : elegidosP.add(k); else { elegidosP.clear(); elegidosP.add(k); } }
+      else if (!suma) elegidosP.clear(); else return;
+      elegirP();
+    };
+    V.alClic((px, py, ev) => { if (conPuntos) { clicPunto(px, py, ev); return; } const s = dentro(px, py); if (s !== seleccionada) { seleccionada = s; pintarBarra(); } });
+    // agarrar un punto (solo editando): lo demás sigue moviendo la vista
+    V.alAgarrar((px, py, ev) => {
+      if (!conPuntos || !g) return null;
+      const mejor = puntoEn(px, py), suma = varios || ev?.ctrlKey || ev?.metaKey;
+      if (!mejor) {
+        if (!suma) return null;
+        recuadro = { x0: px, y0: py, x1: px, y1: py };
+        return {
+          mover(x, y) { recuadro.x1 = x; recuadro.y1 = y; V.pedir(); },
+          soltar(movio) {
+            const { x0, y0, x1, y1 } = recuadro; recuadro = null;
+            if (movio) for (const hd of puntos3) { if (!seVe(hd)) continue; const q = V.proyectar(hd.p); if (q?.visible && q.x >= Math.min(x0, x1) && q.x <= Math.max(x0, x1) && q.y >= Math.min(y0, y1) && q.y <= Math.max(y0, y1)) elegidosP.add(claveP(hd)); }
+            elegirP();
+          },
+        };
+      }
+      // arrastrar uno elegido lleva a todos los elegidos; arrastrar otro lo mueve solo (o lo suma, eligiendo varios)
+      const estaba = elegidosP.has(claveP(mejor)), grupo = estaba || suma ? puntos3.filter(hd => hd === mejor || elegidosP.has(claveP(hd))) : [mejor];
+      const alMover = () => { if (estaba) return; if (!suma) elegidosP.clear(); elegidosP.add(claveP(mejor)); };
       if (mejor.tipo === 'contorno') {
         const zc = mejor.p[2], suelo = (x, y) => { const r = V.rayo(x, y); if (Math.abs(r.d[2]) < 1e-4) return null; const t = (zc - r.o[2]) / r.d[2]; return [r.o[0] + t * r.d[0], r.o[1] + t * r.d[1]]; };
         const a0 = suelo(px, py); if (!a0) return null;
         guardarPaso();
         const P0 = def.puntos.map(p => [...p]), ac = largoAcum(P0), tot = ac[P0.length], R = Math.max(parseFloat($c('#eh-radio').value) || 45, 5);
         const kx = (cajaP[1] - cajaP[0]) / (cajaG[1] - cajaG[0]), ky = (cajaP[3] - cajaP[2]) / (cajaG[3] - cajaG[2]);
-        arr = { tipo: 'contorno', h: mejor, zc };
+        // tramos: puntos elegidos seguidos forman uno que se mueve entero; alrededor de cada tramo baja suave con el radio
+        const ms = new Set(grupo.map(hd => hd.m)), tramos = [];
+        if (ms.size === NP) tramos.push([0, tot]);
+        else for (const m of ms) if (!ms.has((m + NP - 1) % NP)) { let f = m; while (ms.has((f + 1) % NP)) f = (f + 1) % NP; tramos.push([ac[puntos3[m].i], ac[puntos3[f].i]]); }
+        const peso = P0.map((_, j) => {
+          let queda = 1;
+          for (const [a, b] of tramos) {
+            const s = ac[j], adentro = a <= b ? s >= a && s <= b : s >= a || s <= b, dist = q => { const d = Math.abs(s - q); return Math.min(d, tot - d); }, d = adentro ? 0 : Math.min(dist(a), dist(b));
+            queda *= 1 - (d < R ? 0.5 * (1 + Math.cos(Math.PI * d / R)) : 0);
+          }
+          return 1 - queda;
+        });
+        arr = { tipo: 'contorno', h: mejor, zc, grupo };
         return {
           mover(x, y) {
             const b = suelo(x, y); if (!b) return;
             const dx = (b[0] - a0[0]) * kx, dy = (b[1] - a0[1]) * ky;
-            def.puntos = P0.map((p, j) => { let d = Math.abs(ac[j] - ac[mejor.i]); d = Math.min(d, tot - d); const w = d < R ? 0.5 * (1 + Math.cos(Math.PI * d / R)) : 0; return [p[0] + w * dx, p[1] + w * dy]; });
+            def.puntos = P0.map((p, j) => [p[0] + peso[j] * dx, p[1] + peso[j] * dy]);
             arr.pAhora = [mejor.p[0] + (b[0] - a0[0]), mejor.p[1] + (b[1] - a0[1]), zc];
+            arr.donde = hd => [hd.p[0] + (b[0] - a0[0]), hd.p[1] + (b[1] - a0[1]), hd.p[2]];
             arr.etiqueta = `${Math.hypot(b[0] - a0[0], b[1] - a0[1]).toFixed(1)} mm`; V.pedir();
           },
-          soltar(movio) { arr = null; if (!movio) { hist.pop(); def.puntos = P0; V.pedir(); return; } pronto(); },
+          soltar(movio) { arr = null; if (!movio) { hist.pop(); def.puntos = P0; V.pedir(); return; } alMover(); pintarBarra(); pronto(); },
         };
       }
       // alturas: el ratón hacia arriba sube y hacia abajo baja, con la misma escala que el largo de la plantilla en la
@@ -360,43 +416,67 @@ export function pintarBiblioteca(cuerpo, ctx) {
       const p = mejor.p, s0 = V.proyectar(p), sx = V.proyectar([p[0] + 10, p[1], p[2]]), sy = V.proyectar([p[0], p[1] + 10, p[2]]);
       const pxmm = Math.max((Math.hypot(sx.x - s0.x, sx.y - s0.y) + Math.hypot(sy.x - s0.x, sy.y - s0.y)) / 20, 0.2), y0 = py;
       const piso = E.valores(def).antepie;
-      arr = { tipo: mejor.tipo, h: mejor, z: mejor.z0 };
+      arr = { tipo: mejor.tipo, h: mejor, z: mejor.z0, dz: 0, grupo };
       return {
-        mover(x, y) { const dz = Math.max(-10, Math.min(10, (y0 - y) / pxmm)), z = Math.max(piso, mejor.z0 + dz); arr.z = z; arr.pAhora = [p[0], p[1], p[2] + (z - mejor.z0)]; arr.etiqueta = `${z.toFixed(1)} mm`; V.pedir(); },
+        mover(x, y) { const dz = Math.max(-10, Math.min(10, (y0 - y) / pxmm)), z = Math.max(piso, mejor.z0 + dz); arr.z = z; arr.dz = dz; arr.donde = hd => [hd.p[0], hd.p[1], hd.p[2] + Math.max(piso, hd.z0 + dz) - hd.z0]; arr.pAhora = [p[0], p[1], p[2] + (z - mejor.z0)]; arr.etiqueta = `${z.toFixed(1)} mm`; V.pedir(); },
         soltar(movio) {
-          const z = arr?.z ?? mejor.z0; arr = null;
-          if (!movio || Math.abs(z - mejor.z0) < 0.15) { V.pedir(); return; }
+          const dz = arr?.dz ?? 0; arr = null;
+          if (!movio || Math.abs(dz) < 0.15) { V.pedir(); return; }
+          alMover(); pintarBarra();
           // la cima del arco siempre queda en el alto de arco del diseño: moverla no cambiaría nada
-          if (mejor.tipo === 'interno' && mejor.z0 >= E.valores(def).arco - 0.3) {
-            $c('#eh-medidas').textContent = 'La cima del arco queda siempre en el alto de arco del diseño (Neutro, Plano, Cavo o a mano). Aquí se cambia cómo sube y baja: mueva los puntos rojos de los costados de la cima.';
-            V.pedir(); return;
+          const arco = E.valores(def).arco, esCima = hd => hd.tipo === 'interno' && hd.z0 >= arco - 0.3, mueven = grupo.filter(hd => !esCima(hd));
+          const aviso = mueven.length === grupo.length ? '' : mueven.length ? 'Los demás puntos se movieron. La cima del arco queda siempre en el alto de arco del diseño (Neutro, Plano, Cavo o a mano).'
+            : 'La cima del arco queda siempre en el alto de arco del diseño (Neutro, Plano, Cavo o a mano). Aquí se cambia cómo sube y baja: mueva los puntos rojos de los costados de la cima.';
+          if (mueven.length) {
+            guardarPaso();
+            for (const lado of ['interno', 'externo']) {
+              const l = mueven.filter(hd => hd.tipo === lado).map(hd => ({ t: hd.t, z: Math.min(Math.max(piso, hd.z0 + dz), lado === 'interno' ? arco : Infinity) }));
+              if (l.length) llevarAlturas(lado, l);
+            }
+            reconstruir();
           }
-          guardarPaso(); llevarAltura(mejor.tipo, mejor.t, z); reconstruir();
+          if (aviso) $c('#eh-medidas').textContent = aviso;
+          V.pedir();
         },
       };
     });
 
-    // sube o baja el tramo alrededor de t hasta que la altura (en la plantilla de muestra) quede en `objetivo`:
-    // se multiplica el factor de relieve de ese lado por una campana suave de ±10 % del largo, con puntos cada 2 %
-    // para que la curva siga la campana sin quiebres (nunca en la punta del talón)
+    // sube o baja hasta que en cada t la altura (en la plantilla de muestra) quede en su z: se multiplica el factor de
+    // relieve de ese lado por una campana suave de ±10 % del largo alrededor de cada punto, con puntos cada 2 % para que
+    // la curva la siga sin quiebres (nunca en la punta del talón). Entre dos puntos vecinos elegidos se pasa de uno al otro.
+    // Lado interno (2026-12-23): va en relieve.borde, que el motor aplica después de la loma del arco y solo de ese lado:
+    // el borde externo no cambia. La campana termina en la cima del arco, que queda en su alto.
     const RADIO = 0.1;
-    function llevarAltura(lado, t, objetivo) {
-      const esp = E.valores(def).antepie;
-      if (!def.relieve[lado]?.length) def.relieve[lado] = [[0, 1], [FIN[lado], 1]];
-      for (let it = 0; it < 3; it++) {
-        const gg = E.generar(E.construir(def), def, true), pp = E.perfil(gg), act = (lado === 'interno' ? pp.sil : pp.ext)[Math.round(t * pp.N)];
-        if (Math.abs(act - objetivo) < 0.15) break;
-        const kk = Math.min(Math.max((objetivo - esp + 0.05) / (act - esp + 0.05), 0.5), 2);
-        const viejo = def.relieve[lado], f = curvaPuntos(viejo);
-        // puntos nuevos en la zona de la campana; afuera quedan los de antes
-        const fuera = viejo.filter(([a]) => Math.abs(a - t) >= RADIO || a <= 0.05);
-        const dentro = [];
-        for (let tt = t - RADIO + 0.02; tt < t + RADIO - 0.001; tt += 0.02) {
-          if (tt <= 0.05) continue;
-          const dd = Math.abs(tt - t), w = 0.5 * (1 + Math.cos(Math.PI * dd / RADIO));
-          dentro.push([+tt.toFixed(3), +(f(tt) * (1 + (kk - 1) * w)).toFixed(4)]);
-        }
-        def.relieve[lado] = [...fuera, ...dentro].sort((a, b) => a[0] - b[0]);
+    function llevarAlturas(lado, metas) {
+      const esp = E.valores(def).antepie, orden = NODOS[lado], l = metas.sort((a, b) => a.t - b.t), tramos = [];
+      for (const m of l) { const u = tramos.at(-1); if (u && orden.indexOf(m.t) === orden.indexOf(u.at(-1).t) + 1) u.push(m); else tramos.push([m]); }
+      const clave = lado === 'interno' ? 'borde' : lado;
+      if (!def.relieve[clave]?.length) def.relieve[clave] = [[0, 1], [FIN[lado], 1]];
+      const ini = l[0].t - RADIO, fin = l.at(-1).t + RADIO;
+      for (let it = 0; it < (l.length > 1 || lado === 'interno' ? 6 : 3); it++) {
+        const gg = E.generar(E.construir(def), def, lado !== 'interno'), pp = E.perfil(gg); let peor = 0;
+        for (const m of l) { const act = (lado === 'interno' ? pp.int : pp.ext)[Math.round(m.t * pp.N)]; peor = Math.max(peor, Math.abs(act - m.z)); m.k = Math.min(Math.max((m.z - esp + 0.05) / (act - esp + 0.05), 0.5), 2); }
+        if (peor < 0.15) break;
+        const cima = lado === 'interno' ? gg.cimaArco : null, F = gg.filaHorma;
+        // fila de la horma de una fracción de la plantilla (solo el lado interno se guarda así)
+        const fila = tt => { if (lado !== 'interno') return tt; const q = Math.min(Math.max(tt, 0), 1) * 100, i = Math.min(Math.floor(q), 99); return F[i] + (q - i) * (F[i + 1] - F[i]); };
+        // por tramo de puntos vecinos: una sola curva que sale de 1, pasa por el factor de cada punto y vuelve a 1 (sin
+        // frenar en cada punto, que dejaba ondas). Hacia la cima del arco termina en ella.
+        const lados = tramos.map(u => {
+          const a = u[0].t, b = u.at(-1).t, c = cima ?? -1;
+          const i0 = c > a - RADIO && c < a ? c : a - RADIO, i1 = c > b && c < b + RADIO ? c : b + RADIO;
+          const n = [[i0 - 0.001, 1], [i0, 1], ...u.map(m => [m.t, m.k]), [i1, 1], [i1 + 0.001, 1]];
+          if (c > a && c < b && !u.some(m => Math.abs(m.t - c) < 0.004)) { n.push([c, 1]); n.sort((x, y) => x[0] - y[0]); }
+          return curvaPuntos(n);
+        });
+        const por = tt => lados.reduce((r, fn) => r * fn(tt), 1);
+        const viejo = def.relieve[clave], f = curvaPuntos(viejo), xi = fila(ini), xf = fila(fin), fuera = viejo.filter(([a]) => a <= xi || a >= xf || a <= 0.05), dentro = [];
+        const anotar = tt => { const x = fila(tt); if (x > xi + 0.004 && x < xf - 0.004) dentro.push([+x.toFixed(3), +(f(x) * por(tt)).toFixed(4)]); };
+        // las dos puntas de la campana quedan fijas: sin ellas el cambio seguía en rampa hasta la cima o el talón
+        for (const tt of [ini, fin]) { const x = fila(tt); if (x > 0.05 && x < 1 && !fuera.some(([a]) => Math.abs(a - x) < 0.004)) fuera.push([+x.toFixed(3), +f(x).toFixed(4)]); }
+        for (let tt = ini + 0.02; tt < fin - 0.001; tt += 0.02) if (tt > 0.05 && !(cima != null && Math.abs(tt - cima) < 0.008)) anotar(tt);
+        if (cima > ini && cima < fin) anotar(cima);
+        def.relieve[clave] = [...fuera, ...dentro].sort((a, b) => a[0] - b[0]);
       }
     }
 
@@ -426,8 +506,81 @@ export function pintarBiblioteca(cuerpo, ctx) {
       if (!confirm(`¿Sobrescribir la horma "${origen.nombre}"?\n\nLos diseños que la usan toman la forma nueva al abrirse.${origen.programa ? ' Se puede volver al original desde la Biblioteca.' : ''}`)) return;
       guardarH(origen.id);
     });
+    // Esc suelta los puntos elegidos (con ninguno elegido, Esc hace lo de siempre)
+    const edH = caja.querySelector('.editor-elem'), escP = e => {
+      if (!edH.isConnected) { document.removeEventListener('keydown', escP, true); return; }
+      if (e.key === 'Escape' && elegidosP.size) { e.stopImmediatePropagation(); e.preventDefault(); elegidosP.clear(); elegirP(); }
+    };
+    document.addEventListener('keydown', escP, true);
     reconstruir();
     $c('#eh-nombre').focus();
+  }
+
+  // Nueva horma (Ernesto, 2026-12-21): se elige la horma que más se parece y se abre el editor con esa forma, sin
+  // nombre; la elegida no cambia. Al guardar queda en la biblioteca como propia.
+  function elegirBaseHorma() {
+    const caja = cuerpo.querySelector('#editorElemento'), hs = ctx.hormas().filter(h => h.editable);
+    caja.innerHTML = `<div class="editor-elem" role="dialog" aria-modal="true" aria-label="Nueva horma"><h3>Nueva horma: elija de cuál partir</h3>
+      <p class="bib-nota">Elija la que más se parece. Después se cambian el contorno, las alturas, el tipo y el nombre; la horma elegida queda como está.</p>
+      <div class="bases">${hs.map(h => `<button data-base-horma="${esc(h.id)}"><canvas width="90" height="126" data-mini-base-horma="${esc(h.id)}"></canvas><span>${esc(h.nombre)}</span></button>`).join('')}</div>
+      <h3 class="nh-o">O desde una muestra</h3>
+      <p class="bib-nota">El contorno de la horma sale del trazo de la muestra: el PDF del escáner, o un PNG con su escala.</p>
+      <p class="bib-nota nh-estado" id="nhEstado" role="status" hidden></p>
+      <div class="nh-pie"><button class="primario" id="nhMuestra">Abrir muestra (PDF o PNG)…</button><button id="cerrarBase">Cancelar</button></div>
+      <input type="file" id="nhArchivo" accept=".pdf,.png" hidden></div>`;
+    caja.querySelector('#nhMuestra').onclick = () => caja.querySelector('#nhArchivo').click();
+    caja.querySelector('#nhArchivo').onchange = async e => {
+      const f = e.target.files[0], est = caja.querySelector('#nhEstado'), b = caja.querySelector('#nhMuestra'); e.target.value = ''; if (!f) return;
+      est.hidden = false; est.classList.remove('mal'); est.textContent = 'Leyendo la muestra…'; b.disabled = true;
+      await new Promise(r => setTimeout(r, 30));   // que se alcance a ver el aviso
+      try { const m = await ctx.editorHorma.leerMuestra(f); if (est.isConnected) hormaDeMuestra(m); }
+      catch (err) { est.textContent = `No se pudo leer "${f.name}": ${err.message}`; est.classList.add('mal'); b.disabled = false; }
+    };
+    caja.querySelectorAll('[data-mini-base-horma]').forEach(cv => hs.find(h => h.id === cv.dataset.miniBaseHorma)?.dibujar(cv));
+    caja.querySelectorAll('[data-base-horma]').forEach(b => b.onclick = () => {
+      const def = ctx.editorHorma.def(b.dataset.baseHorma); delete def.id; delete def.nota; def.nombre = ''; abrirEditorHorma(def, null);
+    });
+    caja.querySelector('#cerrarBase').onclick = cerrarVentana;
+    caja.querySelector('[data-base-horma]')?.focus();
+  }
+
+  // Nueva horma desde una muestra (Ernesto, 2026-12-21): a la izquierda la hoja con el contorno que se leyó en rojo; a la
+  // derecha cómo queda la horma. La muestra es un dibujo plano: da el contorno; la copa, el arco y el relieve salen de la
+  // horma que se elija. El nombre se escribe en el editor (el del archivo suele ser el del paciente).
+  function hormaDeMuestra(m) {
+    const E = ctx.editorHorma, caja = cuerpo.querySelector('#editorElemento'), hs = ctx.hormas().filter(h => h.editable);
+    const n1 = v => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',');
+    const avisos = [m.dudosa ? 'Trazo muy cortado o a lápiz: revise que la línea roja siga la muestra.' : '', m.a.ladoDudoso ? 'No está claro de qué pie es: revise "Pie de la muestra".' : ''].filter(Boolean).join(' ');
+    caja.innerHTML = `<div class="editor-elem" role="dialog" aria-modal="true" aria-label="Nueva horma desde una muestra"><h3>Nueva horma desde una muestra</h3>
+      <p class="bib-nota">Revise que la línea roja siga el borde de la muestra. En el paso siguiente se le pone el nombre y se puede retocar con puntos.</p>
+      <div class="nh-grid"><canvas id="nhHoja" class="nh-hoja" aria-label="Muestra con el contorno leído en rojo"></canvas>
+        <div class="nh-queda"><canvas id="nhQueda" width="184" height="260" aria-label="Cómo queda la horma"></canvas><span class="bib-nota">Así queda (pie izquierdo)</span></div>
+        <div class="editor-campos">
+          <p class="bib-nota"><b>${esc(m.nombre)}</b><br>Largo ${n1(m.a.largo)} mm · antepié ${n1(m.a.ancho)} mm · talón ${n1(m.a.anchoTalon)} mm</p>
+          ${avisos ? `<p class="bib-nota nh-estado mal">${esc(avisos)}</p>` : ''}
+          <label>Pie de la muestra <select id="nhLado"><option value="izq">Izquierdo</option><option value="der">Derecho</option></select></label>
+          <label>Borde <select id="nhBorde" title="Prolijo quita los defectos del trazo sin cambiar la forma"><option value="fiel">Fiel al trazo</option><option value="prolijo" selected>Prolijo</option><option value="muy">Muy prolijo</option></select></label>
+          <label>Copa, arco y tipo de <select id="nhRelieve" title="La muestra solo da el contorno: el relieve sale de esta horma">${hs.map(h => `<option value="${esc(h.id)}">${esc(h.nombre)}</option>`).join('')}</select></label>
+          <p class="bib-nota nh-estado mal" id="nhError" hidden></p></div></div>
+      <div class="nh-pie"><button class="primario" id="nhSeguir">Seguir</button><button id="nhOtra">Volver</button><button id="cerrarBase">Cancelar</button></div></div>`;
+    const $c = s => caja.querySelector(s), cv = $c('#nhHoja'), { cv: hoja, k } = m.hoja;
+    cv.width = hoja.width; cv.height = hoja.height;
+    const c = cv.getContext('2d'); c.drawImage(hoja, 0, 0);
+    c.beginPath(); m.contornoPx.forEach(([x, y], i) => (i ? c.lineTo(x * k, y * k) : c.moveTo(x * k, y * k))); c.closePath();
+    c.strokeStyle = '#e0301e'; c.lineWidth = Math.max(2, hoja.height / 260); c.stroke();
+    $c('#nhLado').value = m.a.lado;
+    let def = null;
+    const rehacer = () => {
+      const q = $c('#nhQueda'); $c('#nhError').hidden = true; $c('#nhSeguir').disabled = false;
+      try {
+        def = E.def($c('#nhRelieve').value); delete def.id; delete def.nota; def.nombre = '';
+        def.puntos = E.puntosMuestra(m, $c('#nhLado').value, $c('#nhBorde').value); E.dibujar(def, q);
+      } catch (e) { def = null; q.getContext('2d').clearRect(0, 0, q.width, q.height); $c('#nhError').textContent = 'No se pudo armar la horma: ' + e.message; $c('#nhError').hidden = false; $c('#nhSeguir').disabled = true; }
+    };
+    for (const id of ['#nhLado', '#nhBorde', '#nhRelieve']) $c(id).onchange = rehacer;
+    $c('#nhSeguir').onclick = () => { if (def) abrirEditorHorma(def, null); };
+    $c('#nhOtra').onclick = elegirBaseHorma; $c('#cerrarBase').onclick = cerrarVentana;
+    rehacer(); $c('#nhSeguir').focus();
   }
 
   function elegirBase(descarga = false) {

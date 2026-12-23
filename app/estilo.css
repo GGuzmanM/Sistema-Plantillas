@@ -265,7 +265,7 @@ table.disenos .acciones-proyecto { white-space: nowrap; }
 
 /* Ventana "Agregar elemento" con dibujos, como LutraCAD (2026-11-19) */
 .boton-agregar { text-align: left; }
-.dz-botones { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.dz-botones { margin-top: 8px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }   /* Descarga · Prótesis · Óvalo (16/12) */
 .dz-botones button.activo { background: var(--acento); border-color: var(--acento); color: #fff; }
 .ventana-elementos { width: min(860px, calc(100vw - 32px)); max-height: min(720px, calc(100vh - 48px)); padding: 0; border: 1px solid var(--linea); border-radius: var(--radio); background: var(--panel); color: var(--tinta); box-shadow: 0 12px 40px rgba(23, 32, 43, .25); }
 .ventana-elementos[open] { display: flex; flex-direction: column; }
@@ -369,3 +369,16 @@ aside section h3.subtitulo.separado { margin-top: 16px; padding-top: 12px; borde
 .st-lista li.st-cuadros:hover { background: #fff; }
 .st-cuadros button { flex: 1; padding: 4px 6px; font-size: 12px; border-radius: 999px; border: 1px solid var(--linea-2); background: #fff; cursor: pointer; }
 .st-cuadros button.activo { background: var(--marca, #1838d9); border-color: var(--marca, #1838d9); color: #fff; font-weight: 600; }
+/* dibujo SVG en la base (2026-12-21) */
+#agregarDibujo { margin-top: 8px; }
+.lista-dibujos { display: grid; gap: 6px; margin-top: 8px; }
+.lista-dibujos button { display: grid; gap: 1px; height: auto; padding: 8px 12px; text-align: left; }
+.lista-dibujos button b, .lista-dibujos button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lista-dibujos button span { font-size: 12px; font-weight: 400; opacity: .85; }
+.modos-corte.pd-lugar { grid-template-columns: 1fr 1fr 1fr; margin: 8px 0; }
+#panelDibujo label { display: flex; align-items: center; gap: 6px; margin: 6px 0; }
+#panelDibujo input[type=number] { width: 72px; }
+#panelDibujo #pdAlto { margin: 0 0 4px; }
+#panelDibujo #pdAviso { color: #8a4b00; font-weight: 600; }
+#panelDibujo [hidden] { display: none; }
+#panelDibujo input[type=checkbox] { width: 16px; height: 16px; flex: none; }

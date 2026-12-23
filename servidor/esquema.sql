@@ -39,6 +39,8 @@ CREATE TABLE IF NOT EXISTS usuarios (
   modificado     timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS usuarios_usuario ON usuarios (lower(usuario));
+-- carpeta en Diseños/ de cada cuenta con rol Diseñador (2026-12-19); la pone el servidor y no cambia con el nombre
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS carpeta text NOT NULL DEFAULT '';
 
 -- excepciones por usuario: permitido = true lo da aunque su rol no lo tenga; false lo quita aunque su rol lo tenga
 CREATE TABLE IF NOT EXISTS usuario_permisos (
@@ -96,3 +98,26 @@ JOIN (VALUES
 ) AS p(rol, modulo, accion) ON p.rol = r.clave
 WHERE NOT EXISTS (SELECT 1 FROM rol_permisos x WHERE x.rol_id = r.id)
 ON CONFLICT DO NOTHING;
+
+-- impresora de cinta (2026-12-15): qué mandó cada usuario desde el programa, y mantenimiento (demo)
+CREATE TABLE IF NOT EXISTS impresora_envios (
+  id          serial PRIMARY KEY,
+  cuando      timestamptz NOT NULL DEFAULT now(),
+  usuario_id  integer,
+  usuario     text NOT NULL DEFAULT '',
+  archivo     text NOT NULL,
+  pacientes   text NOT NULL DEFAULT '',
+  disenos     text NOT NULL DEFAULT '',
+  segundos    integer,
+  gramos      real
+);
+CREATE TABLE IF NOT EXISTS impresora_mantenimiento (
+  id            serial PRIMARY KEY,
+  tarea         text NOT NULL,
+  detalle       text NOT NULL DEFAULT '',
+  cada_horas    integer NOT NULL,
+  ultima_horas  real,
+  ultima_fecha  timestamptz,
+  usuario       text NOT NULL DEFAULT '',
+  orden         integer NOT NULL DEFAULT 0
+);

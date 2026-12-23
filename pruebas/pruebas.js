@@ -1,5 +1,5 @@
 // Pruebas del motor. Cada prueba deja una fila en la página y en window.resultados.
-import { prepararHorma, prepararAcabado, generar, medidas, lisura, solido, revisarSolido, volumen, aSTL } from '../motor/plantilla.js';
+import { bordeExterno, prepararHorma, prepararAcabado, generar, medidas, lisura, solido, revisarSolido, volumen, aSTL } from '../motor/plantilla.js';
 
 const leer = ruta => fetch(ruta).then(r => r.json());
 const bib = await leer('../biblioteca/biblioteca.json');
@@ -146,10 +146,12 @@ for (const lado of ['izq', 'der']) {
   prueba('Escaneo del pie', bien, hay ? texto.join(' · ') : 'sin escaneo de ejemplo en escaneos/ (no se probó)');
 }
 
+// Los nombres de las muestras de ejemplo van en escaneos/ejemplos.json, que no se sube a GitHub: llevan el nombre del paciente.
+const EJEMPLOS = await fetch('../escaneos/ejemplos.json').then(r => r.ok ? r.json() : null).catch(() => null) ?? { muestras: [], pdf: 'sin-ejemplo' };
 // 10. Muestra 2D (ejemplos en escaneos/): contorno, medidas y pie.
 {
   const M = await import('../motor/muestra.js'), texto = []; let bien = true, hay = false;
-  for (const [archivo, lado, largo] of [['KAROL_MEDINA_horma_240dpi.png', 'izq', 241.7], ['NICOLE_ANTUNEZ_DEPORTE_muestra_200dpi.png', 'der', 259.6]]) {
+  for (const [archivo, lado, largo] of EJEMPLOS.muestras) {
     const r = await fetch('../escaneos/' + archivo); if (!r.ok) continue; hay = true;
     const buf = await r.arrayBuffer(), ppmm = M.escalaPNG(buf, archivo), bmp = await createImageBitmap(new Blob([buf]));
     const cv = new OffscreenCanvas(bmp.width, bmp.height), c = cv.getContext('2d'); c.drawImage(bmp, 0, 0);
@@ -195,7 +197,7 @@ for (const lado of ['izq', 'der']) {
 // mismas medidas que el PNG convertido con muestra_a_png.ps1.
 {
   const { imagenDePDF } = await import('../motor/pdf.js'), M = await import('../motor/muestra.js');
-  const base = '../escaneos/muestras/Lourdes Monteagudo Proenza - Muestra urbana ';
+  const base = '../escaneos/' + EJEMPLOS.pdf;
   const rp = await fetch(encodeURI(base + '.pdf')), rn = await fetch(encodeURI(base + '_200dpi.png'));
   if (rp.ok && rn.ok) {
     const leer = async (bmp, ppmm) => { const c = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d'); c.drawImage(bmp, 0, 0); return M.analizarMuestra(c.getImageData(0, 0, bmp.width, bmp.height), ppmm); };
@@ -429,16 +431,18 @@ for (const lado of ['izq', 'der']) {
   // Mesa de trabajo (2026-11-19, Inicio → Máquinas): la de fábrica da el mismo G-code de siempre; giro, dejar de más
   // arriba, contorno apagado y corte más afuera cambian lo que corresponde
   const { opcionesGcode, MESAS_FABRICA } = await import('../app/maquinas.js');
+  // la mesa como LutraCAD, por su id (auditoría 2026-12-21: desde que la de Aspire va primera, estas pruebas tomaban la otra)
+  const LUTRA = MESAS_FABRICA.find(x => x.id === 'vx1r');
   // 2026-12-04: los avances salen de la mesa (de fábrica, acabado 6600); con 6000 da el G-code de siempre
-  const fab = gcodeEVA(gi, gd, { ...opcionesGcode({ ...MESAS_FABRICA[0], fAcabado: 6000 }, 26), nombre: 'prueba' });
+  const fab = gcodeEVA(gi, gd, { ...opcionesGcode({ ...LUTRA, fAcabado: 6000 }, 26), nombre: 'prueba' });
   const zMax = t => Math.max(...t.split('\n').filter(l => /^G01 X.* Z/.test(l)).map(l => +l.match(/Z(-?[\d.]+)/)[1]));
-  const otra = gcodeEVA(gi, gd, { ...opcionesGcode({ ...MESAS_FABRICA[0], husillo: 18000, sobreespesor: 0.5, contorno: false }, 26), nombre: 'prueba' });
-  const afuera = gcodeEVA(gi, gd, { ...opcionesGcode({ ...MESAS_FABRICA[0], margenContorno: 3 }, 26), nombre: 'prueba' });
+  const otra = gcodeEVA(gi, gd, { ...opcionesGcode({ ...LUTRA, husillo: 18000, sobreespesor: 0.5, contorno: false }, 26), nombre: 'prueba' });
+  const afuera = gcodeEVA(gi, gd, { ...opcionesGcode({ ...LUTRA, margenContorno: 3 }, 26), nombre: 'prueba' });
   const minX = t => Math.min(...t.split('\n').filter(l => /^G01 X/.test(l)).map(l => +l.match(/X(-?[\d.]+)/)[1]));
   const okMesa = fab.texto === r.texto && otra.texto.includes('S18000') && Math.abs(zMax(otra.texto) - zMax(r.texto) - 0.5) < 0.02 &&
     !otra.texto.includes('G01 Z15.00') && r.texto.includes('G01 Z15.00') && minX(afuera.texto) < minX(r.texto) - 2.5 &&
     // seguridad (auditoría 2026-11-19): altura segura de 30 mm con un bloque de 26 → no se genera
-    gcodeEVA(gi, gd, { ...opcionesGcode({ ...MESAS_FABRICA[0], zSeguro: 30 }, 26) }).avisos.some(a => /altura segura/.test(a));
+    gcodeEVA(gi, gd, { ...opcionesGcode({ ...LUTRA, zSeguro: 30 }, 26) }).avisos.some(a => /altura segura/.test(a));
   // 2026-11-21 (Ernesto: en el pie derecho la fresa mordió el arco): también ENTRE los puntos la bola no entra, en los
   // dos pies, y el contorno baja fuera de la plantilla, en la punta de los dedos, no junto al arco
   const { revisarTrayecto } = await import('../motor/fresado.js');
@@ -446,7 +450,7 @@ for (const lado of ['izq', 'der']) {
   // desbaste y entrada del contorno. El desbaste y el cero corrido no hacen que la bola entre en la plantilla.
   {
     // cero como en LutraCAD: lado X− y lado Y− del bloque (la esquina) y arriba; contorno con su velocidad y su G-code
-    const mesa = { ...MESAS_FABRICA[0], inicio: '(({nombre}))\n%\nG90 G17 G21\nM03 S{S}\nM08', final: 'M09\nM5\nM30\n%', espera: 3, trasladarG00: true, decimales: 3,
+    const mesa = { ...LUTRA, inicio: '(({nombre}))\n%\nG90 G17 G21\nM03 S{S}\nM08', final: 'M09\nM5\nM30\n%', espera: 3, trasladarG00: true, decimales: 3,
       ceroModoX: 'menos', ceroModoY: 'menos', ceroModoZ: 'arriba', desbasteTipo: 'niveles', desbaste: 8, desbastePaso: 0.5, desbasteSobre: 0, entradaContorno: 6, antesContorno: '(CONTORNO)\nM00', despuesContorno: '(FIN CONTORNO)',
       fEntrada: 1500, fAcabado: 6000, fContorno: 1200 };
     const op = { ...opcionesGcode(mesa, 26), nombre: 'tecnico' }, t = gcodeEVA(gi, gd, op), T = t.texto.trim().split('\n');
@@ -502,8 +506,8 @@ for (const lado of ['izq', 'der']) {
   const { MATERIALES_FABRICA } = await import('../app/maquinas.js'), mat = id => MATERIALES_FABRICA.find(x => x.id === id);
   // 2026-12-04 (Ernesto): los avances del material están en beta y no se usan: el acabado sale de la mesa (de fábrica
   // 6600) aunque se elija Dynamic S50 (5400); con la mesa en 5400 sí cambia
-  const dyn = gcodeEVA(gi, gd, { ...opcionesGcode(MESAS_FABRICA[0], 26, mat('dynamic')) }).texto, rel = gcodeEVA(gi, gd, { ...opcionesGcode(MESAS_FABRICA[0], 26, mat('relax')) }).texto;
-  const mesa54 = gcodeEVA(gi, gd, { ...opcionesGcode({ ...MESAS_FABRICA[0], fAcabado: 5400 }, 26, mat('relax')) }).texto;
+  const dyn = gcodeEVA(gi, gd, { ...opcionesGcode(LUTRA, 26, mat('dynamic')) }).texto, rel = gcodeEVA(gi, gd, { ...opcionesGcode(LUTRA, 26, mat('relax')) }).texto;
+  const mesa54 = gcodeEVA(gi, gd, { ...opcionesGcode({ ...LUTRA, fAcabado: 5400 }, 26, mat('relax')) }).texto;
   const okVel = (r.texto.match(/^F6000$/gm) || []).length === 2 && minutos(lento.texto) > 2.5 * minutos(r.texto) && dyn === rel && /^F6600$/m.test(rel) && !/^F5400$/m.test(dyn) &&
     /^F5400$/m.test(mesa54) && minutos(mesa54) > minutos(r.texto) && minutos(rel) < minutos(r.texto) && filasLentas >= 10 && filasLentas <= 20 && fab.texto === r.texto;
   prueba('G-code: relieve más rápido y avances de la mesa (material en beta)', okVel, `tiempo teórico ${n1(minutos(r.texto))} min a F6000 (todo a F1800 serían ${n1(minutos(lento.texto))}); mesa de fábrica F6600 ${n1(minutos(rel))} min, igual con Relax o Dynamic: ${dyn === rel ? 'sí' : 'no'}; mesa en F5400 ${n1(minutos(mesa54))} min; ${filasLentas} filas a F1800 al entrar`);
@@ -785,6 +789,44 @@ for (const lado of ['izq', 'der']) {
   prueba('Subir la copa no corre el arco', bien, texto.join(' · ') + ' (copa 10 / 14 / 18)');
 }
 
+// 27b. Arco más bajo que la copa (2026-12-21, Ernesto: copa 14 con arco 13 "sale así": el borde interno caía al antepié
+// justo después del talón). En todas las hormas, con copa 14 y arco 15 a 9: el arco medido es el pedido, la copa no
+// cambia, y del talón a la cima el borde interno nunca baja del arco pedido ni de la copa si el arco es más alto (sin pozo) ni cae de golpe.
+{
+  const L = 183, texto = []; let bien = true;
+  for (const m of bib.hormas.filter(x => !x.oculta)) {
+    const b = m.base ? bib.hormas.find(x => x.id === m.base) : m; if (!b?.archivo) continue;
+    const h = prepararHorma(await leer('../biblioteca/' + b.archivo), b.ref, { ...b.op, copaLado: m.copaLado, relieve: m.relieve });
+    let pozo = 0, caida = 0, error = 0, copaMal = 0;
+    for (const lado of ['izq', 'der']) for (const arco of [15, 14, 13, 11, 9]) {
+      const g = generar(h, { largo: L, antepie: 2, copa: 14, arco, arcoPos: m.valores?.arcoPos, lado }), d = medidas(g), s = lado === 'der' ? -1 : 1;
+      const borde = new Array(L + 1).fill(-1);
+      for (let q = 0; q < g.x.length; q++) { const k = Math.round(g.y[q]); if (g.x[q] * s > 12 && k >= 0 && k <= L) borde[k] = Math.max(borde[k], g.z[q]); }
+      const hasta = Math.round(d.arcoDesdeTalon * L);
+      for (let k = 20; k < hasta; k++) { pozo = Math.max(pozo, Math.min(arco, 14) - borde[k]); caida = Math.max(caida, borde[k] - borde[k + 1]); }
+      error = Math.max(error, Math.abs(d.arco - arco)); copaMal = Math.max(copaMal, Math.abs(d.copa - 14));
+    }
+    bien = bien && pozo < 0.3 && caida < 0.6 && error < 0.2 && copaMal < 0.3;
+    texto.push(`${m.nombre}: pozo ${pozo.toFixed(2)}, caída por mm ${caida.toFixed(2)}, arco ±${error.toFixed(2)}, copa ±${copaMal.toFixed(2)}`);
+  }
+  prueba('Arco más bajo que la copa: baja parejo, sin caer', bien, texto.join(' · '));
+}
+
+// 27c. Borde subido a mano en una 3/4 (2026-12-21, Ernesto: "cuando quiero elevar un poco de ese lado del arco no se
+// eleva"): lo pedido con Editar línea de corte de costado sale tal cual, también dentro del frente delgado.
+{
+  const L = 183, N = 201, tc = { externo: 0.63, interno: 0.7, mezcla: 30, grosor: 0.9 }, texto = []; let bien = true;
+  for (const [n, ac] of [['EVA', undefined], ['resina', acabado]]) for (const [Y, dz] of [[60, 2], [106, 1.1], [106, 3], [95, -2]]) {
+    const interno = Array.from({ length: N }, (_, j) => { const t = Math.abs((j / (N - 1)) * L - Y) / 15; return t < 1 ? dz * 0.5 * (1 + Math.cos(Math.PI * t)) : 0; });
+    const q = { largo: L, antepie: 2, copa: 9, arco: 13, canto: 1.2, lado: 'izq', tresCuartos: tc, acabado: ac };
+    const a = generar(horma, q), g = generar(horma, { ...q, alturaBorde: { interno } }); let m = 0;
+    for (let i = 0; i < g.ns; i++) { const k = i * g.nr, d = g.z[k] - a.z[k]; if (g.x[k] > 5 && Math.abs(d) > Math.abs(m)) m = d; }
+    const ok = Math.abs(m - dz) < 0.15 && revisarSolido(solido(g)).cerrado; bien = bien && ok;
+    texto.push(`${n} a ${Y} mm: pide ${dz}, sale ${m.toFixed(2)}`);
+  }
+  prueba('3/4: el borde subido a mano queda como se dibujó', bien, texto.join(' · '));
+}
+
 // 28. El arco siempre es una loma pareja (REGLA de Ernesto, 2026-12-04: "siempre se mantenga esa forma curva", antes
 // en Chimpunes y Crocs subía desde el talón casi recto y bajaba curvo). En todas las hormas de la biblioteca y en una
 // muestra, con arco 16, 24 y 30: de la cima hacia cada lado el borde solo baja (sin escalones) y es una curva redonda:
@@ -1043,6 +1085,34 @@ for (const lado of ['izq', 'der']) {
 
 // 3/4 con corte redondeado y nervaduras (2026-12-10, como las 3/4 de PA11 de antes). Corte redondeado: el frente se
 // abomba hacia adelante (en el medio llega más lejos que el diagonal), sin cambiar copa, arco ni el frente de 0,9 mm.
+// Descarga de apófisis (19/12): el borde de afuera baja, hacia el talón sube suave hasta la copa, hacia los dedos no
+// vuelve a subir, no toca el lado del arco y el sólido sigue cerrado.
+{
+  let bien = true; const texto = [];
+  for (const [nom, base] of [['resina', { largo: 255, antepie: 1.5, copa: 10, canto: 1.2, acabado }], ['EVA', { largo: 255, antepie: 2, copa: 14 }]])
+    for (const lado of ['izq', 'der']) {
+      const ext = lado === 'der' ? 1 : -1, cy = 95, g0 = generar(horma, { ...base, lado, anillos: 80 }), f0 = bordeExterno(g0.x, g0.y, g0.z, g0.nr, ext), c = f0(cy);
+      const puntos = Array.from({ length: 48 }, (_, i) => [ext * c.x + 22 * Math.cos(i * Math.PI / 24), cy + 20 * Math.sin(i * Math.PI / 24)]), altura = c.alto - c.adentro - 1;
+      const g = generar(horma, { ...base, lado, zonas: [{ tipo: 'descarga', apofisis: true, ovalo: { largo: 40, ancho: 44, giro: 0 }, borde: 20, altura, puntos }] }), f = bordeExterno(g.x, g.y, g.z, g.nr, ext);
+      let sube = 0, salto = 0, arco = 0;
+      for (let y = cy; y < 250; y++) sube = Math.max(sube, f(y + 1).alto - f(y).alto);
+      for (let y = 30; y < 250; y++) salto = Math.max(salto, Math.abs(f(y + 1).alto - f(y).alto));
+      for (let q = 0; q < g.z.length; q++) if (ext * g.x[q] < f0(g.y[q]).x - 23) arco = Math.max(arco, Math.abs(g.z[q] - g0.z[q]));
+      const r = revisarSolido(solido(g)), baja = c.alto - f(cy).alto, talon = Math.abs(f(35).alto - f0(35).alto);
+      const ok = r.cerrado && Math.abs(baja - altura) < 0.5 && sube < 0.05 && salto < 1.2 && arco < 0.01 && talon < 0.05; bien &&= ok;
+      texto.push(`${nom} ${lado}: ${ok ? 'bien' : 'MAL'} (baja ${n2(baja)} de ${n2(altura)} mm, hacia los dedos sube ${n2(sube)}, pendiente máxima ${n2(salto)}, arco cambia ${n2(arco)}, copa atrás ${n2(talon)}, ${r.cerrado ? 'cerrado' : 'ABIERTO'})`);
+    }
+  // con hueco (21/12): el óvalo baja más que sin él, sin dejar menos de 1 mm, y afuera del óvalo nada cambia
+  {
+    const b = { largo: 255, antepie: 2, copa: 14, lado: 'izq' }, puntos = Array.from({ length: 48 }, (_, i) => [-31 + 22 * Math.cos(i * Math.PI / 24), 95 + 20 * Math.sin(i * Math.PI / 24)]);
+    const zn = { tipo: 'descarga', apofisis: true, ovalo: { largo: 40, ancho: 44, giro: 0 }, borde: 20, altura: 8, puntos };
+    const gA = generar(horma, { ...b, zonas: [zn] }), gB = generar(horma, { ...b, zonas: [{ ...zn, hueco: 1.5 }] }); let hondo = 0, fuera = 0, eMin = 9;
+    for (let q = 0; q < gA.z.length; q++) { const c = gA.z[q] - gB.z[q]; if (gA.distZonas[0][q] > 0) { hondo = Math.max(hondo, c); eMin = Math.min(eMin, gB.z[q] - gB.zb[q]); } else fuera = Math.max(fuera, Math.abs(c)); }
+    const r = revisarSolido(solido(gB)), ok = r.cerrado && hondo > 1.3 && hondo < 1.55 && fuera < 0.02 && eMin >= 0.99; bien &&= ok;
+    texto.push(`hueco de 1,5 mm: ${ok ? 'bien' : 'MAL'} (baja ${n2(hondo)} mm más, afuera ${n2(fuera)}, espesor mínimo ${n2(eMin)} mm, ${r.cerrado ? 'cerrado' : 'ABIERTO'})`);
+  }
+  prueba('Descarga de apófisis', bien, texto.join(' · '));
+}
 // Nervaduras (como el STL de PA11, de la mitad del largo hasta el frente y de lado a lado): solo por debajo (la cara
 // de arriba es la misma); por la espina el espesor sube y baja varias veces entre 3,2 mm (nervadura) y 1,5 mm (ranura "comida"), nunca menos que el canto ni bajo el piso, y
 // el sólido sigue cerrado.
@@ -1078,8 +1148,60 @@ for (const lado of ['izq', 'der']) {
   prueba('Plantilla 3/4: corte redondeado y nervaduras', bien, texto.join(' · '));
 }
 
+// Dibujo SVG en la base (2026-12-21): sólido cerrado, volumen justo y nunca menos de 1 mm encima
+{
+  const { comprimirTinta, campoDe, piezaDibujo, baseConDibujo } = await import('../motor/dibujoBase.js');
+  // un anillo con un punto adentro y una barra, con el borde suave
+  const W = 300, H = 120, t = new Uint8Array(W * H), texto = [], e = 42 / W, borde = d => Math.round(255 * Math.min(Math.max(d + 0.5, 0), 1));
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = i + 0.5, y = j + 0.5, r = Math.hypot(x - 60, y - 60); t[j * W + i] = borde(Math.max(20 - Math.abs(r - 39.5), 6 - r, Math.min(x - 130, 300 - x, y - 45, 75 - y))); }
+  const campo = campoDe(comprimirTinta(t), W, H), area = t.reduce((s, v) => s + v, 0) / 255 * e * e; let bien = true;
+  for (const lado of ['izq', 'der']) for (const forma of ['grabado', 'relieve', 'sello', 'colores']) {
+    const g = generar(horma, { largo: 255, antepie: 2, copa: 12, arco: 20, canto: 1.2, acabado, lado }), v0 = volumen(solido(g)), arriba = g.z.slice();
+    g.svg = [{ campo, x: lado === 'izq' ? 4 : -4, y: 120, giro: 15,   // en el medio: ahí sobra espesor y entra todo
+       ancho: 42, forma, prof: 0.5 }];
+    const s = solido(g, { dosColores: true }), rev = revisarSolido(s), dv = (volumen(s) - v0) * 1000, p = piezaDibujo(g), sello = 47 * (H * e + 5) - (4 - Math.PI) * 4;
+    const debe = 0.5 * (forma === 'relieve' ? area : forma === 'sello' ? area - sello : -area), okP = forma === 'colores' ? revisarSolido(p).cerrado && Math.abs(volumen(p) * 1000 + dv) < 0.5 : p === null;
+    const ok = rev.cerrado && Math.abs(dv - debe) < Math.abs(debe) * 0.03 && okP && g.z.every((v, q) => v === arriba[q]);
+    bien &&= ok; texto.push(`${lado} ${forma}: ${rev.cerrado ? 'cerrado' : rev.aristasMalas + ' aristas abiertas'}, ${n1(dv)} mm³ (debe ${n1(debe)})${ok ? '' : ' MAL'}`);
+  }
+  // en el antepié de 2 mm, pedir 3 mm deja 1 mm
+  const g = generar(horma, { largo: 255, antepie: 2, copa: 12, canto: 1.2, acabado, lado: 'izq' }); g.svg = [{ campo, x: 0, y: 190, giro: 0, ancho: 42, forma: 'grabado', prof: 3 }];
+  const b = baseConDibujo(g); let hondo = 0; for (let q = 0; q < b.x.length; q++) hondo = Math.max(hondo, b.zb[q] - b.zb0[q]);
+  bien &&= hondo > 0.9 && hondo < 1.4; texto.push(`3 mm pedidos en antepié de 2: entra ${n2(hondo)} mm`);
+  prueba('Dibujo SVG en la base', bien, texto.join(' · '));
+}
+
 // ---- Página ----
 const sal = document.getElementById('salida');
+// Auditoría 2026-12-21
+{
+  // 3/4 en cascarón con canto grueso: la cara de abajo no puede quedar debajo del piso
+  const g = generar(horma, { largo: 235.5, antepie: 2.2, copa: 16, canto: 3, lado: 'izq', tresCuartos: { externo: 0.74, interno: 0.81, mezcla: 8, grosor: 1, forma: 'cascaron', espesor: 2.6, corte: 'redondeado' } });
+  let bajo = 0; for (const v of g.zb) bajo = Math.min(bajo, v);
+  prueba('Cascarón: la base no baja del piso', bajo >= 0 && revisarSolido(solido(g)).cerrado, `punto más bajo ${n2(bajo)} mm`);
+  // plantillas muy juntas en el bloque: el contorno de una entraría en la otra, no se genera
+  const { gcodeEVA } = await import('../motor/fresado.js'), i = generar(horma, { largo: 250, antepie: 2, copa: 14, lado: 'izq' }), d = generar(horma, { largo: 250, antepie: 2, copa: 14, lado: 'der' });
+  const bien = gcodeEVA(i, d, {}).avisos, juntas = gcodeEVA(i, d, { separacion: 7, margenContorno: 8, bloque: { largo: 500, ancho: 400, alto: 26 } }).avisos;
+  prueba('G-code: avisa si las plantillas quedan muy juntas', !bien.length && juntas.length > 0, juntas.join(' · ') || 'sin aviso');
+  // dos PC guardan la biblioteca a la vez: queda lo de las dos
+  const { juntar } = await import('../app/inicio.js');
+  const j = Object.values(juntar([{ id: 'a', v: 1 }, { id: 'b', v: 1 }, { id: 'c', v: 1 }], [{ id: 'a', v: 2 }, { id: 'b', v: 1 }, { id: 'd', v: 1 }], [{ id: 'a', v: 1 }, { id: 'b', v: 5 }, { id: 'c', v: 1 }, { id: 'e', v: 1 }])).map(x => x.id + x.v).join(' ');
+  prueba('Biblioteca: se junta lo de dos PC', j === 'a2 b5 d1 e1', j);
+}
+
+// Editor de hormas, puntos rojos (2026-12-23): bajar o subir el borde interno no mueve el externo ni la cima
+{
+  const op = { largo: 260, antepie: 2, copa: 14, arco: 20, lado: 'izq' }, g0 = generar(horma, op), T = g0.cimaArco, F = t => g0.filaHorma[Math.round(t * 100)];
+  let ext = 0, cima = 0, mueve = Infinity;
+  for (const f of [0.75, 1.2]) {
+    const h = prepararHorma(datos, meta.ref, { relieve: { borde: [[0, 1], [F(T), 1], [F(T + 0.1), f], [F(T + 0.2), 1]] } }), g = generar(h, op);
+    let a = 0, b = 0, m = 0;
+    for (let q = 0; q < g.z.length; q++) { a = Math.max(a, g0.z[q]); b = Math.max(b, g.z[q]); m = Math.max(m, (g.z[q] - g0.z[q]) * Math.sign(f - 1)); if (g.x[q] < -20) ext = Math.max(ext, Math.abs(g.z[q] - g0.z[q])); }
+    cima = Math.max(cima, Math.abs(a - b)); mueve = Math.min(mueve, m);
+  }
+  prueba('Puntos rojos de la horma: solo el lado interno', ext < 0.01 && cima < 0.05 && mueve > 1, `borde externo ${n2(ext)} mm, cima ${n2(cima)} mm, el borde interno se mueve ${n1(mueve)} mm o más`);
+}
+
 sal.innerHTML = '<table><tr><th>Prueba</th><th>Resultado</th><th>Detalle</th></tr>' +
   filas.map(f => `<tr><td>${f.nombre}</td><td class="${f.pasa ? 'ok' : 'mal'}">${f.pasa ? 'Pasa' : 'Falla'}</td><td>${f.detalle}</td></tr>`).join('') +
   '</table><h2>Resina 240 mm: vista superior, izquierdo y derecho</h2>';

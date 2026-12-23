@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Maqueta · Alarsis FH250 · 2 caras</title>
+<link rel="stylesheet" href="../app/estilo.css">
+<link rel="stylesheet" href="../app/tema.css">
+<link rel="stylesheet" href="../app/inicio.css">
+<style>body { padding: 16px 24px; background: #f6f6f8; } .inicio-cuerpo { max-width: none; }</style>
+</head>
+<body>
+<!-- La misma pantalla que Inicio → Fresado → "Alarsis FH250 · 2 caras (maqueta)", sin pedir sesión, para probarla. -->
+<div class="inicio-cuerpo" id="cuerpo"></div>
+<script type="module">
+  import { pintarAlarsis } from '../app/alarsis.js';
+  pintarAlarsis(document.getElementById('cuerpo'));
+</script>
+</body>
+</html>

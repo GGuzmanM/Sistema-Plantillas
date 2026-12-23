@@ -9,9 +9,13 @@
 // · Vista como un laminador: cada línea es un hilo de 0,8 mm (app/vistaCinta.js); se ve capa por capa, de lado y de
 //   frente al cabezal. El laminado corre en segundo plano (app/laminarCinta.worker.js) con su barra de avance.
 // · El G-code (motor/cinta.js) se nombra con todos los pacientes; "(solo derecho)" si va un pie.
+// · 15/12: después de generarlo se puede mandar directo a la Layerloop (a su cola, o imprimir ya), sin bajarlo.
 
+import { svgDeCola } from '../motor/dibujoBase.js';
 import { crearVistaCinta, COLORES_TIPO, COLORES_PIEZA } from './vistaCinta.js';
 import { ajustesDeCinta, opcionesConAjustes, TIPOS_RELLENO, LIMITES_AJUSTES } from './maquinas.js';
+import { subirGcode, estadoImpresora } from './enMaquina.js';
+import { puede } from './sesion.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const n1 = v => String(Math.round(v * 10) / 10).replace('.', ',');
@@ -21,7 +25,7 @@ const deB64 = s => { const t = atob(s), b = new Uint8Array(t.length); for (let i
 const formas = new Map();
 const forma = (it, lado) => {
   const k = it.id + ':' + lado + ':' + it.enviado;
-  if (!formas.has(k)) { const f = it[lado]; formas.set(k, { ns: f.ns, nr: f.nr, x: deB64(f.x), y: deB64(f.y), z: deB64(f.z), zb: deB64(f.zb) }); }
+  if (!formas.has(k)) { const f = it[lado]; formas.set(k, { ns: f.ns, nr: f.nr, x: deB64(f.x), y: deB64(f.y), z: deB64(f.z), zb: deB64(f.zb), svg: svgDeCola(f.svg) }); }
   return formas.get(k);
 };
 // color de la etiqueta del material (por el nombre: Class, Glam, 3D; otro = gris)
@@ -48,8 +52,8 @@ export async function pintarImpresion(cuerpo, ctx) {
   const perfil = () => JSON.stringify(ajustesDeCinta(cinta()));
   if (!E.aj || !maq.cintas.some(c => c.id === E.cinta) || E.perfil !== perfil()) { E.cinta = cinta().id; E.aj = ajustesDeCinta(cinta()); E.perfil = perfil(); }
 
-  const campo = (k, etq, u, paso) => `<label class="imp-campo"><span>${etq} <em>${u}</em></span><input type="number" data-k="${k}" min="${LIMITES_AJUSTES[k][0]}" max="${LIMITES_AJUSTES[k][1]}" step="${paso}" value="${E.aj[k]}"></label>`;
-  cuerpo.innerHTML = `<div class="inicio-titulo"><h2>Impresión <span class="etq-beta">beta</span></h2>
+  const campo = (k, etq, u, paso) => `<label class="imp-campo"><span>${etq}</span><input type="number" data-k="${k}" min="${LIMITES_AJUSTES[k][0]}" max="${LIMITES_AJUSTES[k][1]}" step="${paso}" value="${E.aj[k]}"><em>${u}</em></label>`;
+  cuerpo.innerHTML = `<div class="inicio-titulo" title="Los diseños llegan desde 4. Exportar → Enviar a cola de impresión. En el 3D: clic izquierdo mueve, derecho gira, rueda acerca."><h2>Impresión <span class="etq-beta">beta</span></h2>
       <span class="nota-fresado">Varias plantillas de resina en la impresora de cinta y un solo G-code. Los diseños llegan desde 4. Exportar → "Enviar a cola de impresión". Clic izquierdo mueve, derecho gira, rueda acerca.</span></div>
     <div class="imp-escena" id="impEscena">
       <canvas id="impC3d"></canvas><canvas id="impRotulos"></canvas>
@@ -61,15 +65,16 @@ export async function pintarImpresion(cuerpo, ctx) {
       <div class="imp-columna">
         <div class="imp-flot imp-ajustes">
           <h3>Ajustes de esta impresión</h3>
-          <label class="imp-campo"><span>Impresora</span><select id="impCinta">${maq.cintas.map(c => `<option value="${esc(c.id)}" ${c.id === E.cinta ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select></label>
-          <div class="imp-campo"><span>Boquilla</span><b>${n1(cinta().linea)} mm</b></div>
-          ${campo('vel', 'Velocidad', '(relleno, mm/s)', 1)}
+          <!-- 16/12 (Ernesto: "algunos elementos se chocan"): la impresora va en una fila entera, con la boquilla al lado del nombre;
+               cada ajuste es nombre · casilla · unidad, con aire entre filas -->
+          <label class="imp-maquina"><span>Impresora <em>boquilla ${n1(cinta().linea)} mm</em></span><select id="impCinta">${maq.cintas.map(c => `<option value="${esc(c.id)}" ${c.id === E.cinta ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select></label>
+          ${campo('vel', 'Velocidad del relleno', 'mm/s', 1)}
           ${campo('temp', 'Temperatura', '°C', 1)}
           ${campo('flujo', 'Flujo', '%', 1)}
           ${campo('relleno', 'Relleno', '%', 5)}
-          <label class="imp-campo"><span>Tipo de relleno</span><select data-k="tipo">${TIPOS_RELLENO.map(([v, t]) => `<option value="${v}" ${E.aj.tipo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-          ${campo('paredes', 'Paredes', '', 1)}
-          <div class="imp-nota">Salen del perfil de Inicio → Máquinas; lo que cambie aquí vale solo para este G-code. <a href="#" id="impPerfil">Volver al perfil</a></div>
+          <label class="imp-campo imp-campoSel"><span>Tipo de relleno</span><select data-k="tipo">${TIPOS_RELLENO.map(([v, t]) => `<option value="${v}" ${E.aj.tipo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+          ${campo('paredes', 'Paredes', 'líneas', 1)}
+          <div class="imp-nota" title="Salen del perfil (pestaña Ajustes de esta impresora); lo que cambie aquí vale solo para este G-code.">Vale solo para este G-code · <a href="#" id="impPerfil">Volver al perfil</a></div>
           <hr>
           <div class="imp-resumen" id="impResumen"></div>
           <div class="imp-mal" id="impAvisos"></div>
@@ -94,10 +99,7 @@ export async function pintarImpresion(cuerpo, ctx) {
     </div>`;
   const $ = id => cuerpo.querySelector('#' + id);
 
-  // alto: hasta abajo de la ventana (sin espacio en blanco debajo)
-  const escena = $('impEscena');
-  const ajustarAlto = () => { if (!escena.isConnected) return; escena.style.height = Math.max(560, innerHeight - escena.getBoundingClientRect().top - 14) + 'px'; };
-  ajustarAlto(); addEventListener('resize', ajustarAlto);
+  const escena = $('impEscena');   // el alto (hasta abajo de la ventana, sin bajar con la rueda) lo da impresion.css
 
   const cv = $('impC3d');
   let vista = null;
@@ -107,11 +109,13 @@ export async function pintarImpresion(cuerpo, ctx) {
   // ---------- laminar en segundo plano ----------
   // si se pide otra cosa a mitad (otra selección u otro ajuste), se corta ese trabajo y se empieza de nuevo
   let trabajador = null, ocupado = false, pedidoId = 0, espera = null, R = null, firmaR = '', capa = 0, reloj = null;
-  const nuevoTrabajador = () => { trabajador = new Worker(new URL('./laminarCinta.worker.js', import.meta.url), { type: 'module' }); trabajador.onmessage = alResponder; };
+  const nuevoTrabajador = () => { trabajador = new Worker(new URL('./laminarCinta.worker.js', import.meta.url), { type: 'module' }); trabajador.onmessage = alResponder;
+    // si el laminador se cae entero, se avisa (antes quedaba "Laminando…" para siempre)
+    trabajador.onerror = e => { ocupado = false; firmaR = ''; if (!vista) return; $('impLaminando').hidden = true; $('impAvisos').textContent = 'Error al laminar: ' + (e.message || 'no se pudo abrir el laminador') + '. Recargue la página.'; nuevoTrabajador(); }; };
   nuevoTrabajador();
   soltarActual = () => {
     clearTimeout(espera); clearInterval(reloj); trabajador?.terminate(); trabajador = null;
-    removeEventListener('resize', ajustarAlto); vista?.soltar(); vista = null;
+    vista?.soltar(); vista = null;
   };
 
   const visibles = () => cola.filter(x => (E.filtro === 'todas' || (x.material?.id ?? '') === E.filtro) && (E.verHechas || x.estado !== 'impresa'));
@@ -120,7 +124,7 @@ export async function pintarImpresion(cuerpo, ctx) {
   function piezas() {
     const out = [];
     for (const it of elegidos()) for (const lado of it.pies === 'izq' ? ['izq'] : it.pies === 'der' ? ['der'] : ['der', 'izq'])
-      out.push({ it, lado, nombre: `${it.paciente} · ${lado}` });
+      out.push({ it, lado, nombre: `${[it.paciente, nombreCorto(it.material?.nombre), it.calzado].filter(Boolean).join(' ')} · ${lado}` });
     return out;
   }
   const opciones = () => opcionesConAjustes(cinta(), E.aj);
@@ -160,7 +164,10 @@ export async function pintarImpresion(cuerpo, ctx) {
   // ---------- textos ----------
   const nombreArchivo = () => {
     const ps = piezas(), its = [...new Set(ps.map(p => p.it))];
-    return its.map(it => it.paciente + (it.pies === 'der' ? ' (solo derecho)' : it.pies === 'izq' ? ' (solo izquierdo)' : '')).join(' + ') + ' cinta BETA.gcode';
+    // cada diseño: paciente, material y calzado (Ernesto 2026-12-16: sin talla ni medidas)
+    const uno = it => [it.paciente, nombreCorto(it.material?.nombre), it.calzado].filter(Boolean).join(' ').replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim()
+      + (it.pies === 'der' ? ' (solo derecho)' : it.pies === 'izq' ? ' (solo izquierdo)' : '');
+    return its.map(uno).join(' + ').slice(0, 180).trim() + ' cinta BETA.gcode';
   };
   function textos() {
     const c = R?.capas[capa];
@@ -313,6 +320,25 @@ export async function pintarImpresion(cuerpo, ctx) {
     if (destino) { const f = await destino.getFileHandle(nombre, { create: true }), w = await f.createWritable(); await w.write(texto); await w.close(); }
     return destino ? `la carpeta "${destino.name}" (y copia en ${ctx.carpeta()})` : ctx.carpeta();
   }
+  // mandar el G-code recién generado a la impresora (Layerloop, por el servidor del programa)
+  function ofrecerMandar(nombre, texto, meta, esPrueba) {
+    if (!puede('impresion', 'agregar')) return;
+    const caja = document.createElement('div'); caja.className = 'imp-mandar';
+    caja.innerHTML = `<b>Mandar a la impresora</b><div class="imp-mandarB"><button data-m="cola">A la cola de la impresora</button>${puede('impresion', 'modificar') ? '<button class="primario" data-m="ya">Imprimir ya</button>' : ''}</div><div class="imp-nota" data-m="txt"></div>`;
+    $('impDespues').append(caja);
+    const txt = caja.querySelector('[data-m=txt]');
+    caja.querySelectorAll('button').forEach(b => b.onclick = async () => {
+      const ya = b.dataset.m === 'ya', e = estadoImpresora();
+      if (!e?.conectado) { txt.textContent = 'La impresora no está conectada' + (e?.motivo ? ': ' + e.motivo : '.'); return; }
+      if (ya && e.imprimiendo) { txt.textContent = `La impresora está ocupada con "${e.trabajo}". Mándelo a la cola: se imprime después.`; return; }
+      if (ya && !confirm(`¿Imprimir ahora "${nombre}"?\n\nEs un G-code BETA del programa${esPrueba ? '' : '. Si es de las primeras veces, mejor la "Prueba chica" primero'}. Revise que la cinta esté despejada y quédese mirando el comienzo.`)) return;
+      caja.querySelectorAll('button').forEach(x => { x.disabled = true; });
+      try {
+        await subirGcode(nombre, texto, { aCola: true, iniciar: ya, meta }, p => { txt.textContent = `Subiendo ${p} %…`; });
+        txt.innerHTML = ya ? 'Listo: <b>empezó a imprimir</b>. Se puede seguir en "En la máquina".' : 'Listo: quedó en la cola de la impresora. Se arranca desde "En la máquina" (o solo, si el autoinicio está prendido).';
+      } catch (er) { txt.textContent = 'No se pudo mandar: ' + er.message; caja.querySelectorAll('button').forEach(x => { x.disabled = false; }); }
+    });
+  }
   $('impGcode').onclick = async () => {
     if (!piezas().length) { aviso('Marque primero en la cola las plantillas que van.'); return; }
     if (!R || ocupado || firmaR !== firma()) { aviso('Espere a que termine de laminar (la barra del centro) y vuelva a hacer clic.'); return; }
@@ -324,13 +350,14 @@ export async function pintarImpresion(cuerpo, ctx) {
       E.ultimo = ids;
       $('impDespues').innerHTML = `<div class="imp-listo">Guardado "${esc(nombre)}" en ${esc(donde)}: ${R.capas.length} capas, ≈ ${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')} min, ${Math.round(R.gramos)} g.
         BETA: revíselo en la vista previa de la impresora (o de ideaMaker) antes de imprimir. Cuando salga bien, use "Marcar impresas".</div>`;
+      ofrecerMandar(nombre, R.texto, { pacientes: [...new Set(piezas().map(p => p.it.paciente))].join(', '), disenos: ids.join(','), plantillas: piezas().length, segundos: R.segundos, gramos: R.gramos }, false);
     } catch (e) { aviso('No se generó el G-code: ' + e.message); }
   };
   // prueba chica: solo los primeros 40 mm de cinta (la punta de la primera plantilla), para la primera vez
   $('impPrueba').onclick = async () => {
     const p = piezas()[0];
     if (!p) { aviso('Marque primero en la cola las plantillas que van.'); return; }
-    const nombre = `${p.it.paciente} ${p.lado === 'der' ? 'derecho' : 'izquierdo'} cinta PRUEBA 40mm BETA.gcode`;
+    const nombre = `${String(p.it.paciente).replace(/[\\/:*?"<>|]/g, '').trim()} ${p.lado === 'der' ? 'derecho' : 'izquierdo'} cinta PRUEBA 40mm BETA.gcode`;
     $('impPrueba').disabled = true;
     try {
       const { gcodeCinta } = await import('../motor/cinta.js');
@@ -338,6 +365,7 @@ export async function pintarImpresion(cuerpo, ctx) {
       if (r.avisos.length) { aviso('No se generó la prueba: ' + r.avisos.join(' ')); return; }
       const donde = await guardar(nombre, r.texto), min = Math.round(r.segundos / 60);
       $('impDespues').innerHTML = `<div class="imp-listo">Guardada la prueba "${esc(nombre)}" en ${esc(donde)}: ${r.numCapas} capas, ≈ ${min} min. Imprímala mirando la máquina.</div>`;
+      ofrecerMandar(nombre, r.texto, { pacientes: p.it.paciente, disenos: String(p.it.id), plantillas: 1, segundos: r.segundos }, true);
     } catch (e) { aviso('No se generó la prueba: ' + e.message); }
     finally { $('impPrueba').disabled = false; }
   };

@@ -408,10 +408,17 @@ export function gcodeEVA(izq, der, op = {}) {
     let X0 = Infinity, X1 = -Infinity, Y0 = Infinity, Y1 = -Infinity;
     for (const [x, y] of m.borde) { X0 = Math.min(X0, x); X1 = Math.max(X1, x); Y0 = Math.min(Y0, y); Y1 = Math.max(Y1, y); }
     if (X0 - r - masAfuera < -bloque.largo / 2 || X1 + r + masAfuera + 3 > bloque.largo / 2) avisos.push(`La plantilla ${lado === 'izq' ? 'izquierda' : 'derecha'} no entra a lo largo del bloque (${Math.round(X1 - X0 + 2 * r)} mm con la fresa; el bloque mide ${bloque.largo}).`);
-    if (Math.min(Math.abs(Y0), Math.abs(Y1)) < 0 || Math.max(Math.abs(Y0), Math.abs(Y1)) + r + masAfuera > bloque.ancho / 2) avisos.push(`La plantilla ${lado === 'izq' ? 'izquierda' : 'derecha'} no entra a lo ancho del bloque.`);
+    if (Math.max(Math.abs(Y0), Math.abs(Y1)) + r + masAfuera > bloque.ancho / 2) avisos.push(`La plantilla ${lado === 'izq' ? 'izquierda' : 'derecha'} no entra a lo ancho del bloque.`);
     for (const v of m.H) zMax = Math.max(zMax, v);
   }
   if (zMax + sobre > bloque.alto - 0.5) avisos.push(`La plantilla mide ${zMax.toFixed(1)} mm de alto y el bloque ${bloque.alto} mm: no alcanza.`);
+  // el corte de una no puede morder a la otra (auditoría 2026-12-21: no se revisaba; con fresa grande, desfase del contorno o
+  // poca separación la fresa entraba en la vecina)
+  if (datos.length === 2 && op.contorno !== false) {
+    const [A, B] = datos.map(d => d.m.borde), ancho = 2 * r + masAfuera; let d2 = Infinity;
+    for (const [x, y] of A) for (const [u, v] of B) d2 = Math.min(d2, (x - u) ** 2 + (y - v) ** 2);
+    if (Math.sqrt(d2) < ancho - 0.5) avisos.push(`Las dos plantillas quedan a ${Math.sqrt(d2).toFixed(1)} mm y el corte necesita ${ancho.toFixed(1)} mm: la fresa mordería la otra. Suba la separación o baje el desfase del contorno en Fresado → Ajustes.`);
+  }
   // auditoría 2026-11-19 (seguridad): con la altura segura por debajo del bloque la fresa se trasladaría a través del EVA
   if (zSeg < bloque.alto + 10) avisos.push(`La altura segura (${zSeg} mm) debe quedar al menos 10 mm sobre el bloque (${bloque.alto} mm): cámbiela en Inicio → Máquinas.`);
   // filas: la izquierda desde Y redondeado hacia abajo y la derecha hacia arriba (así quedaron los G-code de siempre)

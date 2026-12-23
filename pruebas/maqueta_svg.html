@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Maqueta · SVG en la base de la plantilla</title>
+<!-- Propuesta visual (Ernesto, 21/12): cómo quedaría un SVG extruido en la base, como en Fusion. Usa el motor y el visor
+     reales; no cambia nada del programa ni guarda nada. -->
+<style>
+  * { box-sizing: border-box; } html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.45 system-ui, "Segoe UI", sans-serif; display: grid; grid-template-columns: 400px minmax(0, 1fr); background: #e6eef9; color: #1d1d1f; }
+  aside { background: #0044ab; color: #fff; padding: 22px 22px 28px; overflow: auto; }
+  h1 { font-size: 25px; line-height: 1.12; letter-spacing: -.02em; margin: 0 0 6px; } aside > p { margin: 0 0 16px; color: #d6e4fb; }
+  h2 { font-size: 15px; margin: 20px 0 8px; }
+  button, .archivo { font: inherit; font-weight: 600; color: #fff; background: transparent; border: 1px solid rgba(255,255,255,.5); border-radius: 10px; padding: 8px 10px; cursor: pointer; text-align: center; }
+  button:hover, .archivo:hover { background: rgba(255,255,255,.12); } :focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
+  button[aria-pressed=true] { background: #fff; color: #0044ab; border-color: #fff; }
+  .prop { display: grid; grid-template-columns: 86px 1fr; gap: 12px; align-items: center; width: 100%; text-align: left; margin-bottom: 8px; padding: 9px 12px; }
+  .prop svg { width: 86px; height: 34px; } .prop b { display: block; font-size: 15px; } .prop span { font-weight: 400; font-size: 13px; }
+  .tres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } #todas { width: 100%; }
+  .num { display: grid; grid-template-columns: 96px 1fr 62px; gap: 10px; align-items: center; margin: 8px 0; } .num output { text-align: right; font-weight: 650; }
+  input[type=range] { width: 100%; accent-color: #fff; } .archivo { display: block; } .archivo:focus-within { outline: 3px solid #ffd166; } .archivo input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  main { position: relative; min-width: 0; } main canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  .barra { position: absolute; top: 14px; right: 14px; display: flex; gap: 6px; background: #fff; border-radius: 12px; padding: 5px; }
+  .barra button { color: #1d1d1f; border: 0; } .barra button:hover { background: #e9f0fb; }
+  .info { position: absolute; left: 16px; bottom: 16px; max-width: 600px; background: #fff; border-radius: 14px; padding: 12px 16px; } .info b { font-size: 16px; } .info p { margin: 3px 0 0; }
+  .info .mal { color: #9c2a10; font-weight: 650; }
+  .rotulo { position: absolute; transform: translate(-50%, 0); background: #0044ab; color: #fff; font-weight: 650; border-radius: 99px; padding: 5px 13px; white-space: nowrap; pointer-events: none; }
+  @media (max-width: 860px) { body { grid-template-columns: 1fr; grid-template-rows: 58vh auto; height: auto; } main { order: -1; } }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Un SVG en la base de la plantilla</h1>
+  <p>Maqueta para elegir. La plantilla es real; el dibujo es solo un ejemplo.</p>
+  <button id="todas" aria-pressed="false">Ver las 5 juntas</button>
+  <h2>Cómo queda</h2>
+  <div id="props"></div>
+  <h2>Dibujo</h2>
+  <label class="archivo">Abrir mi SVG…<input type="file" id="svg" accept=".svg,image/svg+xml"></label>
+  <div class="num"><label for="tam">Tamaño</label><input type="range" id="tam" min="10" max="130" step="1"><output id="oTam"></output></div>
+  <div class="num"><label for="prof" id="etqProf">Profundidad</label><input type="range" id="prof" min="0.2" max="2" step="0.1" value="0.6"><output id="oProf"></output></div>
+  <div id="cajaLugar"><h2>Dónde</h2><div class="tres" id="lugar">
+    <button data-v="talon">Talón</button><button data-v="medio">Medio</button><button data-v="antepie">Antepié</button></div></div>
+  <h2>Color de la plantilla</h2>
+  <div class="tres" id="color"><button data-v="gris">Gris</button><button data-v="negro">Negro</button><button data-v="azul">Azul</button></div>
+</aside>
+<main>
+  <canvas id="v" aria-label="Plantilla en 3D vista desde abajo"></canvas><div id="rotulos"></div>
+  <div class="barra"><button id="vAbajo">Desde abajo</button><button id="vCerca">Inclinada</button><button id="vArriba">Desde arriba</button></div>
+  <div class="info" aria-live="polite"><b id="iT"></b><p id="iP"></p><p id="iE"></p></div>
+</main>
+<script type="module">
+import { prepararHorma, prepararAcabado, generar } from '../motor/plantilla.js';
+import { crearVisor } from '../app/visor.js';
+const $ = i => document.getElementById(i), leer = r => fetch('../biblioteca/' + r).then(r => r.json()), f1 = v => v.toFixed(1).replace('.', ',');
+const bib = await leer('biblioteca.json'), meta = bib.hormas[0], horma = prepararHorma(await leer(meta.archivo), meta.ref), acabado = prepararAcabado(await leer(bib.acabados[0].archivo));
+const malla = (lados, arcos, anillos) => generar(horma, { largo: 255, antepie: 2, copa: 10, arco: 20, canto: 1.2, acabado, lado: 'izq', lados, arcos, anillos });
+const gruesa = malla(700, 120, 90); let fina = null, g = gruesa;   // las 5 juntas con malla ligera; una sola, con malla fina
+
+const corte = d => `<svg viewBox="0 0 86 34" aria-hidden="true"><g stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" fill="currentColor" fill-opacity=".25">${d}</g></svg>`;
+const PROPS = {
+  grabado: { n: 'Grabado', c: 'Hundido en la base', d: '<path d="M4 8H82V26H58V19H28V26H4Z"/>',
+    t: 'El dibujo entra en la plantilla. La base sigue apoyando plana y no se siente al pisar.' },
+  relieve: { n: 'En relieve', c: 'Sobresale de la base', d: '<path d="M4 8H82V22H58V29H28V22H4Z"/>',
+    t: 'El dibujo sale hacia abajo. La plantilla se apoya sobre él, así que puede moverse en el zapato, y al imprimir pide soportes.' },
+  sello: { n: 'Sello', c: 'Relieve que no pasa de la base', d: '<path d="M4 8H82V26H68V19H56V26H30V19H18V26H4Z"/>',
+    t: 'Se hunde el fondo y el dibujo queda resaltado al nivel de la base. Se ve en relieve y apoya plano.' },
+  colores: { n: 'Dos colores, al ras', c: 'Mismo nivel, otro color', d: '<path d="M4 8H82V26H4Z"/><path d="M28 19H58V26H28Z" fill="#ffb21a" fill-opacity="1"/>',
+    t: 'El dibujo se imprime con otro filamento y queda liso. Pensado para una impresora de dos boquillas, como la Bambu H2D.' },
+  trama: { n: 'Trama en toda la base', c: 'El dibujo se repite', d: '<path d="M4 8H82V26H76V20H68V26H60V20H52V26H44V20H36V26H28V20H20V26H12V20H4Z"/>',
+    t: 'El SVG se repite por toda la base y deja libre el borde. Sirve como textura de marca.' },
+};
+$('props').innerHTML = Object.entries(PROPS).map(([k, p]) => `<button class="prop" data-v="${k}">${corte(p.d)}<span><b>${p.n}</b>${p.c}</span></button>`).join('');
+const COLORES = { gris: [.86, .86, .84], negro: [.2, .21, .23], azul: [.16, .42, .78] };
+const TAM = { talon: 42, medio: 100, antepie: 62 };
+const E = { prop: 'grabado', lugar: 'talon', color: 'gris', tam: { ...TAM }, paso: 16, todas: false };
+
+// ---- dibujo: SVG → máscara (0 a 1) ----
+const EJEMPLO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 150" width="420" height="150"><text x="210" y="92" font-family="Arial Black, Arial, sans-serif" font-weight="900" font-size="66" text-anchor="middle" textLength="404" lengthAdjust="spacingAndGlyphs">LIMA BLUE</text><path d="M10 122 C80 102 140 142 210 122 S340 102 410 122" fill="none" stroke="#000" stroke-width="11" stroke-linecap="round"/></svg>`;
+const ONDAS = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 60" width="100" height="60"><path d="M-25 30 C-12 6 12 6 25 30 S62 54 75 30 S112 6 125 30" fill="none" stroke="#000" stroke-width="15"/></svg>`;
+async function mascara(texto) {
+  // el tamaño sale del viewBox si el SVG no trae ancho y alto
+  const doc = new DOMParser().parseFromString(texto, 'image/svg+xml'), s = doc.documentElement;
+  if (s.nodeName !== 'svg') throw new Error('Ese archivo no es un SVG.');
+  const vb = (s.getAttribute('viewBox') ?? '').split(/[\s,]+/).map(Number), w0 = vb[2] || parseFloat(s.getAttribute('width')) || 300, h0 = vb[3] || parseFloat(s.getAttribute('height')) || 300;
+  const W = Math.round(w0 >= h0 ? 1000 : 1000 * w0 / h0), H = Math.round(W * h0 / w0); s.setAttribute('width', W); s.setAttribute('height', H);
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(doc)], { type: 'image/svg+xml' })), im = new Image();
+  try { im.src = url; await im.decode(); } finally { URL.revokeObjectURL(url); }
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, W, H);
+  const d = x.getImageData(0, 0, W, H).data, esq = [0, W - 1, W * (H - 1), W * H - 1].every(i => d[4 * i + 3] > 200), m = new Float32Array(W * H);
+  // con fondo pintado cuenta lo oscuro; sin fondo, todo lo que tenga tinta
+  for (let i = 0; i < m.length; i++) m[i] = d[4 * i + 3] / 255 * (esq ? 1 - (d[4 * i] + d[4 * i + 1] + d[4 * i + 2]) / 765 : 1);
+  return { W, H, m };
+}
+const enMascara = (M, u, v) => { // u, v de 0 a 1, v hacia abajo
+  const a = u * M.W - .5, b = v * M.H - .5, i = Math.floor(a), j = Math.floor(b), s = a - i, t = b - j, p = (x, y) => x < 0 || y < 0 || x >= M.W || y >= M.H ? 0 : M.m[y * M.W + x];
+  return (p(i, j) * (1 - s) + p(i + 1, j) * s) * (1 - t) + (p(i, j + 1) * (1 - s) + p(i + 1, j + 1) * s) * t;
+};
+let logo = await mascara(EJEMPLO), loseta = await mascara(ONDAS);
+// medio de la plantilla a cada altura
+const centro = y => { let a = 1e9, b = -1e9; for (let i = 0; i < g.ns; i++) { const q = i * g.nr; if (Math.abs(g.y[q] - y) < 2) { a = Math.min(a, g.x[q]); b = Math.max(b, g.x[q]); } } return (a + b) / 2; };
+const LUGAR = { talon: { y: 42, giro: 0 }, medio: { y: 118, giro: 1 }, antepie: { y: 186, giro: 0 } }; for (const l of Object.values(LUGAR)) l.x = centro(l.y);
+const s3 = t => { t = Math.min(Math.max(t, 0), 1); return t * t * (3 - 2 * t); };
+
+// cuánto hay de dibujo y de sello en cada punto. Desde abajo la X se ve al revés: el dibujo se pone para leerse desde ahí
+function marcas(prop, lugar) {
+  const N = g.x.length, m = new Float32Array(N), f = new Float32Array(N), L = LUGAR[lugar], w = E.tam[lugar], h = w * logo.H / logo.W;
+  for (let i = 0; i < g.ns; i++) for (let k = 0; k < g.nr; k++) {
+    const q = i * g.nr + k; let u = -(g.x[q] - L.x), v = -(g.y[q] - L.y);
+    if (prop === 'trama') {
+      const e = i * g.nr, d = Math.hypot(g.x[q] - g.x[e], g.y[q] - g.y[e]); if (d < 7) continue;
+      const P = E.paso, Q = P * loseta.H / loseta.W, a = (((-g.x[q]) / P) % 1 + 1) % 1, b = ((-g.y[q] / Q) % 1 + 1) % 1;
+      m[q] = enMascara(loseta, a, b) * s3((d - 7) / .5); continue;
+    }
+    if (L.giro) [u, v] = [-v, u];
+    m[q] = enMascara(logo, u / w + .5, v / h + .5);
+    if (prop === 'sello') { const bx = Math.abs(u) - w / 2 - 1, by = Math.abs(v) - h / 2 + 0, d = Math.hypot(Math.max(bx, 0), Math.max(by, 0)) - 3; f[q] = 1 - s3((d + .25) / .5); }
+  }
+  return { m, f };
+}
+function plantilla(prop, lugar, prof, ox) {
+  const { ns, nr, x, y, z } = g, N = x.length, { m, f } = marcas(prop, lugar), zb = Float32Array.from(g.zb); let fino = Infinity;
+  for (let q = 0; q < N; q++) {
+    const h = prop === 'grabado' || prop === 'trama' ? m[q] * prof : prop === 'relieve' ? -m[q] * prof : prop === 'sello' ? Math.max(f[q] - m[q], 0) * prof : 0;
+    zb[q] = Math.min(zb[q] + h, z[q] - .1); if (Math.max(m[q], f[q]) > .5) fino = Math.min(fino, z[q] - zb[q]);
+  }
+  const pos = new Float32Array(6 * N), nor = new Float32Array(6 * N), col = new Float32Array(6 * N), col2 = new Float32Array(6 * N), marca = new Float32Array(2 * N), idx = new Uint32Array(12 * ns * (nr - 1) + 6 * ns); let n = 0;
+  const base = COLORES[E.color], otro = E.color === 'gris' ? [0, .27, .67] : [.95, .95, .93], fondo = base.map(v => v * (E.color === 'negro' ? 1.35 : .86));
+  for (let q = 0; q < N; q++) for (const [r, Z] of [[q, z], [N + q, zb]]) {
+    pos.set([x[q] + ox, y[q], Z[q]], 3 * r); col.set(base, 3 * r);
+    if (r >= N) { col2.set(prop === 'colores' ? otro : fondo, 3 * r); marca[r] = prop === 'relieve' ? 0 : prop === 'sello' ? f[q] - m[q] : m[q]; }
+  }
+  const cara = (a, b, c) => { idx[n++] = a; idx[n++] = b; idx[n++] = c; };
+  for (let i = 0; i < ns; i++) { const j = (i + 1) % ns; for (let k = 0; k < nr - 1; k++) { const a = i * nr + k, b = j * nr + k; cara(a, b, b + 1); cara(a, b + 1, a + 1); cara(N + a, N + b + 1, N + b); cara(N + a, N + a + 1, N + b + 1); } }
+  const liso = n; // el costado va aparte: no redondea la arista
+  for (let i = 0; i < ns; i++) { const j = (i + 1) % ns; cara(i * nr, N + i * nr, N + j * nr); cara(i * nr, N + j * nr, j * nr); }
+  for (let t = 0; t < liso; t += 3) {
+    const a = 3 * idx[t], b = 3 * idx[t + 1], c = 3 * idx[t + 2], ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; for (const p of [a, b, c]) { nor[p] += nx; nor[p + 1] += ny; nor[p + 2] += nz; }
+  }
+  // en la espina varios puntos son el mismo: se suman sus normales para que no quede una raya
+  for (const de of [0, N]) { const G = new Map(); for (let q = 0; q < N; q++) { if (q % nr < nr - 2) continue; const k = x[q].toFixed(3) + ',' + y[q].toFixed(3), l = G.get(k); l ? l.push(de + q) : G.set(k, [de + q]); }
+    for (const l of G.values()) if (l.length > 1) { const s = [0, 0, 0]; for (const r of l) for (let c = 0; c < 3; c++) s[c] += nor[3 * r + c]; for (const r of l) nor.set(s, 3 * r); } }
+  // se muestra dada vuelta, como apoyada boca abajo en la mesa: así la luz le cae a la base
+  for (let r = 0; r < pos.length; r += 3) for (const a of [pos, nor]) { a[r] = -a[r]; a[r + 2] = -a[r + 2]; }
+  return { malla: { pos, nor, idx, col, col2, marca }, fino };
+}
+
+const visor = crearVisor($('v')); let caja = null, rot = [];
+let X0 = 1e9, X1 = -1e9, Y0 = 1e9, Y1 = -1e9, Z1 = 0; for (let q = 0; q < g.x.length; q++) { X0 = Math.min(X0, g.x[q]); X1 = Math.max(X1, g.x[q]); Y0 = Math.min(Y0, g.y[q]); Y1 = Math.max(Y1, g.y[q]); Z1 = Math.max(Z1, g.z[q]); }
+function pintar(encuadrar = false) {
+  g = E.todas ? gruesa : (fina ??= malla(1500, 260, 200));
+  const prof = +$('prof').value, P = PROPS[E.prop], trama = E.prop === 'trama';
+  const t = $('tam'); t.min = trama ? 6 : 10; t.max = trama ? 40 : 130; t.value = trama ? E.paso : E.tam[E.lugar];
+  $('oTam').textContent = t.value + ' mm'; $('oProf').textContent = E.prop === 'colores' ? '—' : f1(prof) + ' mm'; $('prof').disabled = E.prop === 'colores' && !E.todas; $('etqProf').textContent = E.prop === 'relieve' ? 'Altura' : 'Profundidad';
+  $('cajaLugar').hidden = trama && !E.todas; $('todas').setAttribute('aria-pressed', E.todas);
+  for (const [caja, v] of [['props', E.todas ? '' : E.prop], ['lugar', E.lugar], ['color', E.color]]) $(caja).querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+  const lista = E.todas ? Object.keys(PROPS) : [E.prop], paso = X1 - X0 + 16, r = lista.map((p, i) => plantilla(p, E.lugar, prof, -i * paso));
+  visor.poner(r.map(e => e.malla)); rot = lista.length > 1 ? lista.map((p, i) => [PROPS[p].n.split(/,| en toda/)[0], (X0 + X1) / 2 - i * paso]) : [];
+  $('rotulos').innerHTML = rot.map(([n]) => `<span class="rotulo">${n}</span>`).join('');
+  $('iT').textContent = E.todas ? 'Las 5 formas, vistas desde abajo' : P.n; $('iP').textContent = E.todas ? 'Elija una a la izquierda para verla de cerca y cambiar sus medidas.' : P.t;
+  const e = r[0].fino, ver = !E.todas && Number.isFinite(e) && !['relieve', 'colores'].includes(E.prop); $('iE').hidden = !ver;
+  if (ver) { $('iE').textContent = e < 1 ? `Queda en ${f1(Math.max(e, 0))} mm en la parte más fina: menos de 1 mm es poco. Baje la profundidad o cámbielo de lugar.` : `En la parte más fina del dibujo quedan ${f1(e)} mm de espesor.`; $('iE').className = e < 1 ? 'mal' : ''; }
+  caja = [-X1, Y0 - (E.todas ? 20 : 0), -Z1, -X0 + (lista.length - 1) * paso, Y1, 0];
+  if (encuadrar) { visor.encuadrar(caja); visor.vista('arriba'); }
+}
+const cerca = () => { const L = E.prop === 'trama' ? { x: centro(110), y: 110 } : LUGAR[E.lugar], r = E.prop === 'trama' ? 75 : Math.max(E.tam[E.lugar] * .62, 34); visor.encuadrar(E.todas ? caja : [-L.x - r, L.y - r, -6, -L.x + r, L.y + r, 0]); visor.girarA(-22, 50); };
+visor.alDibujar(() => rot.forEach(([, x], i) => { const p = visor.proyectar([-x, Y0 - 8, 0]), s = $('rotulos').children[i]; if (p && s) { s.style.left = p.x + 'px'; s.style.top = p.y + 'px'; } }));
+$('props').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; E.prop = b.dataset.v; E.todas = false; pintar(); cerca(); };
+$('lugar').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; E.lugar = b.dataset.v; pintar(); if (!E.todas) cerca(); };
+$('color').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; E.color = b.dataset.v; pintar(); };
+$('todas').onclick = () => { E.todas = true; if (E.prop === 'trama') E.prop = 'grabado'; pintar(true); };
+let espera = 0; const luego = () => { cancelAnimationFrame(espera); espera = requestAnimationFrame(() => pintar()); };
+$('tam').oninput = () => { if (E.prop === 'trama') E.paso = +$('tam').value; else E.tam[E.lugar] = +$('tam').value; luego(); }; $('prof').oninput = luego;
+$('svg').onchange = async () => { const a = $('svg').files[0]; if (!a) return; try { logo = loseta = await mascara(await a.text()); pintar(); } catch (x) { $('iT').textContent = 'No se pudo leer el SVG'; $('iP').textContent = x.message; } };
+$('vAbajo').onclick = () => { visor.encuadrar(caja); visor.vista('arriba'); }; $('vCerca').onclick = cerca; $('vArriba').onclick = () => { visor.encuadrar(caja); visor.vista('abajo'); };
+window.maqueta = { E, pintar, visor, cerca };
+E.todas = true; pintar(true);
+</script>
+</body>
+</html>

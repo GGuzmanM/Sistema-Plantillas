@@ -1,0 +1,61 @@
+/* Máquinas con el estilo nuevo (Ernesto, 2026-12-16): letra Archivo, píldoras, tarjetas redondeadas y el azul #0044ab,
+   como Inicio e Impresión. Solo cambia el aspecto: todos los campos, botones y ayudas siguen igual (app/maquinas.js).
+   Para volver a lo de antes: quitar este archivo de index.html. */
+#inicio .inicio-cuerpo:has(.maq-grilla) { --mq-azul: #0044ab; --mq-tinta: #202327; --mq-suave: #62676e; --mq-gris: #eeeeec; --mq-gris2: #e2e2df; --mq-tinte: #e6eefa;
+  padding: 0 56px 30px; max-width: 1680px; margin: 0 auto; font-family: "Archivo", "Segoe UI", system-ui, sans-serif; color: var(--mq-tinta); }
+
+/* arriba: título, tipos como píldoras y la nota */
+#inicio .maq-cab:has(.maq-tipos) { display: flex; align-items: center; gap: 12px 20px; flex-wrap: wrap; margin: 26px 0 20px; }
+#inicio .maq-cab:has(.maq-tipos) h2 { font: 800 clamp(30px, 2.6vw, 42px)/1.05 "Archivo", "Segoe UI", sans-serif; letter-spacing: -.035em; margin: 0; color: var(--mq-tinta); }
+#inicio .maq-cab .maq-tipos { display: flex; flex-wrap: wrap; gap: 6px; background: none; padding: 0; border-radius: 0; box-shadow: none; }
+#inicio .maq-cab .maq-tipos button { height: 36px; padding: 0 16px; border: 0; border-radius: 99px; background: var(--mq-gris); color: var(--mq-tinta); font: 600 13.5px "Archivo", sans-serif; box-shadow: none; }
+#inicio .maq-cab .maq-tipos button:hover:not(.activo) { background: var(--mq-gris2); }
+#inicio .maq-cab .maq-tipos button.activo { background: var(--mq-azul); color: #fff; box-shadow: none; }
+#inicio .maq-cab .maq-intro { flex: 1 1 100%; color: var(--mq-suave); font-size: 13.5px; line-height: 1.45; max-width: 110ch; }
+
+/* izquierda: la lista como tarjetas; la elegida en azul */
+#inicio .maq-grilla { grid-template-columns: clamp(230px, 16vw, 300px) minmax(0, 1fr); gap: 16px; }
+#inicio .maq-lista { gap: 8px; }
+#inicio .maq-item { padding: 14px 16px; border: 0; border-radius: 16px; background: #fff; color: var(--mq-tinta); font-size: 14px; box-shadow: none; gap: 4px; }
+#inicio .maq-item b { font-weight: 750; letter-spacing: -.01em; }
+#inicio .maq-item span { color: var(--mq-suave); font-size: 12.5px; }
+#inicio .maq-item:hover:not(.activo) { background: var(--mq-tinte); border: 0; box-shadow: none; }
+#inicio .maq-item.activo { background: var(--mq-azul); color: #fff; border: 0; box-shadow: none; }
+#inicio .maq-item.activo span { color: #d3e3fb; }
+#inicio .maq-nueva { height: 42px; border-radius: 99px; border: 1.5px dashed #b9bcc1; background: none; color: var(--mq-tinta); font: 600 13.5px "Archivo", sans-serif; box-shadow: none; }
+#inicio .maq-nueva:hover { border-color: var(--mq-azul); color: var(--mq-azul); background: none; }
+
+/* derecha: el formulario en blanco, cada grupo una tarjeta gris */
+#inicio .maq-form { background: #fff; border: 0; border-radius: 24px; padding: 22px 24px; gap: 14px; box-shadow: none; color: var(--mq-tinta); }
+#inicio .maq-beta { border: 0; border-radius: 12px; background: #fff3cd; color: #6b4e00; padding: 10px 14px; font-size: 13px; }
+#inicio .maq-nombre { grid-template-columns: auto minmax(0, 420px); gap: 12px; font-weight: 700; font-size: 14.5px; }
+#inicio .maq-form input[type=text], #inicio .maq-form input[type=number], #inicio .maq-form select, #inicio .maq-form textarea {
+  border: 1.5px solid transparent; border-radius: 9px; background: var(--mq-gris); color: var(--mq-tinta); box-shadow: none; font: inherit; font-size: 13.5px; }
+#inicio .maq-nombre input { height: 40px !important; padding: 0 14px; font-weight: 700; font-size: 15px !important; }
+#inicio .maq-form input:hover, #inicio .maq-form select:hover, #inicio .maq-form textarea:hover { background: var(--mq-gris2); }
+#inicio .maq-form input:focus, #inicio .maq-form select:focus, #inicio .maq-form textarea:focus { outline: none; border-color: var(--mq-azul); background: #fff; }
+#inicio .maq-grupos { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+#inicio .maq-grupo { border: 0; border-radius: 18px; background: #f6f6f4; padding: 14px 16px 14px; gap: 4px; }
+#inicio .maq-grupo legend { float: left; width: 100%; padding: 0; margin: 0 0 8px; font: 800 14.5px "Archivo", sans-serif; letter-spacing: -.01em; text-transform: none; color: var(--mq-tinta); }
+#inicio .maq-campo { font-size: 13.5px; min-height: 32px; gap: 10px; }
+#inicio .maq-campo input { height: 30px !important; padding: 0 10px; font-weight: 700; text-align: right; }
+#inicio .maq-campo select { height: 32px; padding: 0 8px; }
+#inicio .maq-valor em { color: var(--mq-suave); font-size: 12px; }
+#inicio .maq-ayuda { background: var(--mq-gris2); color: var(--mq-suave); }
+#inicio .maq-campo:hover .maq-ayuda { background: var(--mq-azul); color: #fff; }
+#inicio .maq-si { font-size: 13.5px; min-height: 30px; }
+#inicio .maq-si input { accent-color: var(--mq-azul); width: 16px; height: 16px; }
+#inicio .maq-texto textarea { background: #fff; text-align: left; font-weight: 400; padding: 8px 10px; }
+#inicio .maq-codigo textarea { font: 12.5px/1.45 Consolas, "Cascadia Mono", monospace; }
+
+/* botones */
+#inicio .maq-botones { gap: 8px; margin-top: 4px; }
+#inicio .maq-botones button { height: 42px; padding: 0 20px; border: 0; border-radius: 99px; background: var(--mq-gris); color: var(--mq-tinta); font: 600 14px "Archivo", sans-serif; box-shadow: none; }
+#inicio .maq-botones button:hover:not(:disabled) { background: var(--mq-gris2); }
+#inicio .maq-botones button.primario { background: var(--mq-azul); color: #fff; padding: 0 28px; }
+#inicio .maq-botones button.primario:hover { background: #00398f; color: #fff; }
+#inicio .maq-botones button.peligro { background: none; color: #b3261e; box-shadow: inset 0 0 0 1.5px #f1c2be; }
+#inicio .maq-botones button.peligro:hover { background: #fdeceb; }
+#inicio .maq-msg { color: #1f7a4c; font-weight: 600; font-size: 13.5px; }
+
+@media (max-width: 960px) { #inicio .inicio-cuerpo:has(.maq-grilla) { padding: 0 20px 22px; } #inicio .maq-grupos { grid-template-columns: 1fr; } }

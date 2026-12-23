@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Prueba · Impresión de cinta (Preparar)</title>
+<link rel="stylesheet" href="../app/estilo.css">
+<link rel="stylesheet" href="../app/tema.css">
+<link rel="stylesheet" href="../app/inicio.css">
+<link rel="stylesheet" href="../app/sesion.css">
+<link rel="stylesheet" href="../app/impresion.css">
+</head>
+<body class="en-inicio" style="margin:0">
+<!-- Prueba de Cinta · Preparar (app/impresion.js) sin iniciar sesión: plantillas de ejemplo (óvalos con arco) en vez de
+     la cola real; el G-code no se guarda en ningún lado. Sin sesión los botones que piden permiso quedan apagados. -->
+<div id="inicio"><div style="height:60px"><!-- en lugar del menú de arriba --></div><div class="inicio-cuerpo" id="cuerpo"></div></div>
+<script type="module">
+import { pintarImpresion } from '../app/impresion.js';
+import { listaMaquinas } from '../app/maquinas.js';
+const aB64 = a => { const b = new Uint8Array(a.buffer); let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); };
+function forma(largo, ancho, lado) {
+  const ns = 64, nr = 8, n = ns * nr, x = new Float32Array(n), y = new Float32Array(n), z = new Float32Array(n), zb = new Float32Array(n);
+  for (let i = 0; i < ns; i++) {
+    const t = i / ns * 2 * Math.PI, v = (1 - Math.cos(t)) / 2;
+    const w = ancho * (0.62 + 0.38 * Math.sin(Math.PI * Math.min(1, v * 1.15))) / 2;
+    for (let k = 0; k < nr; k++) {
+      const f = 1 - k / (nr - 1), j = i * nr + k;
+      x[j] = Math.sin(t) * w * f * (lado === 'izq' ? 1 : -1); y[j] = largo / 2 + (v - 0.5) * largo * (0.98 * f + 0.02);
+      const u = y[j] / largo, interno = Math.max(0, x[j] * (lado === 'izq' ? 1 : -1)) / (ancho / 2);
+      zb[j] = 0; z[j] = 2.5 + 8 * Math.exp(-(((u - 0.4) / 0.13) ** 2)) * interno + 4 * Math.max(0, 0.25 - u) * 4 * (1 - f * 0.3);
+    }
+  }
+  return { ns, nr, x: aB64(x), y: aB64(y), z: aB64(z), zb: aB64(zb) };
+}
+const mats = [{ id: 'class_tpu', nombre: 'Class TPU' }, { id: 'glam_tpu', nombre: 'Glam TPU' }, { id: 'resina_3d', nombre: '3D' }];
+const cola = [['Caso A', 255, 92, 0], ['Caso B', 240, 88, 1], ['Caso C', 270, 98, 2]].map(([paciente, largo, ancho, m], i) => ({
+  id: 'demo' + i, enviado: '1', creado: String(i), estado: 'pendiente', pies: 'ambos', paciente, largo, material: mats[m],
+  izq: forma(largo, ancho, 'izq'), der: forma(largo, ancho, 'der') }));
+const partes = `<div class="maq-filas"><div class="lb imp-partes" role="tablist" aria-label="Impresión">${[['preparar', 'Cinta · Preparar'], ['maquina', 'Cinta · En la máquina'], ['fusePreparar', 'Fuse · Preparar'], ['fuseMaquina', 'Fuse · En la máquina']].map(([k, n]) =>
+  `<button class="pil mini ${k === 'preparar' ? 'si' : 'gris'}" role="tab" aria-selected="${k === 'preparar'}">${n}</button>`).join('')}</div><div class="lb maq-subpest"><button class="si">Preparar</button><button>En la máquina</button><button>Ajustes</button></div></div>`;
+const cuerpo = document.getElementById('cuerpo');
+await pintarImpresion(cuerpo, { leerCola: async () => cola, guardarEnCola: async () => {}, quitarDeCola: async () => {}, guardarGcode: async () => {},
+  maquinas: () => listaMaquinas(null), carpeta: () => '(prueba)' });
+cuerpo.insertAdjacentHTML('afterbegin', partes);
+</script>
+</body>
+</html>

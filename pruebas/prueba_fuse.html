@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Prueba · Fuse 1 (demo)</title>
+<link rel="stylesheet" href="../app/estilo.css">
+<link rel="stylesheet" href="../app/marca.css">
+<link rel="stylesheet" href="../app/tema.css">
+<link rel="stylesheet" href="../app/inicio.css">
+<link rel="stylesheet" href="../app/sesion.css">
+<link rel="stylesheet" href="../app/impresion.css">
+<style>body { padding: 16px; } </style>
+</head>
+<body class="en-inicio">
+<!-- Prueba del módulo Fuse (app/fuse.js) sin iniciar sesión: plantillas de ejemplo (óvalos con arco) en vez de la cola real.
+     Sin sesión los botones que piden permiso quedan apagados. -->
+<div id="inicio"><div class="inicio-cuerpo"><div id="impFuse"></div></div></div>
+<script type="module">
+import { pintarFuse } from '../app/fuse.js';
+const aB64 = a => { const b = new Uint8Array(a.buffer); let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s); };
+// plantilla de ejemplo: contorno de pie (talón angosto, antepié ancho), anillos hacia el centro, arco interno
+function forma(largo, ancho, lado) {
+  const ns = 64, nr = 8, n = ns * nr, x = new Float32Array(n), y = new Float32Array(n), z = new Float32Array(n), zb = new Float32Array(n);
+  for (let i = 0; i < ns; i++) {
+    const t = i / ns * 2 * Math.PI, v = (1 - Math.cos(t)) / 2;   // 0 talón … 1 punta
+    const w = ancho * (0.62 + 0.38 * Math.sin(Math.PI * Math.min(1, v * 1.15))) / 2;
+    for (let k = 0; k < nr; k++) {
+      const f = 1 - k / (nr - 1), j = i * nr + k;
+      x[j] = Math.sin(t) * w * f * (lado === 'izq' ? 1 : -1); y[j] = largo / 2 + (v - 0.5) * largo * (0.98 * f + 0.02);
+      const u = y[j] / largo, interno = Math.max(0, x[j] * (lado === 'izq' ? 1 : -1)) / (ancho / 2);
+      zb[j] = 0; z[j] = 2.5 + 18 * Math.exp(-(((u - 0.4) / 0.13) ** 2)) * interno + 10 * Math.max(0, 0.25 - u) * 4 * (1 - f * 0.3);
+    }
+  }
+  return { ns, nr, x: aB64(x), y: aB64(y), z: aB64(z), zb: aB64(zb) };
+}
+const cola = [['Ana Torres', 255, 92], ['Luis Quispe', 270, 98], ['María Rojas', 240, 88], ['Pedro Díaz', 280, 102]].map(([paciente, largo, ancho], i) => ({
+  id: 'demo' + i, enviado: '1', creado: String(i), estado: 'pendiente', pies: 'ambos', paciente, talla: 'L ' + largo, material: { nombre: 'Nylon 12' },
+  izq: forma(largo, ancho, 'izq'), der: forma(largo, ancho, 'der') }));
+const lotes = [];
+pintarFuse(document.getElementById("impFuse"), { leerCola: async () => cola, leerLotes: async () => lotes, guardarLote: async () => 'prueba', marcarLote: async () => {}, usuario: () => 'prueba' });
+</script>
+</body>
+</html>

@@ -196,7 +196,6 @@ const porDefecto = campos => Object.fromEntries(campos.filter(c => c.k).map(c =>
 // formato compacto, vuelve a X0 Y0 y M30. Bloque de 30 (el arco de esa paciente no entraba en 26). Piel 2 mm (Ernesto,
 // 2026-12-04, tras probar la de 5 del técnico), en vueltas de 14: Z 16 y Z 2 con un bloque de 28 o 30.
 export const MESAS_FABRICA = [
-  { id: 'vx1r', nombre: 'Sensor Medica VX1R (EdingCNC)', fabrica: true, ...porDefecto(CAMPOS_MESA) },
   { id: 'vx1r_aspire', nombre: 'Sensor Medica VX1R – estilo Aspire', fabrica: true, ...porDefecto(CAMPOS_MESA),
     alto: 30, fAcabado: 14000, bajar: 5000, bajarDesbaste: 800, bajarContorno: 254, entradaLenta: 0,
     desbasteTipo: 'paralelo', desbasteZona: 'talon', desbastePaso: 4, desbasteSobre: 2,
@@ -204,6 +203,9 @@ export const MESAS_FABRICA = [
     piel: 2, pasadaContorno: 14, entradaTipo: 'arco', radioEntrada: 5, salidaArco: true, entraPor: 'talon', arcosContorno: true,
     zSeguro: 50, aproximacion: 1.5,
     formato: 'compacto', inicio: '({nombre})\nG17\nG90\nS{S}M3', final: 'M5\nM30', fin: 'x0y0', trasladarG00: true, decimales: 3, extension: '.nc' },
+  // 2026-12-15 (Ernesto: "quiero quedarme con ese nomás"): la primera mesa queda oculta. Sigue en el código para que los
+  // diseños y la cola que la tenían elegida no fallen; esos usan la de arriba (estilo Aspire), que es la primera de la lista.
+  { id: 'vx1r', nombre: 'Sensor Medica VX1R (EdingCNC)', fabrica: true, oculta: true, ...porDefecto(CAMPOS_MESA) },
 ];
 // mesas guardadas antes del 2026-12-03: el contorno tenía dos Z fijas y el desbaste solo una profundidad
 export function migrarMesa(m) {
@@ -235,6 +237,7 @@ export const RESINAS_FABRICA = [
 
 // materiales de la plantilla 3/4 (Ernesto, 2026-12-10). Motion es poliamida y se imprime en la Formlabs Fuse 30W
 // (impresión 3D, base curva como la resina); el polipropileno se fresa (base plana como el EVA).
+// Desde el 21/12 la 3/4 también puede ser de cualquiera de los EVA de la lista (se fresa); esos no se repiten aquí.
 export const MATERIALES_34 = [
   { id: 'motion', nombre: 'Motion', producto: 'resina' },
   { id: 'polipropileno', nombre: 'Polipropileno', producto: 'eva_urbana' },
@@ -272,7 +275,7 @@ export const valorCalzado = (sel, inp) => (sel.value === CALZADO_OTRO ? inp.valu
 // lista completa: las de fábrica (o su versión editada) y las propias
 export function listaMaquinas(datos) {
   const une = (fab, propias = []) => [...fab.map(f => ({ ...f, ...(propias.find(p => p.id === f.id) ?? {}), fabrica: true })), ...propias.filter(p => !fab.some(f => f.id === p.id))];
-  return { mesas: une(MESAS_FABRICA, (datos?.mesas ?? []).map(migrarMesa)), impresoras: une(IMPRESORAS_FABRICA, datos?.impresoras), materiales: une(MATERIALES_FABRICA, datos?.materiales), resinas: une(RESINAS_FABRICA, datos?.resinas), cintas: une(CINTAS_FABRICA, datos?.cintas) };
+  return { mesas: une(MESAS_FABRICA, (datos?.mesas ?? []).map(migrarMesa)).filter(m => !m.oculta), impresoras: une(IMPRESORAS_FABRICA, datos?.impresoras), materiales: une(MATERIALES_FABRICA, datos?.materiales), resinas: une(RESINAS_FABRICA, datos?.resinas), cintas: une(CINTAS_FABRICA, datos?.cintas) };
 }
 // valores con los límites de cada campo (lo que llegue de un archivo editado a mano no rompe el G-code)
 export function limpiarMaquina(m, campos) {
@@ -332,17 +335,19 @@ const TIPOS = {
 
 // ---- Pantalla Inicio → Máquinas ----
 // ctx = { datos() → { mesas, materiales, impresoras } (lo guardado), guardar(datos) }
+// opcional (2026-12-16, maqueta de estructura): ctx.tipos = solo esos tipos (p. ej. ['cintas']), ctx.titulo = otro título
 export function pintarMaquinas(cuerpo, ctx) {
-  let tipo = 'mesas', elegida = null;
+  const tiposVer = ctx.tipos?.length ? ctx.tipos.filter(t => TIPOS[t]) : Object.keys(TIPOS);
+  let tipo = tiposVer[0], elegida = null;
   const campos = () => TIPOS[tipo].campos;
   const pintar = () => {
     const lista = listaMaquinas(ctx.datos())[tipo];
     if (!lista.some(m => m.id === elegida)) elegida = lista[0]?.id ?? null;
     // los campos que no tenía una máquina guardada antes (agregados después) se ven con su valor de fábrica
     const m0 = lista.find(x => x.id === elegida), m = m0 && { ...porDefecto(campos()), ...Object.fromEntries(Object.entries(m0).filter(([, v]) => v != null)) };
-    cuerpo.innerHTML = `<div class="inicio-titulo maq-cab"><h2>Máquinas</h2>
+    cuerpo.innerHTML = `<div class="inicio-titulo maq-cab"><h2>${esc(ctx.titulo ?? 'Máquinas')}</h2>
         <div class="maq-tipos" role="tablist">
-          ${Object.entries(TIPOS).map(([id, t]) => `<button data-maq-tipo="${id}" class="${tipo === id ? 'activo' : ''}">${t.titulo}</button>`).join('')}
+          ${Object.entries(TIPOS).filter(([id]) => tiposVer.includes(id)).map(([id, t]) => `<button data-maq-tipo="${id}" class="${tipo === id ? 'activo' : ''}">${t.titulo}</button>`).join('')}
         </div>
         <p class="maq-intro">Se guardan en la carpeta compartida (las ven las tres PC). En cada diseño se elige cuál usar: la mesa y el material en 3. EVA, la impresora y su material en 3. Imprimir (o el material en Inicio, en los diseños del paciente).</p>
       </div>

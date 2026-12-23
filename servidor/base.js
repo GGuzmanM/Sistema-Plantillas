@@ -21,8 +21,12 @@ export function leerEnv() {
 }
 
 export function crearPool(env = leerEnv()) {
-  return new pg.Pool({ host: env.PGHOST || 'localhost', port: +(env.PGPORT || 5432), database: env.PGDATABASE || 'plantillas',
+  const pool = new pg.Pool({ host: env.PGHOST || 'localhost', port: +(env.PGPORT || 5432), database: env.PGDATABASE || 'plantillas',
                        user: env.PGUSER, password: env.PGPASSWORD, max: 10 });
+  // auditoría 2026-12-21: si PostgreSQL se reinicia, la conexión en espera avisa por aquí; sin nadie que lo escuche se caía
+  // el servidor entero. El pool abre otra conexión sola en el próximo pedido.
+  pool.on('error', e => console.error(new Date().toISOString(), 'PostgreSQL cortó una conexión:', e.message));
+  return pool;
 }
 
 export const ACCIONES = ['ver', 'agregar', 'modificar', 'eliminar'];

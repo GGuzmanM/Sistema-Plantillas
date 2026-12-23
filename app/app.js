@@ -1,5 +1,8 @@
 // Pantalla de diseño: lee los valores, genera los dos pies con el motor, los muestra en 3D y exporta.
-import { prepararHorma, hormaConContorno, prepararAcabado, prepararElemento, generar, medidas, solido, volumen, aSTL } from '../motor/plantilla.js';
+import { bordeExterno, prepararHorma, hormaConContorno, prepararAcabado, prepararElemento, generar, medidas, solido, volumen, aSTL } from '../motor/plantilla.js';
+import { FORMAS_DIBUJO, aDibujo, deDibujo, altoDibujo, mediosDibujo, baseConDibujo, piezaDibujo, comprimirTinta, campoDe, svgACola } from '../motor/dibujoBase.js';
+import { crearAros, entrePoses } from './aros.js';
+import { crearPanelHistorial, describir, desempaquetar, empaquetar } from './historial.js';
 import { crearVisor, crearCubo } from './visor.js';
 import { leerSTL, ladoPorNombre, orientar, medirEscaneo, mallaEscaneo, piezasEscaneo, editarEscaneo } from '../motor/escaneo.js';
 import { escalaPNG, analizarMuestra, contornoParaReceta, contornoProlijo } from '../motor/muestra.js';
@@ -62,11 +65,15 @@ const formas = Object.fromEntries(catalogo.map(e => [e.id, prepararElemento(e)])
 let cajaEl = null;   // caja abierta: { i (elemento), pie, herr, sel, hist, lazo }
 // escaneo o muestra elegidos para correrlos o girarlos con el ratón (2026-11-19): { tipo: 'escaneo', pie } | { tipo: 'muestra' }
 let objElegido = null, modoObj = 'mover';
+// aros para girar el escaneo (2026-12-22): giroVivo = lo que se está girando; aroSobre = aro bajo el ratón
+let aros = null, giroVivo = null, aroSobre = null, mallasVista = [];
 // escaneo y muestra de cada proyecto ya abierto en esta sesión (clave "diseñador/carpeta"); ver crearInicio
 const archivosAbiertos = new Map(); let claveArchivos = null;
 // zonas dibujadas a mano (2026-11-22): [{ pie, tipo: 'relleno' | 'descarga', puntos: [[x, y], …] mm, altura, borde }]
 // zonando = herramienta prendida; dibujoZona = { pie, puntos, rehace (índice de la zona que se redibuja) } a medio
 // dibujar; zonaElegida = índice de la zona con el panel abierto (-1 ninguna)
+// dibujos SVG en la base (2026-12-21); dibElegido = { i, pie } con el panel abierto, o null
+let dibujosBase = [], dibElegido = null;
 let zonas = [], zonando = false, dibujoZona = null, zonaElegida = -1, cursorZona = null;
 let materialDiseno = '';   // material del diseño elegido a mano (EVA o de impresión); '' = el del tipo de producto
 const formasCaja = new Map();
@@ -107,7 +114,10 @@ $('metodo').add(new Option('3/4', 'tres_cuartos'));
 for (const m of MATERIALES_34) $('material34').add(new Option(`${m.nombre} (${m.producto === 'resina' ? 'impresión 3D' : 'fresado'})`, m.id));
 const esMaterial34 = id => MATERIALES_34.some(m => m.id === id);
 // Motion (poliamida) se imprime en la Fuse 30W: producto de impresión 3D; polipropileno se fresa: producto EVA
-const producto34 = id => MATERIALES_34.find(m => m.id === id)?.producto ?? 'resina';
+// 2026-12-21 (Ernesto): la 3/4 también va en EVA y se fresa: base plana y pared recta, como el EVA completo
+const evas = () => { try { return maquinas.materiales; } catch { return []; /* al cargar, antes de las máquinas */ } };
+const esMaterialEVA = id => evas().some(m => m.id === id);
+const producto34 = id => MATERIALES_34.find(m => m.id === id)?.producto ?? (esMaterialEVA(id) ? bib.productos.find(p => !p.acabado).id : 'resina');
 const esEVA = () => !bib.productos.find(p => p.id === $('producto').value)?.acabado;
 // módulo 3: "EVA" o "Imprimir" según el método, y su sección
 function pintarModuloProduccion() {
@@ -156,7 +166,7 @@ function defHorma(id) {
   return m;
 }
 
-// tipo de diseño (Ernesto, 2026-11-16): delgado (copa 10, espesor 1,5) o estándar (copa 14, espesor 2)
+// tipo de diseño (Ernesto, 2026-11-16): delgado (copa 7 desde el 2026-12-15, antes 10; espesor 1,5) o estándar (copa 14, espesor 2)
 for (const [id, t] of Object.entries(bib.tiposHorma ?? {})) if (t?.copa) $('tipoDiseno').add(new Option(`${t.nombre.replace(/s$/, '').replace(/a$/, 'o')} · copa ${t.copa} · espesor ${String(t.antepie).replace('.', ',')} mm`, id));
 // tipo de arco (Ernesto, 2026-11-16): neutro 20, plano 21, cavo 23 mm, o a mano; "proporcional" solo para recetas de
 // antes, que no tenían tipo de arco
@@ -234,6 +244,8 @@ function pintarTresCuartos() {
   e.classList.toggle('si', !!t);
   const on = $('tresCuartosActivo').checked;
   for (const id of ['tcExterno', 'tcInterno', 'tcFrente', 'tcForma', 'tcCorte', 'tcNervaduras']) $(id).disabled = !on;
+  // en EVA la fresadora solo trabaja la cara de arriba: la 3/4 es siempre llena, con la base plana
+  if (on && esMaterialEVA(materialDiseno)) { $('tcForma').value = 'llena'; $('tcForma').disabled = true; $('tcForma').title = 'En EVA la 3/4 es siempre llena: la fresadora no ahueca por debajo'; } else $('tcForma').title = '';
   $('filaTcEspesor').style.display = $('tcForma').value === 'cascaron' ? '' : 'none';
   $('filaTcNervaduras').style.display = $('tcForma').value === 'cascaron' ? '' : 'none';
   $('tcMezcla').disabled = $('tcGrosor').disabled = !on || !$('tcFrente').checked;
@@ -245,19 +257,26 @@ function pintarMetodo() {
   $('metodo').value = tc ? 'tres_cuartos' : $('producto').value;
   // la fila "Material de la 3/4" ya no se muestra (2026-12-11): su lista está en "Material", que cambia con el método
   $('cajaTresCuartos').hidden = !tc;
-  if (tc && esMaterial34(materialDiseno)) $('material34').value = materialDiseno;
+  if (tc && (esMaterial34(materialDiseno) || esMaterialEVA(materialDiseno))) $('material34').value = materialDiseno;
   pintarMaterialPlantilla();
 }
 // pasa a 3/4 (con su material) o a un diseño completo; en 3/4 el producto es el fresado
 function ponerMetodo(v) {
   const tc = v === 'tres_cuartos', prod = tc ? producto34($('material34').value) : v;
   $('tresCuartosActivo').checked = tc;
-  if (tc) { $('cajaTresCuartos').open = true; materialDiseno = $('material34').value; }
+  if (tc) {
+    $('cajaTresCuartos').open = true; materialDiseno = $('material34').value;
+    if (esMaterialEVA(materialDiseno)) { $('materialEva').value = materialDiseno; delete $('materialEva').dataset.pedida; }   // el del G-code
+  }
   else if (esMaterial34(materialDiseno)) materialDiseno = '';
   if ($('producto').value !== prod) { $('producto').value = prod; $('producto').dispatchEvent(new Event('change')); }
   pintarTresCuartos(); pedir();
 }
-$('metodo').addEventListener('change', () => ponerMetodo($('metodo').value));
+$('metodo').addEventListener('change', () => {
+  // de EVA completa a 3/4: sigue con el mismo EVA
+  if ($('metodo').value === 'tres_cuartos' && !$('tresCuartosActivo').checked && esEVA() && $('materialEva').value) $('material34').value = $('materialEva').value;
+  ponerMetodo($('metodo').value);
+});
 $('material34').addEventListener('change', () => ponerMetodo('tres_cuartos'));
 const conGuia = () => $('medidaDesde').value === 'guia';
 // Talla (Ernesto, 2026-11-16): primero la EU en negrita, después el largo en mm y al final la US. El desplegable
@@ -362,7 +381,6 @@ function pintarTipoArco() {
     el.disabled = false; el.readOnly = bloqueado; el.classList.toggle('bloqueado', bloqueado);
     el.title = bloqueado ? 'Clic para escribir el alto de arco a mano' : '';
   }
-  document.querySelector('[data-candado="arco"]').hidden = bloqueado;
   for (const b of document.querySelectorAll('#botonesArco [data-arco]')) {
     const si = b.dataset.arco === t; b.classList.toggle('activo', si); b.setAttribute('aria-checked', String(si));
   }
@@ -393,7 +411,11 @@ for (const id of POR_PIE) {
   fila.querySelector('label').insertAdjacentHTML('beforeend', '<small class="izqder"> izq · der</small>');
   fila.classList.add('por-pie');
   b.addEventListener('input', pedir);
-  btn.addEventListener('click', () => { ponerSeparado(id, !separado.has(id)); pedir(); });
+  btn.addEventListener('click', () => {
+    // 19/12 (Ernesto): el candado del arco se ve siempre; con neutro, plano o cavo, abrirlo pasa a "a mano" con ese alto
+    if (id === 'arco' && $('tipoArco').value !== 'mano') { $('tipoArco').value = 'mano'; pintarTipoArco(); }
+    ponerSeparado(id, !separado.has(id)); pedir();
+  });
   ponerSeparado(id, false);
 }
 function ponerSeparado(id, si) {
@@ -521,10 +543,15 @@ $('anchoTalonAuto').addEventListener('change', () => { if ($('anchoTalonAuto').c
 let elegidos = [], activo = -1;
 // pie del elemento elegido (verde en ese pie, rojo el mismo elemento en el otro, como LutraCAD) y qué hace arrastrarlo
 let activoPie = 'izq', modoElem = 'mover';
+let ladoPedido = null;   // pie de la muestra guardado en el diseño (16/12)
 let contornoActual = null, alturaBordeActual = null;   // { archivo, puntos } cuando la plantilla tiene la forma de la muestra
 // Lista de "Agregar elemento": favoritos primero y después por categoría (Biblioteca, 2026-11-13)
 const CATEGORIAS = ['Cuñas', 'Barras y olivas', 'Arcos', 'Talón', 'Otros'];
 let favoritos = [];
+// Descarga de apófisis (Ernesto, 21/12): sale en la biblioteca con las demás descargas, pero no es una forma de
+// elementos.json sino una zona pegada al borde de afuera (z.apofisis): al elegirla se marca su lugar con un clic
+const DE_ZONA = [{ id: 'descarga_apofisis', nombre: 'Descarga de apófisis', categoria: 'Descargas', descarga: true, altura: 1.5, zona: 'apofisis' }];
+const catalogoCompleto = () => [...catalogo, ...DE_ZONA];
 function pintarListaElementos() {
   const s = $('agregarElemento'); while (s.children.length > 1) s.lastChild.remove();
   const grupo = (etq, lista) => {
@@ -533,9 +560,9 @@ function pintarListaElementos() {
     for (const e of lista) g.append(new Option(e.nombre + (e.propio ? ' · propio' : ''), e.id));
     s.append(g);
   };
-  grupo('★ Favoritos', favoritos.map(id => catalogo.find(e => e.id === id)).filter(Boolean));
+  grupo('★ Favoritos', favoritos.map(id => catalogoCompleto().find(e => e.id === id)).filter(Boolean));
   const cats = [...CATEGORIAS, ...new Set(catalogo.map(e => e.categoria).filter(c => c && !CATEGORIAS.includes(c)))];
-  for (const c of cats) grupo(c, catalogo.filter(e => (e.categoria || 'Otros') === c));
+  for (const c of cats) grupo(c, catalogoCompleto().filter(e => (e.categoria || 'Otros') === c));
 }
 pintarListaElementos();
 // Ventana "Agregar elemento" con el dibujo de cada uno sobre la plantilla, como la de LutraCAD (Ernesto, 2026-11-19):
@@ -544,8 +571,8 @@ let veFiltro = '';
 function pintarVentanaElementos() {
   const cats = [...CATEGORIAS, ...new Set(catalogo.map(e => e.categoria).filter(c => c && !CATEGORIAS.includes(c)))];
   const pasa = e => !veFiltro || e.nombre.toLowerCase().includes(veFiltro);
-  const grupos = [['★ Favoritos', favoritos.map(id => catalogo.find(e => e.id === id)).filter(Boolean)],
-                  ...cats.map(c => [c, catalogo.filter(e => (e.categoria || 'Otros') === c)])]
+  const grupos = [['★ Favoritos', favoritos.map(id => catalogoCompleto().find(e => e.id === id)).filter(Boolean)],
+                  ...cats.map(c => [c, catalogoCompleto().filter(e => (e.categoria || 'Otros') === c)])]
     .map(([t, l]) => [t, l.filter(pasa)]).filter(([, l]) => l.length);
   const tarjeta = e => `<button class="ve-tarjeta${e.descarga ? ' descarga' : ''}" data-agregar="${esc(e.id)}" title="${esc(e.nombre)} · ${String(e.altura ?? '').replace('.', ',')} mm${e.descarga ? ' de profundidad' : ''}">
       <canvas width="96" height="134" data-ve-mini="${esc(e.id)}" aria-hidden="true"></canvas>
@@ -555,7 +582,7 @@ function pintarVentanaElementos() {
     : '<p class="ve-vacio">Nada coincide con la búsqueda.</p>';
   // dibujos de a uno, para no trabar la pantalla
   const minis = [...$('veLista').querySelectorAll('[data-ve-mini]')];
-  const sig = () => { const cv = minis.shift(); if (!cv || !$('ventanaElementos').open) return; const def = catalogo.find(e => e.id === cv.dataset.veMini); if (def) miniaturaElemento(def, cv); requestAnimationFrame(sig); };
+  const sig = () => { const cv = minis.shift(); if (!cv || !$('ventanaElementos').open) return; const def = catalogoCompleto().find(e => e.id === cv.dataset.veMini); if (def) miniaturaElemento(def, cv); requestAnimationFrame(sig); };
   requestAnimationFrame(sig);
 }
 $('abrirElementos').addEventListener('click', () => {
@@ -589,7 +616,7 @@ function ponerElementosPropios({ elementos = [], favoritos: fav = [] } = {}) {
       formas[def.id] = forma;
     } catch { /* definición rota: se omite */ }
   }
-  favoritos = fav.filter(id => catalogo.some(e => e.id === id));
+  favoritos = fav.filter(id => catalogoCompleto().some(e => e.id === id));
   pintarListaElementos(); pedir();
 }
 // Dibujo de un elemento visto desde arriba sobre una plantilla izquierda de 240 mm (tarjetas de la Biblioteca)
@@ -597,12 +624,21 @@ function miniaturaElemento(def, cv, opciones = {}) {
   const c = cv.getContext('2d'), W = cv.width, H = cv.height; c.clearRect(0, 0, W, H);
   let g;
   try {
-    const forma = prepararElemento(def), h = hormas[bib.productos[0].horma];
+    const h = hormas[bib.productos[0].horma];
+    if (def.zona === 'apofisis') {
+      // el dibujo es su óvalo pegado al borde de afuera
+      const b = { largo: 240, antepie: 1.5, copa: 10, canto: 1.2, lado: 'izq', lados: 220, arcos: 50, anillos: 40, arcoPos: ARCO_POS }, y = 70;
+      const g0 = generar(h, b), o = { ...APOFISIS_NUEVA };
+      g = generar(h, { ...b, zonas: [{ tipo: 'descarga', apofisis: true, altura: 6, borde: SUBIDA_APOFISIS, hueco: def.altura, ovalo: o, puntos: puntosOvalo(filaExterna(g0, 'izq', y).x, y, o, 'izq') }] });
+      g.aportes = [g.distZonas[0].map(d => Math.max(d, 0) / 4)];
+    } else {
+    const forma = prepararElemento(def);
     // los guardados desde un diseño se dibujan con su tamaño, giro y posición (salvo al editar su forma con la caja)
     const ini = opciones.sinInicial ? null : def.inicial;
     g = generar(h, { largo: 240, antepie: 1.5, copa: 10, canto: 1.2, lado: 'izq', lados: opciones.zona || opciones.silueta ? 220 : 120, arcos: opciones.zona || opciones.silueta ? 50 : 30, anillos: opciones.zona || opciones.silueta ? 40 : 18, arcoPos: ARCO_POS,
                      elementos: [{ forma, altura: Math.max(ini?.altura ?? def.altura ?? 3, 1), mover: ini?.mov, giro: ini?.giro ?? 0,
                                    escala: ini?.tam ? [ini.tam[0] / 100, ini.tam[1] / 100] : [1, 1] }] });
+    }
   } catch { c.fillStyle = '#b3261e'; c.font = '12px system-ui'; c.fillText('Forma con error', 10, 20); return; }
   const { ns, nr, x, y, aportes } = g, ap = aportes[0];
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -690,6 +726,10 @@ const editorHorma = {
   tipos: () => Object.fromEntries(Object.entries(bib.tiposHorma ?? {}).filter(([, t]) => t?.copa)),
   def: defHorma,
   construir: def => construirHorma(def, def.puntos),
+  // Nueva horma desde una muestra (Ernesto, 2026-12-21): se lee igual que en el diseño y su contorno pasa a ser el de la horma
+  leerMuestra: f => leerMuestra(f, true),
+  puntosMuestra: (m, lado, borde) => contornoParaReceta(contornoProlijo(m.a.contorno.map(([x, y]) => [lado === m.a.lado ? x : -x, y]), borde)),
+  dibujar: (def, cv) => { const v = editorHorma.valores(def); miniaturaHorma(construirHorma(def, def.puntos), cv, { copa: v.copa, antepie: v.antepie, arcoPos: def.valores?.arcoPos ?? ARCO_POS }); },
   valores: def => { const t = bib.tiposHorma?.[def.tipo] ?? bib.tiposHorma?.estandar; return { copa: def.valores?.copa ?? t.copa, antepie: def.valores?.antepie ?? t.antepie, arco: TIPOS_ARCO.neutro?.altura ?? 20 }; },
   generar(h, def, rapido = false) {
     const v = editorHorma.valores(def);
@@ -698,11 +738,11 @@ const editorHorma = {
   },
   // costado: lo más alto en cada tramo del largo (lado interno) y la altura del borde externo, cada 1 % del largo
   perfil(g) {
-    const N = 100, L = 260, sil = new Array(N + 1).fill(0), ext = new Array(N + 1).fill(null), xmin = new Array(N + 1).fill(Infinity);
-    for (let q = 0; q < g.x.length; q++) { const k = Math.round(g.y[q] / L * N); if (k >= 0 && k <= N) sil[k] = Math.max(sil[k], g.z[q]); }
+    const N = 100, L = 260, sil = new Array(N + 1).fill(0), int = new Array(N + 1).fill(0), ext = new Array(N + 1).fill(null), xmin = new Array(N + 1).fill(Infinity);
+    for (let q = 0; q < g.x.length; q++) { const k = Math.round(g.y[q] / L * N); if (k >= 0 && k <= N) { sil[k] = Math.max(sil[k], g.z[q]); if (g.x[q] > 0) int[k] = Math.max(int[k], g.z[q]); } }
     for (let i = 0; i < g.ns; i++) { const q = i * g.nr, k = Math.round(g.y[q] / L * N); if (k >= 0 && k <= N && g.x[q] < 0 && g.x[q] < xmin[k]) { xmin[k] = g.x[q]; ext[k] = g.z[q]; } }
-    for (let k = 0; k <= N; k++) { if (!sil[k]) sil[k] = sil[k - 1] ?? sil[k + 1] ?? 0; if (ext[k] == null) ext[k] = ext[k - 1] ?? sil[k]; }
-    return { sil, ext, N };
+    for (let k = 0; k <= N; k++) { if (!sil[k]) sil[k] = sil[k - 1] ?? sil[k + 1] ?? 0; if (ext[k] == null) ext[k] = ext[k - 1] ?? sil[k]; if (!int[k]) int[k] = int[k - 1] || sil[k]; }
+    return { sil, int, ext, N };   // int = lo más alto del lado interno (los puntos rojos)
   },
   vista3D(cv, cubo) {
     const v = crearVisor(cv); if (cubo) crearCubo(cubo, v);
@@ -863,6 +903,7 @@ function pintarElementos() {
 }
 // mientras se arrastra no se redibuja la lista (perdería el foco): solo se cambian los números
 function refrescarPosiciones() {
+  if (activo >= 0 && dibElegido) { dibElegido = null; pintarDibujos(); }
   document.querySelectorAll('[data-campo]').forEach(inp => {
     if (inp === document.activeElement) return;
     const e = elegidos[+inp.dataset.i]; if (e) inp.value = fmtMov(campo(inp.dataset.campo).leer(e, inp.dataset.lado));
@@ -879,6 +920,8 @@ $('listaElementos').addEventListener('toggle', ev => {
 }, true);
 $('agregarElemento').addEventListener('change', () => {
   const id = $('agregarElemento').value; if (!id) return;
+  const deZona = DE_ZONA.find(x => x.id === id);
+  if (deZona) { $('agregarElemento').value = ''; empezarZona(deZona.zona); return; }
   const e = catalogo.find(x => x.id === id), ini = e.inicial;
   // un elemento guardado desde el diseño ("Añadir a la biblioteca") trae su tamaño, giro y posición
   const alto = ini?.altura ?? e.altura;
@@ -952,13 +995,18 @@ function diseno() {
                     alza: [num('alzaIzq') || 0, num('alzaDer') || 0], alzaTipo: $('alzaTipo').value === 'completa' ? 'completa' : 'talon' },
     elementos: JSON.parse(JSON.stringify(elegidos)),
     zonas: JSON.parse(JSON.stringify(zonas)),
+    dibujosBase: JSON.parse(JSON.stringify(dibujosBase)),
     // archivos del escaneo con que se hizo (solo el nombre: el escaneo se abre de la carpeta del paciente)
     escaneo: escaneos.izq || escaneos.der ? { izq: escaneos.izq?.nombre ?? null, der: escaneos.der?.nombre ?? null } : null,
+    // lo corregido a mano en cada escaneo (2026-12-22)
+    escaneoAjuste: (e => (e.izq || e.der ? e : null))({ izq: correccionDe('izq'), der: correccionDe('der') }),
     orden: ordenActual,
     // forma de la muestra (si se usa): contorno como pie izquierdo, en mm, talón en y = 0
     contorno: contornoActual,
     // archivo de la muestra elegida (2026-12-02): con varias muestras en la carpeta, cada diseño recuerda la suya
     muestra: muestra?.nombre ?? muestraPedida ?? null,
+    // borde (fiel / prolijo / muy prolijo) y pie de la muestra (16/12, Ernesto: al reabrir volvía a "Prolijo")
+    muestraBorde: $('muestraBorde').value, muestraLado: muestra ? $('muestraLado').value : ladoPedido,
     // altura del borde editada en la vista de costado: { izq, der } con { interno, externo } (mm a lo largo), o null
     alturaBorde: alturaBordeActual,
     // contacto total en el arco con el escaneo (%), o null; necesita el escaneo abierto
@@ -981,6 +1029,7 @@ function valoresDer() {
 }
 
 let pies = 'ambos', actual = null;
+let noSeGenero = '';   // por qué no se pudo generar lo que está en pantalla ('' = se generó); con esto no se exporta
 const ARCO_POS = 0.35;   // cima del arco por defecto, fracción del largo desde el talón (como LutraCAD)
 
 // Forma de la plantilla: la horma del producto o, si se eligió, el contorno de la muestra con el relieve de esa
@@ -1035,7 +1084,7 @@ function prepararPies(d) {
     // correcciones de este pie (se suman a la horma, sin reescalarla)
     { const k = lado === 'izq' ? 0 : 1, c = d.correcciones; if (c) b = { ...b, arcoMedial: c.arcoMedial?.[k] || 0, moverApice: c.moverApice?.[k] || 0, alza: c.alza?.[k] || 0, alzaTipo: c.alzaTipo }; }
     // zonas dibujadas de este pie; i = su lugar en la lista (para pintarla y elegirla)
-    const zs = (d.zonas ?? []).map((z, i) => ({ ...z, i })).filter(z => z.pie === lado);
+    const zs = (d.zonas ?? []).map((z, i) => ({ ...z, i, puntos: contornoZona(z), ...(z.curva || z.ovalo ? { suave: true } : {}) })).filter(z => z.pie === lado);
     const p = { ...b, lado, elementos: de(lado), alturaBorde: d.alturaBorde?.[lado] ?? undefined, zonas: zs };    return { hp, b, p, es: escaneos[lado] };
   };
   return { h, datos };
@@ -1076,7 +1125,8 @@ function generarPies(d) {
       largoPie: es.m.largo, ...forma } });
     g.al = al; return g;
   };
-  return { h, izq: pie('izq'), der: pie('der') };
+  const conDib = lado => { const g = pie(lado), s = svgDelPie(d, lado); if (s.length) g.svg = s; return g; };
+  return { h, izq: conDib('izq'), der: conDib('der') };
 }
 
 // Escala de colores del mapa de alturas: azul (0 mm) → celeste → verde → amarillo → rojo (ALTO_MAPA mm o más).
@@ -1101,7 +1151,8 @@ let modoMapa = null;   // null, 'alturas' o 'ajuste'
 // paralela, casi sin espesor. 2026-11-19, con la captura de LutraCAD de Ernesto: una superficie (blanca arriba,
 // gris oscura abajo, sin canto verde) y la huella del contorno dibujada en el piso. Solo para ver: lo que se
 // exporta es el sólido.
-const COLOR_LAMINA = [0.2, 0.21, 0.24];
+// 16/12 (Ernesto): más clara (antes 0,2): mirando desde abajo era casi negra y no se veían los detalles
+const COLOR_LAMINA = [0.5, 0.52, 0.57];
 const ESPESOR_LAMINA = 0.15;
 // Huella del contorno en el piso (z = 0), como la línea oscura que LutraCAD dibuja debajo de la plantilla.
 // 2026-12-10 (Ernesto, con capturas de LutraCAD): que se vea también de costado, para ver dónde empieza la plantilla
@@ -1167,7 +1218,7 @@ function malla(g, ox, al) {
     for (let k = 0; k < nr - 1; k++) {
       const a = i * nr + k, b = j * nr + k, c = j * nr + k + 1, d = i * nr + k + 1;
       tri(a, b, c); tri(a, c, d);
-      tri(n + a, n + b, n + c); tri(n + a, n + c, n + d);
+      if (!g.svg?.length) { tri(n + a, n + b, n + c); tri(n + a, n + c, n + d); }   // con dibujo en la base: mallaBase
     }
     tri(base + i, base + ns + i, base + ns + j); tri(base + i, base + ns + j, base + j);
   }
@@ -1199,7 +1250,8 @@ function malla(g, ox, al) {
   // en Imprimir y Exportar la plantilla es un solo cuerpo, como LutraCAD (Ernesto, 2026-11-19): elementos y descargas ya
   // son parte del sólido y se ven del mismo color que la plantilla
   let unCuerpo = false; try { unCuerpo = fijoModulo(); } catch { /* al cargar, antes de que existan los módulos */ }
-  if (!modoMapa && g.p.elementos?.length && !unCuerpo) {
+  // el botón "Elementos" de abajo del 3D (diseno.js, Ernesto 2026-12-16) los oculta: la plantilla queda de un color
+  if (!modoMapa && g.p.elementos?.length && !unCuerpo && window.plantillasVerElementos !== false) {
     // en cada punto, el elemento que más sube
     const quien = new Int16Array(n).fill(-1);
     for (let q = 0; q < n; q++) {
@@ -1216,7 +1268,9 @@ function malla(g, ox, al) {
       marca[q] = mejor / (2 * umbral);
     }
     // descargas en naranja (hunden), elementos en turquesa (suben); el elegido en verde y su par en rojo
-    const colorDe = k => (g.p.elementos[k].ref !== activo ? (g.p.elementos[k].forma?.descarga ? COLOR_DESCARGA : COLOR_ELEMENTO)
+    // color propio del elemento (16/12, Ernesto: solo estético): se ve cuando no está elegido
+    const colorDe = k => (g.p.elementos[k].ref !== activo ? (colorPropio(elegidos[g.p.elementos[k].ref])
+        ?? (g.p.elementos[k].forma?.descarga ? COLOR_DESCARGA : COLOR_ELEMENTO))
       : g.p.lado === activoPie ? COLOR_ELEGIDO : COLOR_PAR);
     for (let q = 0; q < n; q++) if (quien[q] >= 0) col2.set(colorDe(quien[q]), 3 * q);
     // los puntos de alrededor del elemento llevan su color: si no, el borde se mezclaría con negro
@@ -1245,6 +1299,9 @@ function malla(g, ox, al) {
 const COLOR_RELLENO = [0.86, 0.2, 0.2];   // zona de relleno (prótesis de dedos), rojo como el de las fotos de Ernesto
 // tema "Blanco grafito" (2026-11-23): lo que era naranja pasa a azul (Ernesto)
 const COLOR_DESCARGA = [0.0, 0.48, 1.0];   // descargas y descargas huecas: azul #007AFF
+// color elegido a mano para un elemento (16/12): "#rrggbb" en e.color → [r, g, b] de 0 a 1; lo demás no vale
+const colorPropio = e => /^#[0-9a-f]{6}$/i.test(e?.color ?? '') ? [1, 3, 5].map(i => parseInt(e.color.slice(i, i + 2), 16) / 255) : null;
+const aHex = c => '#' + c.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
 const COLOR_PULIDO = [0.0, 0.48, 1.0];     // línea punteada del borde final (ya pulido), azul
 
 // Línea de pulido (Ernesto, 2026-11-22, propuesta C): con margen para pulir, una línea punteada naranja sobre la cara
@@ -1363,6 +1420,8 @@ let ultimoAncho = null;   // anchos de la última plantilla generada: para pasar
 function actualizar() {
   const d = diseno(), dd = { ...d, ...d.der };
   const fuera = valoresFuera();
+  // tipo de alza (16/12, Ernesto): solo se muestra si algún pie lleva alza; con 0 y 0 no tiene sentido
+  { const hay = (num('alzaIzq') || 0) > 0 || (num('alzaDer') || 0) > 0; $('filaAlzaTipo').hidden = $('notaAlza').hidden = !hay; }
   if (fuera.length) { estado.textContent = 'Revise: ' + fuera.join(', '); estado.title = estado.textContent; return; }
   estado.title = '';
   const t0 = performance.now();
@@ -1371,7 +1430,9 @@ function actualizar() {
   try { r = generarPies(d); m = medidas(r.izq);
     // el derecho se mide aparte también con su propia línea de corte (QA-02c, 2026-11-18: antes tomaba las del izquierdo)
     mDer = d.der || d.contorno?.puntosDer ? medidas(r.der) : m; }
-  catch (err) { estado.textContent = 'No se pudo generar'; estado.title = err.message; mensaje('No se pudo generar la plantilla: ' + err.message, false); return; }
+  catch (err) { noSeGenero = err.message || 'error'; estado.textContent = 'No se pudo generar'; estado.title = err.message; mensaje('No se pudo generar la plantilla: ' + err.message, false); return; }
+  noSeGenero = '';
+  try { pegarApofisis(r); } catch (err) { if (!(err instanceof ReferenceError)) throw err; /* al cargar */ }
   if ($('anchoAuto').checked) $('ancho').value = (r.h.ancho * d.largo / r.h.largo).toFixed(1);
   // G-code de la fresadora solo para EVA (sin acabado de resina: base plana)
   { const eva = !producto().acabado; $('exportarGcode').hidden = !eva; $('enviarCola').hidden = !eva; $('exportarCinta').hidden = eva; $('exportarCintaPrueba').hidden = eva;
@@ -1455,10 +1516,16 @@ function actualizar() {
   }
   if (!d.paciente) avisos.push('Falta el nombre del paciente (se usa en el nombre de los archivos).');
   { const n = d.elementos.filter(e => e.revisar).length; if (n) avisos.push(`${n} ${n === 1 ? 'elemento' : 'elementos'} de la indicación del doctor sin revisar la ubicación (no se exporta hasta revisarlos).`); }
+  try {
+    for (const [i, b] of dibujosBase.entries()) { const t = new Set(['izq', 'der'].flatMap(p => { const w = r[p].svg ? avisosDibujo(b, i, p) : []; return w; })); for (const a of t) avisos.push(`${b.nombre} (base): ${a}`); }
+    pintarDibujos();
+  } catch (err) { if (!(err instanceof ReferenceError)) throw err; /* al cargar */ }
   resumenSeccion('Revisión', avisos.length ? `${avisos.length} aviso${avisos.length > 1 ? 's' : ''}` : 'sin observaciones');
   $('avisos').innerHTML = avisos.length ? avisos.map(a => `<li>${esc(a)}</li>`).join('') : '<li class="sinavisos" style="background:none;border:0;padding:0">Sin observaciones.</li>';
 
   if (visor) {
+    // lo que queda pintado como elegido (16/12): sin esto, tras agregar un elemento el primer "soltar" no repintaba
+    try { activoPintado = activo; piePintado = activoPie; } catch { /* al cargar, antes de declararse */ }
     const sep = m.anchoAntepie / 2 + 14, lista = [];
     enVista = [];
     pintarVerEscaneo();   // se abrió o se cerró un escaneo
@@ -1468,12 +1535,17 @@ function actualizar() {
       v.al = v.g.al ?? (escaneos[v.pie] ? alinearEscaneo(escaneos[v.pie], v.g, v.g.p.antepie) : null);
       // en Base y Diseño, lámina de espesor parejo (como LutraCAD); en EVA/Imprimir y Exportar, el sólido real
       let lam = false; try { lam = enLamina(); } catch { /* al cargar, antes de que existan los módulos */ }
+      // plantilla 3/4 (16/12, Ernesto): también en Base y Diseño se ve acabada (el sólido: cascarón, nervaduras, frente
+      // delgado), no la lámina; los elementos y las zonas se siguen viendo y moviendo igual
+      if (lam && (v.g.p?.tresCuartos || v.g.svg?.length)) lam = false;   // y con un dibujo en la base, para verlo por debajo
+      if (v.g.svg?.length) lista.push(mallaBase(v.g, v.ox));
       lista.push(malla(lam ? lamina(v.g) : v.g, v.ox, v.al), contornoPlantilla(v.g, v.ox));
       { const lp = lineaPulido(v.g, v.ox); if (lp) lista.push(lp); }
       if (verPiso) lista.push(huellaEnPiso(v.g, v.ox));   // en todos los módulos (Ernesto, 2026-12-10)
       // con el mapa de ajuste el escaneo no se dibuja: taparía los colores
-      if (v.al && $('verEscaneo').checked && modoMapa !== 'ajuste') lista.push(escaneoSobre(v.al, v.ox, objElegido?.tipo === 'escaneo' && objElegido.pie === v.pie));
+      if (v.al && $('verEscaneo').checked && modoMapa !== 'ajuste') { v.iEscaneo = lista.length; lista.push(escaneoSobre(v.al, v.ox, objElegido?.tipo === 'escaneo' && objElegido.pie === v.pie)); }
     }
+    mallasVista = lista;
     visor.poner(lista);
     if (primeraVez || cambioPies) {
       const w = pies === 'ambos' ? 2 * sep + m.anchoAntepie : m.anchoAntepie;
@@ -1491,6 +1563,36 @@ function actualizar() {
 // plantilla: el talón con el talón, y el eje talón → antepié del pie con el de la plantilla. El pie se apoya
 // sobre el antepié de la plantilla, así se ve dónde el arco del pie queda por encima o por debajo.
 const escaneos = { izq: null, der: null };
+// Lo corregido a mano en el escaneo se guarda con el diseño (2026-12-22): lugar, giro, inclinación y lo borrado.
+// Con el escaneo todavía sin abrir queda pedido, y se le pone cuando se abre el mismo archivo.
+const escPedido = { izq: null, der: null }, borradoTexto = new WeakMap();
+// lo borrado (1 por triángulo) como largos de tramos: "se queda, se borra, se queda…"
+function textoBorrado(q) {
+  if (!q) return null; if (borradoTexto.has(q)) return borradoTexto.get(q);
+  const r = []; let v = 0, n = 0, algo = false; for (const x of q) { if (x) algo = true; if (x === v) n++; else { r.push(n.toString(36)); v = x; n = 1; } } r.push(n.toString(36));
+  const t = algo ? r.join(',') : null; borradoTexto.set(q, t); return t;
+}
+function leerBorrado(t, n) {
+  if (!t) return null; const q = new Uint8Array(n); let i = 0, v = 0;
+  for (const x of t.split(',')) { const k = parseInt(x, 36); if (!(k >= 0) || i + k > n) return null; if (v) q.fill(1, i, i + k); i += k; v ^= 1; }
+  return q;
+}
+const NUM_ESC = ['dx', 'dy', 'dz', 'giro', 'comp', 'cx', 'cy', 'inclX', 'inclY'];
+function correccionDe(pie) {
+  const es = escaneos[pie]; if (!es) return escPedido[pie];
+  const v = { ...es.ajuste, inclX: es.ed?.inclX, inclY: es.ed?.inclY }, quitar = textoBorrado(es.ed?.quitar);
+  if (!quitar && NUM_ESC.every(k => !v[k])) return null;
+  return { archivo: es.nombre, n: (es.t0 ?? es.t).length / 9, ...Object.fromEntries(NUM_ESC.map(k => [k, v[k] || 0])), quitar };
+}
+function ponerCorreccion(pie, c) {
+  escPedido[pie] = c; const es = escaneos[pie]; if (!es) return;
+  if (c && (c.archivo !== es.nombre || c.n !== (es.t0 ?? es.t).length / 9)) c = null;   // es de otro escaneo
+  const ed = es.ed ?? {}, rehacer = (c?.inclX ?? 0) !== (ed.inclX ?? 0) || (c?.inclY ?? 0) !== (ed.inclY ?? 0) || (c?.quitar ?? null) !== textoBorrado(ed.quitar);
+  es.ajuste = c ? { dx: c.dx, dy: c.dy, dz: c.dz, giro: c.giro, comp: c.comp, cx: c.cx, cy: c.cy } : null;
+  if (rehacer) { es.ed = { quitar: leerBorrado(c?.quitar, (es.t0 ?? es.t).length / 9), inclX: c?.inclX ?? 0, inclY: c?.inclY ?? 0 }; rehacerEscaneo(es); }
+}
+const correccionValida = c => esObj(c) && typeof c.archivo === 'string' && Number.isInteger(c.n) && NUM_ESC.every(k => numFin(c[k])) && (c.quitar == null || typeof c.quitar === 'string')
+  ? { archivo: c.archivo, n: c.n, ...Object.fromEntries(NUM_ESC.map(k => [k, +c[k]])), quitar: c.quitar || null } : null;
 let propuestaArco = null;   // alto y ápice propuestos desde el escaneo, hasta que se usan o se descartan
 function centroPlantilla(g, f) {
   let y1 = 0; for (let q = 0; q < g.y.length; q++) y1 = Math.max(y1, g.y[q]);
@@ -1507,13 +1609,16 @@ function alinearEscaneo(es, g, apoyo) {
   const c = Math.cos(giro), s = Math.sin(giro), { pos, nor, idx } = es.malla;
   // corrido y girado a mano (Ernesto, 2026-11-19, como "Girar" de LutraCAD): es.ajuste = { dx, dy (mm), giro (rad, a la
   // izquierda en la vista Arriba) }, alrededor del medio del pie ya alineado. El contacto total lo sigue.
-  const aj = es.ajuste ?? { dx: 0, dy: 0, giro: 0 }, ca = Math.cos(aj.giro), sa = Math.sin(aj.giro);
+  // comp (rad): lo que cambió la alineación automática al inclinarlo, para que el pie no se mueva solo (2026-12-22)
+  const aj = es.ajuste ?? { dx: 0, dy: 0, giro: 0 }, gm = aj.giro + (aj.comp || 0), ca = Math.cos(gm), sa = Math.sin(gm);
+  // cx, cy (mm): lo mismo para el lugar; dz (mm): subido o bajado a mano con la flecha azul
+  const mx = aj.dx + (aj.cx || 0), my = aj.dy + (aj.cy || 0), mz = aj.dz || 0;
   const Sm = [m.centro(0.45) - S1[0], 0.45 * m.largo - S1[1]], Cm = [Sm[0] * c + Sm[1] * s + I1[0], -Sm[0] * s + Sm[1] * c + S1[1]];
   const P = new Float32Array(pos.length), N = new Float32Array(nor.length);
   for (let i = 0; i < pos.length; i += 3) {
     const a = pos[i] - S1[0], b = pos[i + 1] - S1[1];
     const x0 = a * c + b * s + I1[0] - Cm[0], y0 = -a * s + b * c + S1[1] - Cm[1];
-    P[i] = x0 * ca - y0 * sa + Cm[0] + aj.dx; P[i + 1] = x0 * sa + y0 * ca + Cm[1] + aj.dy; P[i + 2] = pos[i + 2] + apoyo;
+    P[i] = x0 * ca - y0 * sa + Cm[0] + mx; P[i + 1] = x0 * sa + y0 * ca + Cm[1] + my; P[i + 2] = pos[i + 2] + apoyo + mz;
     const n0 = nor[i] * c + nor[i + 1] * s, n1 = -nor[i] * s + nor[i + 1] * c;
     N[i] = n0 * ca - n1 * sa; N[i + 1] = n0 * sa + n1 * ca; N[i + 2] = nor[i + 2];
   }
@@ -1547,7 +1652,7 @@ function alinearEscaneo(es, g, apoyo) {
     return sw > 0.15 ? s / sw : null;
   };
   // centro: donde se gira a mano (el medio del pie, ya corrido)
-  return { P, N, idx, altura, centro: [Cm[0] + aj.dx, Cm[1] + aj.dy] };
+  return { P, N, idx, altura, base: giro, giro: gm - giro, centro: [Cm[0] + mx, Cm[1] + my], dz: mz };
 }
 function escaneoSobre(al, ox, elegido = false) {
   const P = new Float32Array(al.P);
@@ -1717,7 +1822,9 @@ async function cargarEscaneos(archivos, aplicar = true) {
       const lado = ladoPorNombre(f.name) ?? (m.internoHaciaMasX ? 'izq' : 'der');
       if ((lado === 'izq') !== m.internoHaciaMasX) avisos.push(`${f.name}: el arco no está del lado que dice el nombre, revise.`);
       // t0 = el escaneo como llegó (ya orientado); ed = lo corregido a mano (borrado e inclinación)
+      const corr = correccionDe(lado);   // el mismo archivo otra vez (o el que esperaba el diseño): con lo corregido
       escaneos[lado] = { nombre: f.name, t0: t, ed: { quitar: null, inclX: 0, inclY: 0 }, t, origen: null, m, malla: mallaEscaneo(t) };
+      ponerCorreccion(lado, corr);
     } catch (e) { avisos.push(`${f.name}: ${e.message}`); }
   }
   pintarEscaneo();
@@ -1741,7 +1848,8 @@ let muestra = null, muestrasCarpeta = [];
 // archivos de la carpeta que parecían muestras pero no se pudieron leer, con el motivo (2026-12-02)
 let muestraPedida = null, muestrasNoLeidas = [];
 // Lee una muestra: PNG con su escala (nombre _<dpi>dpi o resolución guardada) o el PDF del escáner tal cual.
-async function leerMuestra(f) {
+// conHoja: además devuelve la hoja entera en chico, sin recortar (Nueva horma desde una muestra, 2026-12-21)
+async function leerMuestra(f, conHoja = false) {
   const buf = await f.arrayBuffer();
   let bmp, ppmm;
   if (/\.pdf$/i.test(f.name)) ({ bmp, ppmm } = await imagenDePDF(buf));
@@ -1752,6 +1860,12 @@ async function leerMuestra(f) {
   }
   const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
   const c = cv.getContext('2d', { willReadFrequently: true }); c.drawImage(bmp, 0, 0);
+  let hoja = null;
+  if (conHoja) {
+    const k = Math.min(1, 1100 / Math.max(bmp.width, bmp.height)), h2 = document.createElement('canvas');
+    h2.width = Math.round(bmp.width * k); h2.height = Math.round(bmp.height * k);
+    const x2 = h2.getContext('2d'); x2.imageSmoothingQuality = 'high'; x2.drawImage(bmp, 0, 0, h2.width, h2.height); hoja = { cv: h2, k };
+  }
   const a = analizarMuestra(c.getImageData(0, 0, bmp.width, bmp.height), ppmm);
   // contorno encontrado, en píxeles de la imagen (para dibujarlo en rojo encima de la muestra)
   const o = a.aOrientado(0, 0), ex = a.aOrientado(1, 0), ey = a.aOrientado(0, 1);
@@ -1783,13 +1897,14 @@ async function leerMuestra(f) {
   }
   bmp.close?.();
   // dudosa: el trazo tenía huecos grandes o es lápiz gris; conviene mirar el contorno rojo antes de usarla
-  return { nombre: f.name, bmp: cv, a, ppmm, contornoPx, dudosa: a.cierre >= 6 || a.tinta === 'gris' || a.tinta === 'tenue' };
+  return { nombre: f.name, bmp: cv, a, ppmm, contornoPx, ...(hoja ? { hoja } : {}), dudosa: a.cierre >= 6 || a.tinta === 'gris' || a.tinta === 'tenue' };
 }
 function ponerMuestra(m) {
   muestra = m; const a = m.a;
   abrirSeccion('Escaneo y muestra');
   for (const id of ['muestraX', 'muestraY', 'muestraGiro']) $(id).value = 0;
-  $('muestraLado').value = a.lado;
+  // el pie que se eligió a mano en este diseño (guardado en la receta) gana al que reconoce el programa
+  $('muestraLado').value = ladoPedido && m.nombre === muestraPedida ? ladoPedido : a.lado;
   $('datosMuestra').hidden = false;
   $('medidasMuestra').innerHTML = [['Archivo', m.nombre], ['Largo', f1(a.largo) + ' mm'], ['Ancho antepié', f1(a.ancho) + ' mm'],
     ['Ancho talón', f1(a.anchoTalon) + ' mm'], ['Escala', `${Math.round(m.ppmm * 25.4)} dpi`]]
@@ -1819,7 +1934,8 @@ function pintarListaMuestras() {
 $('listaMuestras').addEventListener('change', () => {
   const m = muestrasCarpeta[+$('listaMuestras').value]; if (!m) return;
   ponerMuestra(m); muestraPedida = m.nombre;
-  if (contornoActual) usarContornoMuestra(true);
+  // la línea de corte editada a mano no se pisa (16/12); solo se vuelve a tomar la forma si venía de una muestra
+  if (contornoActual && contornoActual.borde !== 'editada') usarContornoMuestra(true);
   mensaje(`Muestra: ${m.nombre}.`);
   pedir();   // el diseño recuerda la muestra elegida
 });
@@ -1866,7 +1982,7 @@ async function abrirCarpeta(archivos) {
   // el escaneo y las muestras: el diseño guardado se conserva (así se retoma un proyecto)
   const conProyecto = !!inicio?.proyecto();
   if (!conProyecto || !$('paciente').value.trim()) $('paciente').value = carpeta.replace(/\s*-\s*\d{6,}\s*$/, '').trim();
-  if (conProyecto) { escaneos.izq = null; escaneos.der = null; muestra = null; muestrasCarpeta = []; $('datosMuestra').hidden = true; pintarListaMuestras(); }
+  if (conProyecto) { for (const p of ['izq', 'der']) escPedido[p] = correccionDe(p); escaneos.izq = null; escaneos.der = null; muestra = null; muestrasCarpeta = []; $('datosMuestra').hidden = true; pintarListaMuestras(); }
   else limpiarPaciente();
   mensaje(`Abriendo la carpeta de ${$('paciente').value}…`);
   // 2026-12-05 (Ernesto: "ese no era el escaneo que estaba en un inicio"): las plantillas que exporta el programa se
@@ -1989,6 +2105,7 @@ $('archivoCarpeta').addEventListener('change', async ev => {
 const ladoMuestra = () => $('muestraLado').value || muestra?.a.lado;
 $('muestraBorde').addEventListener('change', () => {
   if (contornoActual && muestra && contornoActual.archivo === muestra.nombre) usarContornoMuestra(true);
+  else pedir();   // sin la forma de la muestra igual se guarda la elección (16/12)
 });
 $('muestraLado').addEventListener('change', () => {
   // si la plantilla ya tiene la forma de esta muestra, se vuelve a tomar con el lado nuevo
@@ -2021,7 +2138,7 @@ function pintarContorno() {
 $('contornoMuestra').addEventListener('click', () => usarContornoMuestra(false));
 
 // ---- Un diseño por cada muestra de la carpeta (Ernesto, 2026-12-02: un paciente con botas, urbanas y tacos) ----
-// calzado que dice el nombre del archivo: lo que queda sin el nombre del paciente ("…AraNYA BOTAS.pdf" → "Botas")
+// calzado que dice el nombre del archivo: lo que queda sin el nombre del paciente ("…BOTAS.pdf" → "Botas")
 function calzadoDeMuestra(nombre) {
   const pac = new Set(sinTildes($('paciente').value).split(/[^a-z0-9]+/).filter(Boolean));
   const fuera = new Set(['muestra', 'muestras', 'de', 'del', 'la', 'el', 'para', 'pdf', 'png']);
@@ -2271,11 +2388,11 @@ function puntoDelClicExacto(px, py) {
 
 // ---- Vista de corte ----
 // Perfil de la plantilla por el punto elegido: a lo ancho (transversal) y a lo largo (longitudinal). Gris = la
-// plantilla (de la base a la cara de arriba), naranja = lo que suman los elementos, azul punteado = planta del
-// pie del escaneo. La altura se agranda (×k, se indica) para que se lea; las distancias son en mm reales.
+// plantilla (de la base a la cara de arriba), naranja = lo que suman los elementos. El escaneo NO se dibuja (Ernesto,
+// 2026-12-16: el corte es solo para ver el diseño de la plantilla). La altura se agranda (×k, se indica) para que se lea; las distancias son en mm reales.
 const COLOR_TRANS = '#1d1d1f', COLOR_LONG = '#007aff';
 function perfilesCorte(v) {
-  const G = grillaDe(v.g), al = v.al, trans = [], long = [];
+  const G = grillaDe(v.g), al = null, trans = [], long = [];   // sin el pie del escaneo (ver arriba)
   for (let x = G.x0; x <= G.x1; x += 0.5) { const p = G.leer(x, corte.y); if (p) trans.push({ s: x, ...p, pie: al?.altura(x, corte.y) ?? null }); }
   for (let y = G.y0; y <= G.y1; y += 0.5) { const p = G.leer(corte.x, y); if (p) long.push({ s: y, ...p, pie: al?.altura(corte.x, y) ?? null }); }
   return { trans, long };
@@ -2299,7 +2416,8 @@ function dibujarCorte() {
     // 2026-11-24 (Ernesto: "no puedo ver por completo esa vista"): en proporción real, con el ancho entero, una copa
     // alta con cuña no entraba de alto y se cortaba arriba. Si no entra, el gráfico se achica de ancho (sigue en
     // proporción real) y queda centrado.
-    const pxmm = Math.min(gw / (s1 - s0), gh / zMax), k = Math.max(1, Math.min(8, Math.floor(gh / (zMax * pxmm))));
+    // 2026-12-16 (Ernesto: "lo veo muy abultado"): por defecto en proporción real; "Agrandar alto" vuelve al alto ×k
+    const pxmm = Math.min(gw / (s1 - s0), gh / zMax), k = corteAgrandar ? Math.max(1, Math.min(8, Math.floor(gh / (zMax * pxmm)))) : 1;
     const dx = (gw - (s1 - s0) * pxmm) / 2;
     const X = s => x0 + m.l + dx + (s - s0) * pxmm, Y = z => m.t + gh - z * pxmm * k;
     c.font = '600 12px system-ui, sans-serif'; c.fillStyle = '#1c2430'; c.fillText(titulo, x0 + m.l, yTit);
@@ -2345,6 +2463,14 @@ $('vistaCorte').addEventListener('click', e => {
   const b = e.target.closest('button[data-vista]'); if (!b) return;
   vistaCorte = b.dataset.vista; try { localStorage.setItem('vistaCorte', vistaCorte); } catch {}
   marcarVistaCorte(); dibujarCorte(); visor?.pedir();
+});
+let corteAgrandar = false;
+try { corteAgrandar = localStorage.getItem('corteAgrandar') === 'si'; } catch {}
+const marcarAltoCorte = () => { const b = $('altoCorte'); b.classList.toggle('activo', corteAgrandar); b.setAttribute('aria-pressed', String(corteAgrandar)); };
+marcarAltoCorte();
+$('altoCorte').addEventListener('click', () => {
+  corteAgrandar = !corteAgrandar; try { localStorage.setItem('corteAgrandar', corteAgrandar ? 'si' : 'no'); } catch {}
+  marcarAltoCorte(); dibujarCorte();
 });
 $('cerrarCorte').addEventListener('click', () => { corte = null; $('panelCorte').hidden = true; visor?.pedir(); });
 
@@ -2445,6 +2571,10 @@ function dibujarCapa() {
 if (visor) {
   visor.alDibujar(dibujarCapa);
   visor.alDibujar(dibujarMuestra);
+  // para la pantalla de diseño nueva (diseno.js, 2026-12-16): dibuja el largo y el ancho sobre el 3D
+  window.plantillasDiseno = { visor, enVista: () => enVista,
+    redibujar: () => pedir(),
+    elemento: ref => { const e = elegidos[ref]; return e && { nombre: catalogo.find(c => c.id === e.id)?.nombre ?? e.id, izq: e.izq, der: e.der }; } };
   // la línea de corte en edición, encima de todo (en la capa de medidas)
   visor.alDibujar(() => {
     if (!lc) return;
@@ -2452,6 +2582,7 @@ if (visor) {
   });
   visor.alClic((px, py, ev) => {
     if (lc) return;   // editando la línea de corte: los clics son de la edición
+    if (giroVivo) return;   // clic en un aro de girar
     if (cajaEl && !midiendo && !cortando && !reglando) return;   // con la caja del elemento abierta, igual
     if (objElegido?.tipo === 'muestra' && !midiendo && !cortando && !reglando) return;   // moviendo la muestra, igual
     if (clicDeRegla) { clicDeRegla = false; return; }   // fue elegir o agarrar una cota, no un clic de herramienta
@@ -2475,7 +2606,7 @@ if (visor) {
     $('borrarMedidas').hidden = false; visor.pedir();
   });
   // zonas dibujadas: el contorno a medio dibujar y el de la elegida (2026-11-22)
-  visor.alDibujar(dibujarZonas2D);
+  visor.alDibujar(dibujarZonas2D); visor.alDibujar(dibujarMarcoDibujo);
   $('lienzo').addEventListener('pointermove', e => {
     if (!dibujoZona || e.buttons) return;
     const r = $('lienzo').getBoundingClientRect(); cursorZona = { px: e.clientX - r.left, py: e.clientY - r.top }; visor.pedir();
@@ -2485,14 +2616,27 @@ if (visor) {
     if (!cajaEl) return;
     const dpr = window.devicePixelRatio || 1, c = capa.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); dibujarCajaEl(c);
   });
+  // aros para girar el escaneo
+  aros = crearAros(visor);
+  visor.alDibujar(() => {
+    const v = vistaAros(); if (!v) return;
+    const dpr = window.devicePixelRatio || 1, c = capa.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    herrEsc().dibujar(c, giroVivo?.pose ?? poseAros(v), aroSobre, giroVivo);
+  });
+  $('lienzo').addEventListener('pointermove', e => {
+    if (e.buttons) return;
+    const v = vistaAros(), r = $('lienzo').getBoundingClientRect(), k = v ? herrEsc().tocar(poseAros(v), e.clientX - r.left, e.clientY - r.top)?.k ?? null : null;
+    if (k !== aroSobre) { aroSobre = k; $('lienzo').style.cursor = k ? 'grab' : ''; visor.pedir(); }
+  });
   visor.alAgarrar((px, py, ev) => {
     if (lc) return agarrarCorte(px, py, ev);
     // con la caja abierta, arrastrar mueve los puntos (o gira la vista); el elemento no se corre
     if (cajaEl) return agarrarCajaEl(px, py, ev);
     // escaneo o muestra elegidos: arrastrar sobre ellos los corre o gira
-    if (objElegido && !fijoModulo()) { const r = agarrarObjeto(px, py); if (r || objElegido.tipo === 'muestra') return r; }
+    // (en Girar, fuera de los aros la vista se mueve: no se corre sin querer un elemento)
+    if (objElegido && !fijoModulo()) { const r = agarrarObjeto(px, py); if (r || objElegido.tipo === 'muestra' || modoObj === 'girar') return r; }
     // zona dibujada: un punto de la elegida o la zona entera (2026-11-22)
-    if (!zonando && !midiendo && !reglando && !cortando) { const r = agarrarZona(px, py); if (r) return r; }
+    if (!zonando && !midiendo && !reglando && !cortando) { const r = agarrarDibujo(px, py, ev) ?? agarrarZona(px, py); if (r) return r; }
     const r = agarrarRegla(px, py); if (r) return r;
     if (reglaElegida) { reglaElegida = null; visor.pedir(); }
     return agarrarElemento(px, py, ev);
@@ -2576,14 +2720,17 @@ const ladoQueMira = (v, s) => ((s > 0) === (v.pie === 'izq') ? 'interno' : 'exte
 function bordeDeLado(v, lado) {
   const g = v.g, { ns, nr } = g, P = [];
   let y1 = 0; for (let i = 0; i < ns; i++) y1 = Math.max(y1, g.y[i * nr]);
+  // en la 3/4 `u` va sobre el largo de la talla, como lo lee el motor (2026-12-21: iba sobre el largo cortado y lo
+  // editado cerca del frente se guardaba más adelante del corte: no subía nada)
+  const base = g.p?.tresCuartos && g.p.largo > 0 ? g.p.largo : y1;
   // centro de cada fila (a lo ancho) para saber de qué lado está cada punto del contorno
   const nb = 60, lo = new Float64Array(nb).fill(Infinity), hi = new Float64Array(nb).fill(-Infinity), fila = y => Math.min(nb - 1, Math.max(0, Math.floor((y / y1) * nb)));
   // (el anillo k = 0 es el contorno)
   for (let i = 0; i < ns; i++) { const q = i * nr, b = fila(g.y[q]); lo[b] = Math.min(lo[b], g.x[q]); hi[b] = Math.max(hi[b], g.x[q]); }
   const mas = (lado === 'interno') === (v.pie === 'izq');   // ese lado está en +x
   for (let i = 0; i < ns; i++) {
-    const q = i * nr, b = fila(g.y[q]), c = (lo[b] + hi[b]) / 2, u = g.y[q] / y1;
-    if (u < 0.04 || u > 0.96) continue;
+    const q = i * nr, b = fila(g.y[q]), c = (lo[b] + hi[b]) / 2, u = g.y[q] / base, t = g.y[q] / y1;
+    if (t < 0.04 || t > 0.96) continue;
     if (mas ? g.x[q] > c : g.x[q] < c) P.push({ x: g.x[q], y: g.y[q], z: g.z[q], u });
   }
   return P.sort((a, b) => a.y - b.y);
@@ -3085,9 +3232,21 @@ function pintarPanelElemento() {
   for (const [id, v] of [['peAltura', e[p]], ['peGiro', e.giro[p]], ['peLargo', e.tam[p][0]], ['peAncho', e.tam[p][1]]])
     if (document.activeElement !== $(id)) $(id).value = fmtMov(v);
   document.querySelectorAll('[data-modo-elem]').forEach(b => b.classList.toggle('activo', b.dataset.modoElem === modoElem));
+  $('peColor').value = colorPropio(e) ? e.color.toLowerCase() : aHex(def?.descarga ? COLOR_DESCARGA : COLOR_ELEMENTO);
+  $('peColorQuitar').hidden = !colorPropio(e);
   $('peBiblioteca').disabled = !inicio?.agregarABiblioteca;
 }
 document.querySelectorAll('[data-modo-elem]').forEach(b => b.addEventListener('click', () => { modoElem = b.dataset.modoElem; pintarPanelElemento(); }));
+// color del elemento (16/12): solo para verlo en pantalla; no cambia la forma ni lo exportado. El elegido sigue en verde.
+$('peColor').addEventListener('input', () => {
+  const e = elegidos[activo]; if (!e) return;
+  e.color = $('peColor').value; $('peColorQuitar').hidden = false; pedir();
+});
+$('peColor').addEventListener('change', () => mensaje('Color cambiado. Mientras el elemento está elegido se ve verde; al soltarlo (clic afuera) se ve con su color.'));
+$('peColorQuitar').addEventListener('click', () => {
+  const e = elegidos[activo]; if (!e) return;
+  delete e.color; pintarPanelElemento(); pedir();
+});
 for (const [id, poner] of [
   ['peAltura', (e, p, v) => { e[p] = Math.max(0, Math.min(15, v)); }],
   ['peGiro', (e, p, v) => { e.giro[p] = Math.max(-90, Math.min(90, v)); }],
@@ -3355,20 +3514,81 @@ $('ppConElementos').addEventListener('change', pintarPanelPlantilla);
 // Clic en una zona la elige y abre su panel (tipo, altura, borde suave, copiar al otro pie, redibujar, eliminar).
 const ZONA_NUEVA = { relleno: { altura: 15, borde: 5 }, descarga: { altura: 3, borde: 4 } };
 let tipoZonaNueva = 'descarga';
+let curvaNueva = false;
+let formaNueva = null;   // 'ovalo' con el botón Óvalo (16/12): un clic pone el centro
+// Descarga en óvalo (Ernesto, 16/12): z.ovalo = { largo, ancho, giro } en mm y grados; z.puntos es el óvalo ya hecho
+// (48 puntos alrededor de su centro), así se dibuja, se elige, se mueve y se copia como cualquier zona. Largo va hacia
+// los dedos y ancho de lado a lado; el giro del pie derecho va en espejo (el mismo número queda simétrico).
+function puntosOvalo(cx, cy, o, pie) {
+  const a = (pie === 'der' ? -1 : 1) * (o.giro || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), R = [], r2 = n => Math.round(n * 100) / 100;
+  for (let i = 0; i < 48; i++) { const t = 2 * Math.PI * i / 48, x = o.ancho / 2 * Math.cos(t), y = o.largo / 2 * Math.sin(t); R.push([r2(cx + x * c - y * s), r2(cy + x * s + y * c)]); }
+  return R;
+}
+const centroZona = z => { let x = 0, y = 0; for (const [a, b] of z.puntos) { x += a; y += b; } return [x / z.puntos.length, y / z.puntos.length]; };
+const OVALO_NUEVO = { largo: 30, ancho: 20, giro: 0 };   // esquinas curvas (16/12): la zona nueva sale como la última que se cambió
 const dentroDe = (P, X, Y) => {
   let d = false;
   for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [ax, ay] = P[j], [bx, by] = P[i]; if ((ay > Y) !== (by > Y) && X < ax + ((Y - ay) * (bx - ax)) / (by - ay)) d = !d; }
   return d;
 };
-function zonaEn(pie, x, y) { for (let k = zonas.length - 1; k >= 0; k--) if (zonas[k].pie === pie && dentroDe(zonas[k].puntos, x, y)) return k; return -1; }
+function zonaEn(pie, x, y) { for (let k = zonas.length - 1; k >= 0; k--) if (zonas[k].pie === pie && dentroDe(contornoZona(zonas[k]), x, y)) return k; return -1; }
+// Esquinas curvas (Ernesto, 16/12): con z.curva el contorno es una curva suave cerrada que pasa por los mismos puntos
+// (Catmull-Rom centrípeta: no hace rulos ni se pasa de largo entre puntos muy juntos). Con 4 o 5 puntos sale un óvalo.
+// Los puntos que se ven y se agarran son los mismos; solo cambia la línea entre ellos.
+function contornoZona(z) {
+  const P = z.puntos, n = P.length;
+  if (!z.curva || z.ovalo || n < 3) return P;
+  const pasos = Math.max(4, Math.min(16, Math.floor(160 / n))), R = [];
+  for (let i = 0; i < n; i++) {
+    const p0 = P[(i - 1 + n) % n], p1 = P[i], p2 = P[(i + 1) % n], p3 = P[(i + 2) % n];
+    const dt = (a, b) => Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]) ** 0.5, 1e-3);
+    const t1 = dt(p0, p1), t2 = t1 + dt(p1, p2), t3 = t2 + dt(p2, p3);
+    for (let s = 0; s < pasos; s++) {
+      const t = t1 + (t2 - t1) * s / pasos, L = (a, b, ta, tb) => [0, 1].map(k => ((tb - t) * a[k] + (t - ta) * b[k]) / (tb - ta));
+      const A1 = L(p0, p1, 0, t1), A2 = L(p1, p2, t1, t2), A3 = L(p2, p3, t2, t3);
+      const B1 = L(A1, A2, 0, t2), B2 = L(A2, A3, t1, t3);
+      R.push(L(B1, B2, t1, t2));
+    }
+  }
+  return R;
+}
 // punto de un pie (mm) a la pantalla, apoyado en la cara de arriba
 function proyectarPie(pie, [x, y]) {
   const v = enVista.find(e => e.pie === pie); if (!v || !visor) return null;
   const z = grillaDe(v.g).leer(x, y)?.z ?? 0;
   return visor.proyectar([x + v.ox, y, z + 0.2]);
 }
+// Descarga de apófisis (Ernesto, 19/12): una descarga pegada al borde de afuera. z.apofisis = true; usa z.ovalo con el
+// centro en el borde (se ve la mitad de adentro): ovalo.ancho es el doble de lo que entra, y z.borde = mm de subida
+// suave hacia la copa. El motor la mide desde el borde, así que aquí solo se acomoda el dibujo al borde.
+const APOFISIS_NUEVA = { largo: 40, ancho: 44, giro: 0 }, SUBIDA_APOFISIS = 20, HUECO_APOFISIS = 1.5;   // z.hueco: mm que el óvalo baja de más (21/12)
+const filaExterna = (g, pie, y) => { const ext = pie === 'der' ? 1 : -1, f = bordeExterno(g.x, g.y, g.z, g.nr, ext)(y); return { ...f, x: ext * f.x }; };
+function pegarApofisis(r) {
+  for (const z of zonas) {
+    if (!z.apofisis || !r[z.pie]) continue;
+    const [cx, cy] = centroZona(z), x = filaExterna(r[z.pie], z.pie, cy).x;
+    if (Math.abs(x - cx) > 0.3) z.puntos = puntosOvalo(x, cy, z.ovalo, z.pie);
+  }
+}
 function clicZona(px, py) {
   let p = puntoDelClicExacto(px, py) ?? puntoDelClic(px, py);
+  if (formaNueva === 'apofisis' && !dibujoZona) {
+    const v = p && enVista.find(e => e.pie === p.pie); if (!v) return;
+    // profundidad de entrada: el borde queda 1 mm más alto que la plantilla de al lado
+    const f = filaExterna(v.g, p.pie, p.y), o = { ...APOFISIS_NUEVA };
+    zonas.push({ pie: p.pie, tipo: 'descarga', apofisis: true, altura: Math.max(1, Math.round((f.alto - f.adentro - 1) * 2) / 2), borde: SUBIDA_APOFISIS, hueco: HUECO_APOFISIS, ovalo: o, puntos: puntosOvalo(f.x, p.y, o, p.pie) });
+    usarHerramienta('zona'); elegirZona(zonas.length - 1);
+    mensaje('Descarga de apófisis puesta: arrástrela a lo largo del borde para ubicarla y ajuste sus medidas en el panel. Se deshace con Ctrl+Z.');
+    return;
+  }
+  if (formaNueva === 'ovalo' && !dibujoZona) {
+    if (!p) return;
+    const o = { ...OVALO_NUEVO };
+    zonas.push({ pie: p.pie, tipo: 'descarga', ...ZONA_NUEVA.descarga, ovalo: o, puntos: puntosOvalo(p.x, p.y, o, p.pie) });
+    usarHerramienta('zona'); elegirZona(zonas.length - 1);
+    mensaje('Óvalo puesto: cambie su largo, ancho y giro en el panel; arrástrelo para correrlo. Se deshace con Ctrl+Z.');
+    return;
+  }
   // ya empezada: un clic fuera de la plantilla también vale (en el piso), para que la zona llegue hasta el borde
   if (!p && dibujoZona) {
     const v = enVista.find(e => e.pie === dibujoZona.pie), { o, d } = visor.rayo(px, py);
@@ -3387,13 +3607,14 @@ function cerrarZona() {
   if (!dz || dz.puntos.length < 3) { mensaje('Una zona necesita al menos 3 puntos.', false); return; }
   dibujoZona = null; cursorZona = null;
   let k = dz.rehace;
-  if (k >= 0 && zonas[k]) zonas[k].puntos = dz.puntos;
-  else { zonas.push({ pie: dz.pie, tipo: tipoZonaNueva, puntos: dz.puntos, ...ZONA_NUEVA[tipoZonaNueva] }); k = zonas.length - 1; }
+  if (k >= 0 && zonas[k]) { zonas[k].puntos = dz.puntos; delete zonas[k].ovalo; }
+  else { zonas.push({ pie: dz.pie, tipo: tipoZonaNueva, puntos: dz.puntos, ...ZONA_NUEVA[tipoZonaNueva], ...(curvaNueva ? { curva: true } : {}) }); k = zonas.length - 1; }
   if (zonando) usarHerramienta('zona');   // se apaga la herramienta: lo que sigue es ajustar la zona en su panel
   elegirZona(k);
   mensaje(`Zona lista (${zonas[k].tipo === 'relleno' ? 'prótesis' : 'descarga hueca'}): ajuste su altura y su borde en el panel. Se deshace con Ctrl+Z.`);
 }
 function elegirZona(k) {
+  if (k >= 0 && dibElegido) { dibElegido = null; pintarDibujos(); }
   zonaElegida = k;
   if (k >= 0 && activo >= 0) { activo = -1; refrescarPosiciones(); }
   pintarPanelZona(); pedir();
@@ -3403,14 +3624,23 @@ function pintarPanelZona() {
   let si; try { si = !!z && !fijoModulo() && !lc; } catch (err) { if (err instanceof ReferenceError) return; throw err; }
   $('panelZona').hidden = !si; if (!si) return;
   const relleno = z.tipo === 'relleno';
-  $('pzNombre').textContent = `${relleno ? 'Prótesis' : 'Descarga hueca'} · ${nombrePie(z.pie)}`;
+  const apo = !!z.apofisis;
+  $('pzNombre').textContent = `${relleno ? 'Prótesis' : apo ? 'Descarga de apófisis' : 'Descarga hueca'} · ${nombrePie(z.pie)}`;
+  $('pzTipos').hidden = $('pzForma').hidden = $('pzFilaGiro').hidden = $('pzRedibujar').hidden = apo;
+  $('pzEtqBorde').textContent = apo ? 'Subida a la copa' : 'Borde suave';
   document.querySelectorAll('[data-tipo-zona]').forEach(b => b.classList.toggle('activo', b.dataset.tipoZona === z.tipo));
-  $('pzEtqAltura').textContent = relleno ? 'Altura' : 'Profundidad';
-  $('pzFondo').hidden = relleno;
+  $('pzEtqAltura').textContent = relleno ? 'Altura' : apo ? 'Bajar el borde' : 'Profundidad';
+  $('pzFondo').hidden = relleno || apo;
   document.querySelectorAll('[data-fondo-zona]').forEach(b => b.classList.toggle('activo', b.dataset.fondoZona === (z.fondo === 'plano' ? 'plano' : 'forma')));
+  document.querySelectorAll('[data-esquinas-zona]').forEach(b => b.classList.toggle('activo', b.dataset.esquinasZona === (z.curva ? 'curvas' : 'rectas')));
+  document.querySelectorAll('[data-forma-zona]').forEach(b => b.classList.toggle('activo', b.dataset.formaZona === (z.ovalo ? 'ovalo' : 'dibujada')));
+  $('pzEsquinas').hidden = !!z.ovalo; $('pzOvalo').hidden = !z.ovalo;
+  if (z.ovalo) for (const [id, k] of [['pzOvLargo', 'largo'], ['pzOvAncho', 'ancho'], ['pzOvGiro', 'giro']]) if (document.activeElement !== $(id)) $(id).value = apo && k === 'ancho' ? z.ovalo.ancho / 2 : z.ovalo[k];
   if (document.activeElement !== $('pzAltura')) $('pzAltura').value = z.altura;
   if (document.activeElement !== $('pzBorde')) $('pzBorde').value = z.borde;
-  $('pzAyuda').textContent = relleno ? 'Sube la plantilla dentro del contorno dibujado (prótesis de dedos).'
+  $('pzFilaHueco').hidden = !apo; if (document.activeElement !== $('pzHueco')) $('pzHueco').value = z.hueco ?? 0;
+  $('pzAyuda').textContent = apo ? 'Baja el borde de afuera. Hacia el talón sube suave hasta la copa; hacia los dedos el borde no vuelve a subir. El óvalo baja además lo que diga "Hundir el óvalo", sin dejar menos de 1 mm de espesor.'
+    : relleno ? 'Sube la plantilla dentro del contorno dibujado (prótesis de dedos).'
     : z.fondo === 'plano' ? 'Fondo plano: horizontal, la profundidad debajo del punto más alto de la zona. Nunca deja la plantilla más fina que el espesor mínimo.'
     : 'Cada punto baja la profundidad desde donde estaba (el fondo copia la forma). Nunca deja la plantilla más fina que el espesor mínimo.';
 }
@@ -3419,24 +3649,48 @@ document.querySelectorAll('[data-fondo-zona]').forEach(b => b.addEventListener('
   if (b.dataset.fondoZona === 'plano') z.fondo = 'plano'; else delete z.fondo;
   pintarPanelZona(); pedir();
 }));
+// Forma de la zona (16/12): dibujada a mano u óvalo con medidas. Al pasar a óvalo toma el largo y ancho de lo dibujado;
+// al volver a dibujada queda el óvalo como 8 puntos con esquinas curvas, para seguir ajustándolo a mano.
+document.querySelectorAll('[data-forma-zona]').forEach(b => b.addEventListener('click', () => {
+  const z = zonas[zonaElegida]; if (!z || (b.dataset.formaZona === 'ovalo') === !!z.ovalo) return;
+  const [cx, cy] = centroZona(z);
+  if (b.dataset.formaZona === 'ovalo') {
+    const P = contornoZona(z), xs = P.map(q => q[0]), ys = P.map(q => q[1]), r = n => Math.max(3, Math.round(n));
+    z.ovalo = { largo: r(Math.max(...ys) - Math.min(...ys)), ancho: r(Math.max(...xs) - Math.min(...xs)), giro: 0 };
+    z.puntos = puntosOvalo((Math.max(...xs) + Math.min(...xs)) / 2, (Math.max(...ys) + Math.min(...ys)) / 2, z.ovalo, z.pie);
+  } else { z.puntos = z.puntos.filter((q, i) => i % 6 === 0); z.curva = true; delete z.ovalo; }
+  pintarPanelZona(); pedir();
+}));
+for (const [id, k, min, max] of [['pzOvLargo', 'largo', 3, 250], ['pzOvAncho', 'ancho', 3, 150], ['pzOvGiro', 'giro', -180, 180]])
+  $(id).addEventListener('input', () => {
+    const z = zonas[zonaElegida], v = parseFloat($(id).value); if (!z?.ovalo || !Number.isFinite(v)) return;
+    const [cx, cy] = centroZona(z); z.ovalo[k] = Math.min(Math.max(z.apofisis && k === 'ancho' ? 2 * v : v, min), max); z.puntos = puntosOvalo(cx, cy, z.ovalo, z.pie); pedir();
+  });
+document.querySelectorAll('[data-esquinas-zona]').forEach(b => b.addEventListener('click', () => {
+  const z = zonas[zonaElegida]; if (!z) return;
+  curvaNueva = b.dataset.esquinasZona === 'curvas';
+  if (curvaNueva) z.curva = true; else delete z.curva;
+  pintarPanelZona(); pedir();
+}));
 document.querySelectorAll('[data-tipo-zona]').forEach(b => b.addEventListener('click', () => {
   const z = zonas[zonaElegida]; if (!z || z.tipo === b.dataset.tipoZona) return;
   z.tipo = tipoZonaNueva = b.dataset.tipoZona; Object.assign(z, ZONA_NUEVA[z.tipo]); pintarPanelZona(); pedir();
 }));
 for (const [id, k, max] of [['pzAltura', 'altura', 40], ['pzBorde', 'borde', 30]])
   $(id).addEventListener('input', () => { const z = zonas[zonaElegida], v = parseFloat($(id).value); if (!z || !Number.isFinite(v)) return; z[k] = Math.min(Math.max(v, 0.5), max); pedir(); });
+$('pzHueco').addEventListener('input', () => { const z = zonas[zonaElegida], v = parseFloat($('pzHueco').value); if (!z?.apofisis || !Number.isFinite(v)) return; z.hueco = Math.min(Math.max(v, 0), 10); pedir(); });
 $('pzCerrar').addEventListener('click', () => elegirZona(-1));
 $('pzBorrar').addEventListener('click', () => { if (zonaElegida < 0) return; zonas.splice(zonaElegida, 1); elegirZona(-1); });
 $('pzReflejar').addEventListener('click', () => {
   const z = zonas[zonaElegida]; if (!z) return;
   // el pie derecho es el izquierdo en espejo (x al revés)
-  zonas.push({ ...z, pie: z.pie === 'izq' ? 'der' : 'izq', puntos: z.puntos.map(([x, y]) => [-x, y]) });
+  zonas.push({ ...z, pie: z.pie === 'izq' ? 'der' : 'izq', puntos: z.puntos.map(([x, y]) => [-x, y]), ...(z.ovalo ? { ovalo: { ...z.ovalo } } : {}) });
   mensaje(`Zona copiada a la plantilla ${nombrePie(z.pie === 'izq' ? 'der' : 'izq')}.`); elegirZona(zonas.length - 1);
 });
 $('pzRedibujar').addEventListener('click', () => {
   const z = zonas[zonaElegida]; if (!z) return;
   if (zonando) usarHerramienta('zona');
-  tipoZonaNueva = z.tipo; usarHerramienta('zona');
+  tipoZonaNueva = z.tipo; formaNueva = null; usarHerramienta('zona');
   dibujoZona = { pie: z.pie, puntos: [], rehace: zonaElegida }; visor?.pedir();
 });
 // Arrastrar una zona ya cerrada (Ernesto, 2026-11-22): agarrada por un punto de la elegida, se mueve solo ese punto;
@@ -3446,7 +3700,7 @@ function agarrarZona(px, py) {
   if (fijoModulo() || !zonas.length || dibujoZona) return null;
   let k = -1, punto = -1, ancla = null;
   const z0 = zonas[zonaElegida];
-  if (z0) z0.puntos.forEach((q, i) => { const s = proyectarPie(z0.pie, q); if (s && Math.hypot(s.x - px, s.y - py) < 9 && punto < 0) { punto = i; k = zonaElegida; ancla = q; } });
+  if (z0 && !z0.ovalo) z0.puntos.forEach((q, i) => { const s = proyectarPie(z0.pie, q); if (s && Math.hypot(s.x - px, s.y - py) < 9 && punto < 0) { punto = i; k = zonaElegida; ancla = q; } });
   if (k < 0) {
     const p = puntoDelClic(px, py); if (!p) return null;
     k = zonaEn(p.pie, p.x, p.y); if (k < 0) return null;
@@ -3483,13 +3737,180 @@ function dibujarZonas2D() {
   const z = zonas[zonaElegida];
   if (z && !dibujoZona) {
     // contorno y sus puntos (se agarran para moverlos de a uno; por adentro se mueve la zona entera)
-    const S = traza(z.pie, z.puntos, true, '#0a6b24', [6, 4]);
+    // la línea sigue la curva si la zona tiene esquinas curvas; los puntos para agarrar son los dibujados
+    traza(z.pie, contornoZona(z), true, '#0a6b24', [6, 4]);
+    const S = z.ovalo ? [] : z.puntos.map(q => proyectarPie(z.pie, q));
     S.forEach(s => { if (!s) return; c.beginPath(); c.arc(s.x, s.y, 4.5, 0, 7); c.fillStyle = '#fff'; c.fill(); c.strokeStyle = '#0a6b24'; c.lineWidth = 1.5; c.stroke(); });
   }
   if (!dibujoZona) return;
   const S = traza(dibujoZona.pie, dibujoZona.puntos, false, '#b3261e', []), u = S.at(-1);
   if (cursorZona && u) { c.save(); c.setLineDash([4, 4]); c.strokeStyle = '#b3261e'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(u.x, u.y); c.lineTo(cursorZona.px, cursorZona.py); c.stroke(); c.restore(); }
   S.forEach((s, i) => { if (!s) return; c.beginPath(); c.arc(s.x, s.y, i === 0 ? 6 : 4, 0, 7); c.fillStyle = i === 0 ? '#fff' : '#b3261e'; c.fill(); c.strokeStyle = '#b3261e'; c.lineWidth = 1.5; c.stroke(); });
+}
+// ---- Dibujo en la base: un SVG extruido por debajo de la plantilla (Ernesto, 2026-12-21, como en Fusion) ----
+// dibujosBase = [{ nombre, W, H, tinta (imagen comprimida, motor/dibujoBase.js), forma, ancho, prof, color, igual,
+//                  pies: { izq: { x, y, giro } | null, der } }]; x, y = centro en mm; se lee mirando desde abajo.
+const DIBUJO_NUEVO = { ancho: 42, prof: 0.6, color: '#0044ab', forma: 'grabado' };
+const NOMBRE_FORMA = { grabado: 'Grabado', relieve: 'En relieve', sello: 'Sello', colores: 'Dos colores' };
+const AYUDA_FORMA = {
+  grabado: 'Hundido en la base: sigue apoyando plana y no se siente al pisar.',
+  relieve: 'Sobresale de la base: la plantilla se apoya sobre el dibujo y al imprimir pide soportes.',
+  sello: 'Se hunde el fondo y el dibujo resalta adentro, sin pasar de la base.',
+  colores: 'A ras de la base, con otro filamento. Al exportar sale un segundo STL por pie con el dibujo: en Bambu Studio se cargan los dos juntos y se acepta "un solo objeto con varias partes".',
+};
+const LUGAR_DIBUJO = { talon: [0.165, 0], medio: [0.46, 90], antepie: [0.73, 0] };   // fracción del largo, giro
+const svgDelPie = (d, pie) => (d.dibujosBase ?? []).map((b, i) => b.pies[pie] ? { i, campo: campoDe(b.tinta, b.W, b.H), ...b.pies[pie], ancho: b.ancho, forma: b.forma, prof: b.prof, color: b.color } : null).filter(Boolean);
+// SVG → tinta: sin fondo cuenta todo lo dibujado; con fondo (las 4 esquinas pintadas), lo que no es del color del fondo
+async function tintaDeSVG(texto, lado = 800) {
+  const doc = new DOMParser().parseFromString(texto, 'image/svg+xml'), s = doc.documentElement;
+  if (s.nodeName.toLowerCase() !== 'svg' || doc.querySelector('parsererror')) throw new Error('el archivo no es un SVG.');
+  const vb = (s.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number), w0 = vb[2] > 0 ? vb[2] : parseFloat(s.getAttribute('width')) || 300, h0 = vb[3] > 0 ? vb[3] : parseFloat(s.getAttribute('height')) || 300;
+  if (!(vb[2] > 0)) s.setAttribute('viewBox', `0 0 ${w0} ${h0}`);
+  const dibuja = async k => {
+    const W = Math.max(1, Math.round(w0 * k)), H = Math.max(1, Math.round(h0 * k)); s.setAttribute('width', W); s.setAttribute('height', H); s.setAttribute('preserveAspectRatio', 'none');
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(doc)], { type: 'image/svg+xml' })), im = new Image();
+    try { im.src = url; await im.decode(); } catch { throw new Error('el navegador no pudo dibujar ese SVG.'); } finally { URL.revokeObjectURL(url); }
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(im, 0, 0, W, H);
+    const d = x.getImageData(0, 0, W, H).data, m = new Uint8Array(W * H), esq = [0, W - 1, W * (H - 1), W * H - 1], fondo = esq.every(q => d[4 * q + 3] > 200);
+    if (fondo) {
+      let mx = 1; const dif = new Float32Array(W * H);
+      for (let q = 0; q < m.length; q++) { dif[q] = Math.hypot(d[4 * q] - d[0], d[4 * q + 1] - d[1], d[4 * q + 2] - d[2]); mx = Math.max(mx, dif[q]); }
+      if (mx < 20) return null; for (let q = 0; q < m.length; q++) m[q] = Math.round(255 * dif[q] / mx);
+    } else for (let q = 0; q < m.length; q++) m[q] = d[4 * q + 3];
+    // recorte a lo dibujado: "Ancho" es el ancho del dibujo, no el de la hoja
+    let a = W, b = -1, e = H, f = -1; for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (m[j * W + i] > 100) { a = Math.min(a, i); b = Math.max(b, i); e = Math.min(e, j); f = Math.max(f, j); }
+    if (b < 0) return null;
+    a = Math.max(a - 1, 0); e = Math.max(e - 1, 0); b = Math.min(b + 1, W - 1); f = Math.min(f + 1, H - 1);
+    const w = b - a + 1, h = f - e + 1, t = new Uint8Array(w * h); for (let j = 0; j < h; j++) t.set(m.subarray((j + e) * W + a, (j + e) * W + a + w), j * w);
+    return { W: w, H: h, tinta: t };
+  };
+  let r = await dibuja(lado / Math.max(w0, h0)); if (!r) throw new Error('el SVG está vacío (no tiene nada dibujado).');
+  // un dibujo chico en una hoja grande: se vuelve a leer más de cerca
+  const k = Math.min(lado / Math.max(r.W, r.H), 4000 / lado); if (k > 1.3) r = (await dibuja(k * lado / Math.max(w0, h0))) ?? r;
+  const txt = comprimirTinta(r.tinta);
+  if (txt.length > 300000) { if (lado > 400) return tintaDeSVG(texto, 400); throw new Error('el dibujo tiene demasiado detalle para grabarlo.'); }
+  return { W: r.W, H: r.H, tinta: txt };
+}
+// medio de la plantilla a esa altura (mm desde el talón)
+function medioEn(g, y) {
+  let a = Infinity, b = -Infinity; for (let i = 0; i < g.ns; i++) { const q = i * g.nr; if (Math.abs(g.y[q] - y) < 3) { a = Math.min(a, g.x[q]); b = Math.max(b, g.x[q]); } }
+  return b > a ? Math.round((a + b) * 5) / 10 : 0;
+}
+function lugarDibujo(donde, pie) {
+  const g = actual[pie], [f, giro] = LUGAR_DIBUJO[donde], fin = actual.d.tresCuartos && donde === 'antepie' ? 0.58 : f, y = Math.round(fin * num('largo') * 10) / 10;
+  return { x: medioEn(g, y), y, giro: pie === 'der' ? -giro : giro };
+}
+const enEspejo = p => ({ x: -p.x, y: p.y, giro: p.giro ? -p.giro : 0 });
+$('agregarDibujo').addEventListener('click', () => $('archivoDibujo').click());
+$('archivoDibujo').addEventListener('change', async () => {
+  const a = $('archivoDibujo').files[0]; $('archivoDibujo').value = ''; if (a) await agregarDibujo(a);
+});
+async function agregarDibujo(a) {
+  if (!actual) return;
+  if (dibujosBase.length >= 6) { mensaje('Ya hay 6 dibujos en la base: quite uno antes de agregar otro.', false); return; }
+  try {
+    if (a.size > 5e6) throw new Error('el archivo pesa más de 5 MB.');
+    const t = await tintaDeSVG(await a.text()), alto = t.H / t.W;
+    const n = { nombre: a.name.replace(/\.svg$/i, '').slice(0, 60) || 'Dibujo', ...t, ...DIBUJO_NUEVO, ancho: Math.round(Math.min(DIBUJO_NUEVO.ancho, 40 / alto)), igual: true, pies: { izq: lugarDibujo('talon', 'izq'), der: lugarDibujo('talon', 'der') } };
+    n.ancho = Math.max(n.ancho, 3); dibujosBase.push(n);
+    elegirDibujo({ i: dibujosBase.length - 1, pie: pies === 'der' ? 'der' : 'izq' }); visor?.vista('abajo');
+    mensaje('Dibujo puesto en el talón de los dos pies. Arrástrelo para moverlo (con Ctrl se gira) y elija cómo queda en su panel.');
+  } catch (e) { mensaje('No se agregó el dibujo: ' + e.message, false); }
+}
+function elegirDibujo(e) {
+  dibElegido = e;
+  if (e) { if (zonaElegida >= 0) elegirZona(-1); if (activo >= 0) { activo = -1; refrescarPosiciones(); } if (plantillaElegida) { plantillaElegida = null; pintarPanelPlantilla(); } }
+  pintarDibujos(); pedir();
+}
+function pintarDibujos() {
+  $('listaDibujos').innerHTML = dibujosBase.map((b, i) => `<button type="button" data-dibujo="${i}" aria-pressed="${dibElegido?.i === i}" title="Elegir este dibujo y verlo desde abajo"><b>${esc(b.nombre)}</b><span>${NOMBRE_FORMA[b.forma]} en la base · ${String(b.ancho).replace('.', ',')} mm${b.pies.izq && b.pies.der ? '' : b.pies.izq ? ' · solo izquierda' : ' · solo derecha'}</span></button>`).join('');
+  const b = dibujosBase[dibElegido?.i]; let si; try { si = !!b && !fijoModulo() && !lc; } catch (err) { if (err instanceof ReferenceError) return; throw err; }
+  $('panelDibujo').hidden = !si; if (!si) return;
+  const p = b.pies[dibElegido.pie], otro = dibElegido.pie === 'izq' ? 'der' : 'izq', poner = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
+  $('pdNombre').textContent = `${b.nombre} · ${nombrePie(dibElegido.pie)}`;
+  document.querySelectorAll('[data-forma-dibujo]').forEach(x => { x.classList.toggle('activo', x.dataset.formaDibujo === b.forma); x.setAttribute('aria-pressed', x.dataset.formaDibujo === b.forma); });
+  $('pdAyuda').textContent = AYUDA_FORMA[b.forma]; $('pdEtqProf').textContent = b.forma === 'relieve' ? 'Altura' : 'Profundidad';
+  poner('pdAncho', b.ancho); poner('pdProf', b.prof); poner('pdGiro', p.giro); poner('pdColor', b.color); $('pdFilaColor').hidden = b.forma !== 'colores';
+  $('pdAlto').textContent = `Alto: ${f1(b.ancho * b.H / b.W)} mm`;
+  $('pdIgual').checked = b.igual; $('pdFilaIgual').hidden = !b.pies[otro]; $('pdOtro').textContent = b.pies[otro] ? 'Solo en este pie' : 'Poner en el otro pie';
+  const av = avisosDibujo(b, dibElegido.i, dibElegido.pie); $('pdAviso').hidden = !av.length; $('pdAviso').textContent = av.join(' ');
+}
+// lo que conviene saber de ese dibujo en ese pie
+function avisosDibujo(b, i, pie) {
+  const g = actual?.[pie], s = g?.svg?.find(z => z.i === i), av = []; if (!s) return av;
+  const grilla = grillaDe(g); let fuera = 0, total = 0, menos = b.prof; const [mx, my] = mediosDibujo(s), C = s.campo;
+  for (let a = 0; a < 40; a++) for (let c = 0; c < 40; c++) {
+    const u = (a / 39 * 2 - 1) * mx, v = (c / 39 * 2 - 1) * my;
+    if (b.forma !== 'sello') { const px = Math.round((u / b.ancho + 0.5) * C.W0) + C.B, py = Math.round((v / altoDibujo(s) + 0.5) * C.H0) + C.B; if (!(C.sd[Math.min(Math.max(py, 0), C.H - 1) * C.W + Math.min(Math.max(px, 0), C.W - 1)] > 0)) continue; }
+    total++; const q = grilla.leer(...deDibujo(s, u, v)); if (!q) fuera++; else menos = Math.min(menos, Math.max(q.z - q.zb - 1, 0));
+  }
+  if (fuera > total * 0.01) av.push('Una parte del dibujo se sale de la plantilla: achíquelo o muévalo.');
+  if (b.forma !== 'relieve' && menos < b.prof - 0.05) av.push(`Donde la plantilla es fina entra solo ${f1(menos)} mm, para no dejar menos de 1 mm.`);
+  if (!producto().acabado) av.push('Sale en el STL, no en el G-code de la fresadora.');
+  return av;
+}
+$('listaDibujos').addEventListener('click', e => { const b = e.target.closest('[data-dibujo]'); if (!b) return; const i = +b.dataset.dibujo, D = dibujosBase[i]; elegirDibujo({ i, pie: D.pies.izq && pies !== 'der' ? 'izq' : D.pies.der ? 'der' : 'izq' }); visor?.vista('abajo'); });
+const conDibujo = f => { const b = dibujosBase[dibElegido?.i]; if (!b) return; f(b, b.pies[dibElegido.pie], dibElegido.pie === 'izq' ? 'der' : 'izq'); pintarDibujos(); pedir(); };
+const seguirOtro = (b, p, otro) => { if (b.igual && b.pies[otro]) b.pies[otro] = enEspejo(p); };
+document.querySelectorAll('[data-forma-dibujo]').forEach(x => x.addEventListener('click', () => conDibujo(b => { b.forma = DIBUJO_NUEVO.forma = x.dataset.formaDibujo; })));
+document.querySelectorAll('[data-lugar-dibujo]').forEach(x => x.addEventListener('click', () => conDibujo((b, p, otro) => { b.pies[dibElegido.pie] = lugarDibujo(x.dataset.lugarDibujo, dibElegido.pie); seguirOtro(b, b.pies[dibElegido.pie], otro); })));
+for (const [id, k, min, max] of [['pdAncho', 'ancho', 3, 250], ['pdProf', 'prof', 0.1, 5]])
+  $(id).addEventListener('input', () => { const v = parseFloat($(id).value); if (Number.isFinite(v)) conDibujo(b => { b[k] = Math.min(Math.max(v, min), max); }); });
+$('pdGiro').addEventListener('input', () => { const v = parseFloat($('pdGiro').value); if (Number.isFinite(v)) conDibujo((b, p, otro) => { p.giro = Math.min(Math.max(v, -180), 180); seguirOtro(b, p, otro); }); });
+$('pdColor').addEventListener('input', () => conDibujo(b => { b.color = DIBUJO_NUEVO.color = $('pdColor').value; }));
+$('pdIgual').addEventListener('change', () => conDibujo((b, p, otro) => { b.igual = $('pdIgual').checked; seguirOtro(b, p, otro); }));
+$('pdOtro').addEventListener('click', () => conDibujo((b, p, otro) => { b.pies[otro] = b.pies[otro] ? null : enEspejo(p); }));
+$('pdCerrar').addEventListener('click', () => elegirDibujo(null));
+function quitarDibujo() { if (!dibElegido) return; dibujosBase.splice(dibElegido.i, 1); elegirDibujo(null); }
+$('pdBorrar').addEventListener('click', quitarDibujo);
+// el dibujo que está bajo el ratón: solo se toca mirando desde abajo (desde arriba lo tapa la plantilla)
+const miraDesdeAbajo = () => visor.ejes().dir[2] < -0.05;
+function dibujoEn(px, py) {
+  if (!dibujosBase.length || !miraDesdeAbajo()) return null;
+  const P = pisoDelRaton(px, py); if (!P) return null;
+  for (const v of enVista) for (const s of [...(v.g.svg ?? [])].reverse()) { const [a, b] = aDibujo(s, P[0] - v.ox, P[1]), [mx, my] = mediosDibujo(s); if (Math.abs(a) <= mx + 1 && Math.abs(b) <= my + 1) return { i: s.i, pie: v.pie }; }
+  return null;
+}
+function agarrarDibujo(px, py, ev) {
+  if (fijoModulo()) return null;
+  const e = dibujoEn(px, py); if (!e) return null;
+  if (e.i !== dibElegido?.i || e.pie !== dibElegido?.pie) elegirDibujo(e);
+  const b = dibujosBase[e.i], p = b.pies[e.pie], ini = { ...p }, v = enVista.find(z => z.pie === e.pie), P0 = pisoDelRaton(px, py), otro = e.pie === 'izq' ? 'der' : 'izq', girar = ev?.ctrlKey || ev?.metaKey;
+  const ang = P => Math.atan2(P[1] - ini.y, P[0] - v.ox - ini.x), r1 = n => Math.round(n * 10) / 10;
+  document.querySelector('.visor').classList.add('moviendo');
+  return {
+    mover(mx, my) {
+      const P = pisoDelRaton(mx, my); if (!P) return;
+      if (girar) { const d = ini.giro + (ang(P) - ang(P0)) * 180 / Math.PI; p.giro = Math.round(((d + 180) % 360 + 360) % 360 - 180); }
+      else { p.x = r1(ini.x + P[0] - P0[0]); p.y = r1(ini.y + P[1] - P0[1]); }
+      seguirOtro(b, p, otro); visor.pedir();
+    },
+    soltar(movio) { document.querySelector('.visor').classList.remove('moviendo'); if (movio) { pintarDibujos(); pedir(); } },
+  };
+}
+// marco verde del dibujo elegido (sigue al ratón; la plantilla se recalcula al soltar)
+function dibujarMarcoDibujo() {
+  const b = dibujosBase[dibElegido?.i]; if (!b || fijoModulo() || !miraDesdeAbajo()) return;
+  const dpr = window.devicePixelRatio || 1, c = capa.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (const v of enVista) {
+    const p = b.pies[v.pie]; if (!p) continue;
+    const s = { ...p, ancho: b.ancho, forma: b.forma, campo: { W0: b.W, H0: b.H } }, [mx, my] = mediosDibujo(s);
+    const S = [[-mx, -my], [mx, -my], [mx, my], [-mx, my]].map(([u, w]) => { const [x, y] = deDibujo(s, u, w); return visor.proyectar([x + v.ox, y, 0]); }); if (S.some(q => !q)) continue;
+    c.save(); c.setLineDash([6, 4]); c.strokeStyle = '#0a6b24'; c.lineWidth = v.pie === dibElegido.pie ? 2 : 1; c.beginPath(); S.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y))); c.closePath(); c.stroke(); c.restore();
+  }
+}
+// cara de abajo con el dibujo, para el visor (la de siempre no se dibuja: ver malla)
+function mallaBase(g, ox) {
+  const b = baseConDibujo(g, { paso: 0.25, plano: true }), n = b.x.length, pos = new Float32Array(3 * n), nor = new Float32Array(3 * n), col = new Float32Array(3 * n), col2 = new Float32Array(3 * n), marca = new Float32Array(n), { idx } = b;
+  for (let q = 0; q < n; q++) { pos[3 * q] = b.x[q] + ox; pos[3 * q + 1] = b.y[q]; pos[3 * q + 2] = b.zb[q]; }
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = 3 * idx[t], d = 3 * idx[t + 1], e = 3 * idx[t + 2], ux = pos[d] - pos[a], uy = pos[d + 1] - pos[a + 1], uz = pos[d + 2] - pos[a + 2], vx = pos[e] - pos[a], vy = pos[e + 1] - pos[a + 1], vz = pos[e + 2] - pos[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; for (const q of [a, d, e]) { nor[q] += nx; nor[q + 1] += ny; nor[q + 2] += nz; }
+  }
+  // lo hundido (o lo que sobresale) un poco más oscuro, para que se lea; el de dos colores, con su color
+  const tono = g.svg.map(s => s.forma === 'colores' ? colorPropio(s) ?? [0, 0.27, 0.67] : COLOR_PLANTILLA.map(c => c * 0.8));
+  for (let q = 0; q < n; q++) { col.set(COLOR_PLANTILLA, 3 * q); col2.set(tono[Math.max(b.quien[q], 0)], 3 * q); marca[q] = Math.min(Math.max(b.marca[q] + 0.5, 0), 1); }
+  return { pos, nor, idx, col, col2, marca };
 }
 // ---- Escaneo y muestra: correr y girar con el ratón (Ernesto, 2026-11-19, como "Girar" de LutraCAD) ----
 // Clic en el escaneo lo elige (se pinta verde) y aparece su panel: Mover o Girar, y arrastrar sobre él lo corre o lo
@@ -3505,10 +3926,12 @@ function pintarPanelObjeto() {
   $('poNota').textContent = esEsc
     ? (modoObj === 'borrar'
       ? 'Arrastre un rectángulo sobre lo que quiere borrar (manos, restos). Borra todo lo que queda adentro, también lo de atrás: gire la vista para encerrar solo eso. La plantilla no cambia.'
-      : 'Arrastre sobre el escaneo para correrlo o girarlo. Inclínelo con los botones de abajo. El contacto total lo sigue. La plantilla no cambia.')
+      : modoObj === 'girar' ? 'Agarre un aro y dé vuelta. Fuera de los aros se mueve la vista. La plantilla no cambia.'
+      : 'Arrastre una flecha para moverlo en esa dirección, o arrastre el escaneo para correrlo libre. La plantilla no cambia.')
     : 'Mire desde Arriba y arrastre sobre la plantilla para correr o girar el dibujo de la muestra. La plantilla no cambia.';
   $('poModoBorrar').hidden = !esEsc; $('poEscaneo').hidden = !esEsc;
-  if (esEsc) { const ed = escaneos[o.pie]?.ed; $('poInclX').value = ed?.inclX ?? 0; $('poInclY').value = ed?.inclY ?? 0; }
+  if (esEsc) pintarGiros(escaneos[o.pie]);
+  $('poGiros').hidden = !esEsc || modoObj !== 'girar'; $('poMovido').hidden = !esEsc || modoObj !== 'mover'; $('poPaso').hidden = !esEsc;
   document.querySelector('.visor').classList.toggle('borrando', esEsc && modoObj === 'borrar');
   document.querySelectorAll('[data-modo-obj]').forEach(b => b.classList.toggle('activo', b.dataset.modoObj === modoObj));
 }
@@ -3526,8 +3949,111 @@ function escaneoBajo(px, py) {
   for (const v of enVista) if (v.al && v.al.altura(P[0] - v.ox, P[1]) != null) return v.pie;
   return null;
 }
+// ---- Girar el escaneo con los aros (Ernesto, 2026-12-22: "no me agrada tener que poner un número para girar") ----
+// el pie a la vista que se está girando, o null
+function vistaAros() {
+  if (!aros || objElegido?.tipo !== 'escaneo' || modoObj === 'borrar' || lc || cajaEl || midiendo || cortando || reglando || !$('verEscaneo').checked || modoMapa === 'ajuste' || fijoModulo()) return null;
+  return enVista.find(v => v.pie === objElegido.pie && v.al) ?? null;
+}
+// Mover usa las flechas; Girar, los aros
+const herrEsc = () => (modoObj === 'mover' ? aros.flechas : aros);
+const poseAros = v => ({ C: [v.al.centro[0] + v.ox, v.al.centro[1], v.g.p.antepie + 10 + v.al.dz], giro: v.al.giro, inclX: escaneos[v.pie].ed?.inclX ?? 0, inclY: escaneos[v.pie].ed?.inclY ?? 0 });
+const gradosAjuste = es => ((es.ajuste?.giro ?? 0) * 180) / Math.PI;
+const textoGrados = (v, mas, menos, cero) => (Math.abs(v) < 0.25 ? cero : `${f1(Math.abs(Math.round(v * 2) / 2)).replace(',0', '')}° ${v > 0 ? mas : menos}`);
+function pintarGiros(es, vivo = null) {
+  if (!es) return;
+  const giro = vivo?.k === 'giro' ? vivo.valor : gradosAjuste(es), x = vivo?.k === 'inclX' ? vivo.valor : es.ed?.inclX ?? 0, y = vivo?.k === 'inclY' ? vivo.valor : es.ed?.inclY ?? 0;
+  $('poGiro').textContent = textoGrados(giro, 'a la izquierda', 'a la derecha', 'derecho');
+  $('poPunta').textContent = textoGrados(x, 'abajo', 'arriba', 'pareja');
+  // inclY positivo baja el lado +X: en el pie izquierdo es el interno; en el derecho, el externo
+  $('poInterno').textContent = textoGrados(es === escaneos.der ? -y : y, 'abajo', 'arriba', 'parejo');
+  const lee = k => (vivo?.k === k ? vivo.valor : es.ajuste?.[k] ?? 0), mm = (v, mas, menos) => (Math.abs(v) < 0.05 ? 'en su lugar' : `${f1(Math.abs(v)).replace(',0', '')} mm ${v > 0 ? mas : menos}`);
+  $('poLados').textContent = mm(es === escaneos.der ? -lee('dx') : lee('dx'), 'hacia interno', 'hacia externo');
+  $('poLargo').textContent = mm(lee('dy'), 'adelante', 'atrás');
+  $('poAlto').textContent = mm(lee('dz'), 'arriba', 'abajo');
+}
+// medio de todas las esquinas de los triángulos (el orden no cambia al inclinar)
+const medioMalla = (P, idx) => { let x = 0, y = 0; for (const i of idx) { x += P[3 * i]; y += P[3 * i + 1]; } return [x / idx.length, y / idx.length]; };
+function agarrarAro(px, py) {
+  const v = vistaAros(); if (!v) return null;
+  const pose = poseAros(v), t = aros.tocar(pose, px, py); if (!t) return null;
+  const es = escaneos[v.pie], k = t.k, al = v.al, v0 = k === 'giro' ? gradosAjuste(es) : pose[k], leer = aros.empezar(pose, t, px, py);
+  giroVivo = { pose, k, a: t.a, cambio: 0, valor: v0, x: px, y: py }; $('lienzo').style.cursor = 'grabbing'; visor.pedir();
+  const G = giroVivo; let P = null, cuadro = 0;
+  // mientras se arrastra solo se gira el dibujo del pie (rápido); las medidas y la malla se rehacen al soltar
+  const mostrar = () => {
+    cuadro = 0; if (giroVivo !== G) return;
+    const nueva = { ...pose, ...(k === 'giro' ? { giro: pose.giro + ((G.valor - v0) * Math.PI) / 180 } : { [k]: G.valor }) }, R = entrePoses(pose, nueva), [cx, cy] = al.centro, n = al.P.length, zs = new Float32Array(n / 3), N = new Float32Array(n);
+    P = new Float32Array(n);
+    for (let i = 0; i < n; i += 3) {
+      const x = al.P[i] - cx, y = al.P[i + 1] - cy, z = al.P[i + 2] - v.g.p.antepie, a = al.N[i], b = al.N[i + 1], c = al.N[i + 2];
+      P[i] = R[0] * x + R[1] * y + R[2] * z + cx; P[i + 1] = R[3] * x + R[4] * y + R[5] * z + cy; P[i + 2] = zs[i / 3] = R[6] * x + R[7] * y + R[8] * z;
+      N[i] = R[0] * a + R[1] * b + R[2] * c; N[i + 1] = R[3] * a + R[4] * b + R[5] * c; N[i + 2] = R[6] * a + R[7] * b + R[8] * c;
+    }
+    zs.sort(); const baja = v.g.p.antepie + al.dz - zs[Math.floor(zs.length * 0.02)]; for (let i = 2; i < n; i += 3) P[i] += baja;
+    if (mallasVista[v.iEscaneo] && enVista.includes(v)) { mallasVista[v.iEscaneo] = escaneoSobre({ P, N, idx: al.idx }, v.ox, true); visor.poner(mallasVista); }
+    pintarGiros(es, G);
+  };
+  return {
+    mover(x, y) {
+      let n = Math.round((v0 + leer(x, y)) * 2) / 2; if (Math.abs(n) <= 1) n = 0;   // cerca de como llegó se pega en "derecho"
+      if (k !== 'giro') n = Math.max(-45, Math.min(45, n));
+      G.x = x; G.y = y; G.valor = n; G.cambio = n - v0; G.derecho = n === 0;
+      if (!cuadro) cuadro = requestAnimationFrame(mostrar);
+    },
+    soltar() {
+      if (cuadro) { cancelAnimationFrame(cuadro); mostrar(); }
+      giroVivo = null; $('lienzo').style.cursor = aroSobre ? 'grab' : '';
+      if (G.valor === v0 || !escaneos[v.pie]) { visor.pedir(); return; }
+      es.ajuste = { dx: 0, dy: 0, giro: 0, ...es.ajuste };
+      if (k === 'giro') { es.ajuste.giro = (G.valor * Math.PI) / 180; pedir(); }
+      else {
+        es.ed ??= { quitar: null, inclX: 0, inclY: 0 }; es.ed[k] = G.valor;
+        if (rehacerEscaneo(es)) {
+          // al inclinarlo cambian las medidas del pie y con ellas la alineación: se compensa para que quede donde se soltó
+          const mio = medioMalla(P, al.idx); es.ajuste.comp = (es.ajuste.comp || 0) + alinearEscaneo(es, v.g, v.g.p.antepie).base - al.base;
+          const b = alinearEscaneo(es, v.g, v.g.p.antepie), otro = medioMalla(b.P, b.idx); es.ajuste.cx = (es.ajuste.cx || 0) + mio[0] - otro[0]; es.ajuste.cy = (es.ajuste.cy || 0) + mio[1] - otro[1];
+        }
+      }
+      pintarPanelObjeto();
+    },
+  };
+}
+// flechas de Mover: el pie corre solo en la dirección de la flecha, de a 0,5 mm
+function agarrarFlecha(px, py) {
+  const v = vistaAros(); if (!v) return null;
+  const pose = poseAros(v), F = aros.flechas, t = F.tocar(pose, px, py); if (!t) return null;
+  const es = escaneos[v.pie], k = t.k, al = v.al, v0 = es.ajuste?.[k] ?? 0, leer = F.empezar(pose, t, px, py), q = { dx: 0, dy: 1, dz: 2 }[k];
+  giroVivo = { pose, k, cambio: 0, valor: v0, x: px, y: py }; $('lienzo').style.cursor = 'grabbing'; visor.pedir();
+  const G = giroVivo; let cuadro = 0;
+  const corrido = () => { const P = new Float32Array(al.P); for (let i = q; i < P.length; i += 3) P[i] += G.valor - v0; return P; };
+  const mostrar = () => {
+    cuadro = 0; if (giroVivo !== G) return;
+    G.pose = { ...pose, C: pose.C.map((c, i) => c + (i === q ? G.valor - v0 : 0)) };
+    if (mallasVista[v.iEscaneo] && enVista.includes(v)) { mallasVista[v.iEscaneo] = escaneoSobre({ P: corrido(), N: al.N, idx: al.idx }, v.ox, true); visor.poner(mallasVista); }
+    pintarGiros(es, G);
+  };
+  return {
+    mover(x, y) {
+      const d = leer(x, y), n = Math.abs(d) < 0.25 ? v0 : Math.max(-80, Math.min(80, Math.round((v0 + d) * 2) / 2));
+      G.x = x; G.y = y; G.valor = n; G.cambio = n - v0; G.derecho = n === 0;
+      if (!cuadro) cuadro = requestAnimationFrame(mostrar);
+    },
+    soltar() {
+      if (cuadro) { cancelAnimationFrame(cuadro); mostrar(); }
+      giroVivo = null; $('lienzo').style.cursor = aroSobre ? 'grab' : '';
+      if (G.valor === v0 || !escaneos[v.pie]) { visor.pedir(); return; }
+      es.ajuste = { dx: 0, dy: 0, giro: 0, ...es.ajuste, [k]: G.valor };
+      // el centro ya queda en su lugar nuevo mientras se rehace el dibujo
+      v.al = { ...al, P: corrido(), centro: al.centro.map((c, i) => c + (i === q ? G.valor - v0 : 0)), dz: al.dz + (q === 2 ? G.valor - v0 : 0) };
+      pedir(); pintarPanelObjeto();
+    },
+  };
+}
 function agarrarObjeto(px, py) {
   const o = objElegido;
+  if (o.tipo === 'escaneo' && modoObj === 'mover') { const r = agarrarFlecha(px, py); if (r) return r; }
+  if (o.tipo === 'escaneo' && modoObj === 'girar') return agarrarAro(px, py);
   // Borrar: rectángulo en la pantalla, en cualquier parte de la vista
   if (o.tipo === 'escaneo' && modoObj === 'borrar') {
     rectBorrar = { x0: px, y0: py, x1: px, y1: py };
@@ -3544,7 +4070,7 @@ function agarrarObjeto(px, py) {
     es.ajuste ??= { dx: 0, dy: 0, giro: 0 };
     C = [v.al.centro[0] + v.ox, v.al.centro[1]];
     leer = () => ({ ...es.ajuste });
-    poner = (a0, dX, dY, dG) => { es.ajuste = { dx: a0.dx + dX, dy: a0.dy + dY, giro: a0.giro + dG }; };
+    poner = (a0, dX, dY, dG) => { es.ajuste = { ...a0, dx: a0.dx + dX, dy: a0.dy + dY, giro: a0.giro + dG }; };
   } else {
     if (!muestra) return null;
     const t = puntoDelClic(px, py); if (!t) return null;   // fuera de la plantilla: la vista se mueve
@@ -3571,39 +4097,29 @@ function agarrarObjeto(px, py) {
       } else poner(a0, P[0] - P0[0], P[1] - P0[1], 0);
       if (o.tipo === 'escaneo') pedir(); else visor.pedir();
     },
-    soltar() { document.querySelector('.visor').classList.remove('moviendo'); },
+    soltar() { document.querySelector('.visor').classList.remove('moviendo'); pintarPanelObjeto(); },
   };
 }
-document.querySelectorAll('[data-modo-obj]').forEach(b => b.addEventListener('click', () => { modoObj = b.dataset.modoObj; pintarPanelObjeto(); }));
-// inclinar el escaneo (grados): con los botones − / + de a 1° o escribiendo el valor
-function ponerInclinacion(clave, valor) {
-  const o = objElegido, es = o?.tipo === 'escaneo' ? escaneos[o.pie] : null; if (!es) return;
-  es.ed ??= { quitar: null, inclX: 0, inclY: 0 };
-  es.ed[clave] = Math.max(-30, Math.min(30, Math.round((valor || 0) * 2) / 2));
-  rehacerEscaneo(es); pintarPanelObjeto();
-}
-document.querySelectorAll('[data-incl]').forEach(b => b.addEventListener('click', () => {
-  const k = b.dataset.incl, id = k === 'inclX' ? 'poInclX' : 'poInclY';
-  ponerInclinacion(k, (parseFloat($(id).value) || 0) + Number(b.dataset.paso));
-}));
-$('poInclX').addEventListener('change', () => ponerInclinacion('inclX', parseFloat($('poInclX').value)));
-$('poInclY').addEventListener('change', () => ponerInclinacion('inclY', parseFloat($('poInclY').value)));
+document.querySelectorAll('[data-modo-obj]').forEach(b => b.addEventListener('click', () => { modoObj = b.dataset.modoObj; aroSobre = null; $('lienzo').style.cursor = ''; pintarPanelObjeto(); visor?.pedir(); }));
+$('poPaso').addEventListener('click', () => moverHistorial(-1));
 $('poSueltas').addEventListener('click', () => { const o = objElegido; if (o?.tipo === 'escaneo' && escaneos[o.pie]) quitarSueltas(escaneos[o.pie]); });
 $('poRecuperar').addEventListener('click', () => {
   const o = objElegido, es = o?.tipo === 'escaneo' ? escaneos[o.pie] : null; if (!es) return;
-  es.ed = { quitar: null, inclX: 0, inclY: 0 }; rehacerEscaneo(es); pintarPanelObjeto();
+  es.ed = { quitar: null, inclX: 0, inclY: 0 }; if (es.ajuste) es.ajuste.comp = es.ajuste.cx = es.ajuste.cy = 0; rehacerEscaneo(es); pintarPanelObjeto();
   mensaje('Escaneo recuperado: como llegó, sin borrar nada y sin inclinar.');
 });
 $('poListo').addEventListener('click', () => elegirObjeto(null));
 $('poCerrar').addEventListener('click', () => elegirObjeto(null));
 $('poLugar').addEventListener('click', () => {
   const o = objElegido; if (!o) return;
-  if (o.tipo === 'escaneo') { if (escaneos[o.pie]) escaneos[o.pie].ajuste = null; pedir(); }
+  if (o.tipo === 'escaneo') { const es = escaneos[o.pie]; if (es) { es.ajuste = null; if (es.ed?.inclX || es.ed?.inclY) { es.ed.inclX = es.ed.inclY = 0; rehacerEscaneo(es); } else pedir(); pintarPanelObjeto(); } }
   else { for (const id of ['muestraX', 'muestraY', 'muestraGiro']) $(id).value = 0; visor?.pedir(); }
 });
 $('moverMuestra').addEventListener('click', () => { if (muestra) elegirObjeto(objElegido?.tipo === 'muestra' ? null : { tipo: 'muestra' }); });
 
 function elegirPlantilla(px, py) {
+  if (dibujoEn(px, py)) return;   // el clic es del dibujo de la base (ya quedó elegido al agarrarlo)
+  if (dibElegido) elegirDibujo(null);
   const p = puntoDelClic(px, py);
   // sobre una zona dibujada: se elige la zona (2026-11-22)
   const kz = p ? zonaEn(p.pie, p.x, p.y) : -1;
@@ -3650,8 +4166,9 @@ function reflejarPlantilla(de, conElementos = false) {
       e[a] = e[de]; e.mov[a] = [...e.mov[de]]; e.giro[a] = e.giro[de]; e.tam[a] = [...e.tam[de]];
       if (e.caja?.[de]) e.caja[a] = JSON.parse(JSON.stringify(e.caja[de])); else if (e.caja) { delete e.caja[a]; if (!e.caja.izq && !e.caja.der) delete e.caja; }
     }
-    zonas = zonas.filter(z => z.pie !== a).concat(zonas.filter(z => z.pie === de).map(z => ({ ...z, pie: a, puntos: z.puntos.map(([x, y]) => [-x, y]) })));
+    zonas = zonas.filter(z => z.pie !== a).concat(zonas.filter(z => z.pie === de).map(z => ({ ...z, pie: a, puntos: z.puntos.map(([x, y]) => [-x, y]), ...(z.ovalo ? { ovalo: { ...z.ovalo } } : {}) })));
     if (zonaElegida >= zonas.length) zonaElegida = -1;
+    for (const b of dibujosBase) if (b.pies[de]) b.pies[a] = enEspejo(b.pies[de]);
   }
   pintarElementos(); pedir();
   mensaje(conElementos
@@ -3686,6 +4203,7 @@ function ponerModulo(m) {
   if (fijoModulo()) { if (lc) terminarCorte(true); activo = -1; plantillaElegida = null; refrescarPosiciones();
     // auditoría 2026-11-19: el panel del escaneo o de la muestra elegidos quedaba flotando en Imprimir y Exportar
     if (objElegido) elegirObjeto(null); }
+  if (fijoModulo()) dibElegido = null; pintarDibujos();
   pintarPanelElemento(); bloquearMedidas();
   // lámina ↔ sólido: se vuelve a dibujar
   if (antes !== m && (antes === 'base' || antes === 'diseno') !== enLamina()) pedir();
@@ -3695,15 +4213,22 @@ ponerModulo('base');
 document.querySelectorAll('[data-herr]').forEach(b => b.addEventListener('click', () => usarHerramienta(b.dataset.herr)));
 // Descarga y Prótesis, en 2. Diseño → Elementos (2026-12-11): prenden el dibujo con ese tipo; otro clic lo apaga
 function pintarBotonesZona() {
-  document.querySelectorAll('[data-zona-nueva]').forEach(b => { const si = zonando && b.dataset.zonaNueva === tipoZonaNueva; b.classList.toggle('activo', si); b.setAttribute('aria-pressed', si); });
+  const cual = formaNueva ?? tipoZonaNueva;
+  document.querySelectorAll('[data-zona-nueva]').forEach(b => { const si = zonando && b.dataset.zonaNueva === cual; b.classList.toggle('activo', si); b.setAttribute('aria-pressed', si); });
 }
 document.querySelectorAll('[data-zona-nueva]').forEach(b => b.addEventListener('click', () => {
   const t = b.dataset.zonaNueva;
-  if (zonando && t === tipoZonaNueva) { usarHerramienta('zona'); return; }
+  if (zonando && t === (formaNueva ?? tipoZonaNueva)) { usarHerramienta('zona'); return; }
   if (zonando) usarHerramienta('zona');   // se estaba dibujando del otro tipo: se empieza de nuevo
   if (zonaElegida >= 0) elegirZona(-1);
-  tipoZonaNueva = t; usarHerramienta('zona');
+  formaNueva = t === 'ovalo' || t === 'apofisis' ? t : null; tipoZonaNueva = formaNueva ? 'descarga' : t; usarHerramienta('zona');
 }));
+// desde la biblioteca (ventana "Agregar elemento"): empieza a poner esa zona
+function empezarZona(t) {
+  if (zonando) usarHerramienta('zona');
+  if (zonaElegida >= 0) elegirZona(-1);
+  formaNueva = t; tipoZonaNueva = 'descarga'; usarHerramienta('zona');
+}
 function usarHerramienta(h) {
   // medir y corte usan el clic: prender uno apaga el otro
   if (h === 'medir' || h === 'corte' || h === 'regla' || h === 'zona') {
@@ -3713,7 +4238,9 @@ function usarHerramienta(h) {
     // una regla a medio poner (un solo punto) se descarta al apagar la herramienta; igual una zona a medio dibujar
     if (!reglando && reglas.length && !reglas[reglas.length - 1].b) { reglas.pop(); visor?.pedir(); }
     if (!zonando && dibujoZona) { dibujoZona = null; cursorZona = null; visor?.pedir(); }
-    if (zonando) mensaje((tipoZonaNueva === 'relleno' ? 'Prótesis' : 'Descarga') + ': clic en la plantilla para poner los puntos del contorno; clic en el primero (o Enter) cierra la zona. Retroceso borra el último punto, Esc cancela.');
+    if (zonando && formaNueva === 'apofisis') mensaje('Descarga de apófisis: clic en la plantilla a la altura de la apófisis; se pega sola al borde de afuera. Esc cancela.');
+    else if (zonando && formaNueva === 'ovalo') mensaje('Óvalo: clic en la plantilla donde va el centro de la descarga. Esc cancela.');
+    else if (zonando) mensaje((tipoZonaNueva === 'relleno' ? 'Prótesis' : 'Descarga') + ': clic en la plantilla para poner los puntos del contorno; clic en el primero (o Enter) cierra la zona. Retroceso borra el último punto, Esc cancela.');
     for (const [k, si] of [['medir', midiendo], ['corte', cortando], ['regla', reglando]])
       document.querySelector(`[data-herr=${k}]`).classList.toggle('activo', si);
     pintarBotonesZona();
@@ -3763,7 +4290,7 @@ let inicio = null;   // pantalla de inicio y carpeta de trabajo (inicio.js); se 
 function limpiarPaciente() {
   escaneos.izq = null; escaneos.der = null; contornoActual = null; alturaBordeActual = null; pintarContorno();
   elegidos = []; activo = -1; abiertos.clear(); ordenActual = null; pintarOrden(); pintarElementos();
-  muestra = null; muestrasCarpeta = []; muestrasNoLeidas = []; muestraPedida = null; $('datosMuestra').hidden = true; pintarListaMuestras();
+  muestra = null; muestrasCarpeta = []; muestrasNoLeidas = []; muestraPedida = null; ladoPedido = null; $('datosMuestra').hidden = true; pintarListaMuestras();
   pintarEscaneo(); document.querySelector('[data-herr=ajuste]').hidden = true;
   // contacto total apagado en cada paciente nuevo (Ernesto, 2026-12-11: "mejor que no se prenda por defecto"); se
   // prende a mano cuando se quiere copiar el pie. Los diseños guardados lo traen en su receta.
@@ -3794,6 +4321,8 @@ function nombreBase(d, { material = true } = {}) {
 async function guardar(nombre, cuerpo) { return inicio.guardarArchivo(nombre, cuerpo); }
 // con un casillero fuera de rango la pantalla muestra lo último válido: no se exporta eso (auditoría 2026-11-18)
 function hayFueraDeRango() {
+  // auditoría 2026-12-21: si lo último no se pudo generar, en pantalla sigue la plantilla anterior: no se exporta esa
+  if (noSeGenero) { mensaje('No se exportó: la plantilla no se pudo generar con los valores actuales (' + noSeGenero + '). Deshaga el último cambio.', false); return true; }
   const f = valoresFuera();
   // y la plantilla que de verdad se exporta (QA-02: una receta con ancho 99999 daba 99998 mm de antepié)
   // los dos pies (QA-02c: con línea de corte propia el derecho puede salir distinto)
@@ -3831,16 +4360,25 @@ $('exportar').addEventListener('click', async () => {
     if (destino === false) { mensaje('No se exportó: no se eligió la carpeta.', false); return; }
     const base = nombreBase(actual.d), archivos = [];
     for (const lado of ['izq', 'der']) {
-      const nombre = `${base} ${lado}.stl`, stl = aSTL(solido(actual[lado]), nombre);
+      const nombre = `${base} ${lado}.stl`, stl = aSTL(solido(actual[lado], { dosColores: true }), nombre);
       archivos.push(await guardar(nombre, stl));
       if (destino) await escribirEnCarpeta(destino, nombre, stl);
     }
+    // dibujo de dos colores (2026-12-21): su pieza va aparte, en el mismo lugar que la plantilla
+    let conPieza = 0;
+    for (const lado of ['izq', 'der']) {
+      const t = piezaDibujo(actual[lado]); if (!t) continue;
+      const nombre = `${base} dibujo ${lado}.stl`, stl = aSTL(t, nombre); conPieza++;
+      archivos.push(await guardar(nombre, stl));
+      if (destino) await escribirEnCarpeta(destino, nombre, stl);
+    }
+    const nota = conPieza ? ` Además, el dibujo de otro color en ${conPieza === 1 ? 'un STL' : '2 STL'} "… dibujo": en Bambu Studio abra juntos la plantilla y su dibujo, y acepte cargarlos como un solo objeto.` : '';
     archivos.push(await guardar(`${base} receta.json`, JSON.stringify({ ...actual.d, fecha: new Date().toISOString() }, null, 2)));
     await inicio.exportado(archivos);
     const acortado = archivos[0] !== `${base} izq.stl` ? ' (en la carpeta del diseño el nombre se acortó: la ruta completa pasaba el límite de Windows)' : '';
     mensaje(destino
-      ? `Guardados en la carpeta "${destino.name}": "${base} izq.stl" y "${base} der.stl". Copia y receta en ${dondeSeGuarda()}${acortado}.`
-      : `Guardados en ${dondeSeGuarda()}: "${archivos[0]}", "${archivos[1]}" y la receta${acortado}.`);
+      ? `Guardados en la carpeta "${destino.name}": "${base} izq.stl" y "${base} der.stl". Copia y receta en ${dondeSeGuarda()}${acortado}.${nota}`
+      : `Guardados en ${dondeSeGuarda()}: "${archivos[0]}", "${archivos[1]}" y la receta${acortado}.${nota}`);
     marcarExportado();
   } catch (e) { mensaje('No se guardó: ' + e.message, false); }
 });
@@ -3860,13 +4398,16 @@ function pintarMaquinasDiseno() {
     sel.innerHTML = lista.map(m => `<option value="${esc(m.id)}">${esc(m.nombre)}</option>`).join('');
     sel.value = lista.some(m => m.id === antes) ? antes : lista[0].id;
   }
+  { const s = $('material34'), antes = s.value;   // los de 3/4 y los EVA de la lista
+    s.innerHTML = [...MATERIALES_34, ...maquinas.materiales].map(m => `<option value="${esc(m.id)}">${esc(m.nombre)}</option>`).join('');
+    s.value = [...s.options].some(o => o.value === antes) ? antes : MATERIALES_34[0].id; }
   const m = mesaElegida(), p = impresoraElegida(), n = v => String(v).replace('.', ',');
-  $('notaMesa').textContent = `Bloque ${m.largo} × ${m.ancho} mm · fresa de punta redonda ${n(m.diametro)} mm a ${m.husillo.toLocaleString('es')} rpm · filas cada ${n(m.pasoY)} mm. Cero en el centro del bloque y Z 0 sobre la mesa. Se cambia en Inicio → Máquinas; el G-code se genera en 4. Exportar.`;
+  $('notaMesa').textContent = `Bloque ${m.largo} × ${m.ancho} mm · fresa de punta redonda ${n(m.diametro)} mm a ${m.husillo.toLocaleString('es')} rpm · filas cada ${n(m.pasoY)} mm. Cero en el centro del bloque y Z 0 sobre la mesa. Se cambia en Fresado → Ajustes; el G-code se genera en 4. Exportar.`;
   // 2026-12-04: los avances del material están en beta y no se usan; se muestran los de la mesa
   { const t = materialElegido(); $('notaMaterial').textContent = `Shore ${t.shore}${t.notas ? ' · ' + t.notas : ''}. Va en el nombre del archivo. Avances (de la mesa): acabado F${m.fAcabado ?? 6600}, contorneado F${m.fContorno ?? 1800} mm/min; los del material están en beta y por ahora no se usan.`; }
-  $('notaImpresora').textContent = `Área ${p.x} × ${p.y} × ${p.z} mm${p.notas ? ' · ' + p.notas : ''}. Se cambia en Inicio → Máquinas.`;
+  $('notaImpresora').textContent = `Área ${p.x} × ${p.y} × ${p.z} mm${p.notas ? ' · ' + p.notas : ''}. Se cambia en Impresión → Bambu Lab H2D → Ajustes.`;
   pintarMaterialPlantilla();
-  { const c = cintaElegida(); $('notaCinta').textContent = `BETA · cabezal a ${c.angulo}°, ${c.temp} °C, flujo ${c.flujo} %, capas de ${n((c.paso * Math.sin(c.angulo * Math.PI / 180)).toFixed(2))} mm, ${c.paredes} paredes, relleno ${c.relleno} %. El G-code se genera en 4. Exportar; el perfil se cambia en Inicio → Máquinas → Impresoras de cinta.`; }
+  { const c = cintaElegida(); $('notaCinta').textContent = `BETA · cabezal a ${c.angulo}°, ${c.temp} °C, flujo ${c.flujo} %, capas de ${n((c.paso * Math.sin(c.angulo * Math.PI / 180)).toFixed(2))} mm, ${c.paredes} paredes, relleno ${c.relleno} %. El G-code se genera en 4. Exportar; el perfil se cambia en Impresión → Cinta PodoTec3D → Ajustes.`; }
 }
 const cintaElegida = () => maquinas.cintas.find(m => m.id === $('cintaElegida').value) ?? maquinas.cintas[0];
 $('cintaElegida').addEventListener('change', () => { delete $('cintaElegida').dataset.pedida; pintarMaquinasDiseno(); pedir(); });
@@ -3879,16 +4420,17 @@ $('mesaElegida').addEventListener('change', () => {
 });
 $('impresoraElegida').addEventListener('change', () => { delete $('impresoraElegida').dataset.pedida; pintarMaquinasDiseno(); pedir(); });
 for (const id of ['materialEva', 'materialResina'])
-  $(id).addEventListener('change', () => { delete $(id).dataset.pedida; if (!esMaterial34(materialDiseno)) materialDiseno = $(id).value; pintarMaquinasDiseno(); pedir(); });
+  $(id).addEventListener('change', () => { delete $(id).dataset.pedida; if (!esMaterial34(materialDiseno) && !($('tresCuartosActivo').checked && id !== 'materialEva')) { materialDiseno = $(id).value; if ($('tresCuartosActivo').checked) $('material34').value = materialDiseno; } pintarMaquinasDiseno(); pedir(); });
 // ---- "Material" en Plantilla (Ernesto, 2026-12-11): la lista del método elegido y el material sincronizado con él ----
 // (Inicio mostraba "Class TPU" en un diseño de fresado EVA: el material no seguía al cambiar de método)
-const materialesDelMetodo = () => $('tresCuartosActivo').checked ? MATERIALES_34 : esEVA() ? maquinas.materiales : maquinas.resinas;
+const materialesDelMetodo = () => $('tresCuartosActivo').checked ? [...MATERIALES_34, ...maquinas.materiales] : esEVA() ? maquinas.materiales : maquinas.resinas;
 const selectorDelMetodo = () => $($('tresCuartosActivo').checked ? 'material34' : esEVA() ? 'materialEva' : 'materialResina');
 // se llama también antes de que existan las máquinas (al arrancar): entonces no hace nada
 function pintarMaterialPlantilla() {
   try {
     const lista = materialesDelMetodo(), s = $('materialPlantilla');
-    s.innerHTML = lista.map(m => `<option value="${esc(m.id)}">${esc(m.nombre)}</option>`).join('');
+    const ops = l => l.map(m => `<option value="${esc(m.id)}">${esc(m.nombre)}</option>`).join('');
+    s.innerHTML = $('tresCuartosActivo').checked ? `<optgroup label="3/4">${ops(MATERIALES_34)}</optgroup><optgroup label="EVA (fresado)">${ops(maquinas.materiales)}</optgroup>` : ops(lista);
     s.value = lista.some(m => m.id === materialDiseno) ? materialDiseno : selectorDelMetodo().value;
   } catch (e) { if (!(e instanceof ReferenceError)) throw e; }
 }
@@ -3897,7 +4439,11 @@ function ajustarMaterialAlMetodo() {
   try {
     const lista = materialesDelMetodo(), sel = selectorDelMetodo();
     if (lista.some(m => m.id === materialDiseno)) { sel.value = materialDiseno; delete sel.dataset.pedida; }
-    else if (materialDiseno) materialDiseno = sel.value;
+    else {
+      // una 3/4 fresada con un EVA que ya no está en la lista: pasa al EVA elegido, no a Motion
+      if ($('tresCuartosActivo').checked && esEVA() && materialDiseno) sel.value = $('materialEva').value;
+      if (materialDiseno) materialDiseno = sel.value;
+    }
     pintarMaterialPlantilla();
   } catch (e) { if (!(e instanceof ReferenceError)) throw e; }
 }
@@ -3997,7 +4543,7 @@ $('exportarCintaPrueba').addEventListener('click', () => exportarCinta(true));
 // Se guarda la forma de las dos plantillas tal como están (la misma que usaría el G-code del par), el paciente, la talla
 // y el material EVA elegido. En Inicio → Fresado se juntan varias en un taco.
 const aB64 = a => { const b = new Uint8Array(new Float32Array(a).buffer); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
-const formaCola = g => ({ ns: g.ns, nr: g.nr, x: aB64(g.x), y: aB64(g.y), z: aB64(g.z), zb: aB64(g.zb) });
+const formaCola = g => ({ ns: g.ns, nr: g.nr, x: aB64(g.x), y: aB64(g.y), z: aB64(g.z), zb: aB64(g.zb), svg: svgACola(g) });
 $('enviarCola').addEventListener('click', async () => {
   if (!actual || hayFueraDeRango()) return;
   try {
@@ -4014,8 +4560,9 @@ $('enviarColaImpresion').addEventListener('click', async () => {
   if (!actual || hayFueraDeRango()) return;
   try {
     const d = actual.d, mat = maquinas.resinas.find(m => m.id === $('materialResina').value) ?? maquinas.resinas[0];
+    // calzado (2026-12-16): va en el nombre del G-code junto al paciente y el material
     const r = await inicio.enviarAColaImpresion({ paciente: d.paciente || 'sin nombre', talla: tallaCorta(d), largo: actual.m.largo,
-      material: { id: mat.id, nombre: mat.nombre }, izq: formaCola(actual.izq), der: formaCola(actual.der) });
+      calzado: inicio?.proyecto?.()?.datos?.tipoCalzado ?? '', material: { id: mat.id, nombre: mat.nombre }, izq: formaCola(actual.izq), der: formaCola(actual.der) });
     mensaje(`${r.reemplazo ? 'Actualizado en' : 'Enviado a'} la cola de impresión (${mat.nombre}): ${r.total} ${r.total === 1 ? 'diseño espera' : 'diseños esperan'}. Se imprime en Inicio → Impresión.`);
   } catch (e) { mensaje('No se envió a la cola de impresión: ' + e.message, false); }
 });
@@ -4217,7 +4764,17 @@ function limpiarReceta(r) {
       && z.puntos.length >= 3 && z.puntos.length <= 400 && z.puntos.every(q => Array.isArray(q) && q.length === 2 && q.every(numFin)))
     .map(z => ({ pie: z.pie, tipo: z.tipo === 'relleno' ? 'relleno' : 'descarga', puntos: z.puntos.map(([a, b]) => [+a, +b]),
                  altura: Math.min(Math.max(numFin(z.altura) ? +z.altura : 3, 0.5), 40), borde: Math.min(Math.max(numFin(z.borde) ? +z.borde : 4, 0.5), 30),
-                 ...(z.fondo === 'plano' ? { fondo: 'plano' } : {}) }));
+                 ...(z.fondo === 'plano' ? { fondo: 'plano' } : {}), ...(z.curva === true ? { curva: true } : {}), ...(z.apofisis === true && esObj(z.ovalo) ? { apofisis: true, hueco: numFin(z.hueco) ? Math.min(Math.max(+z.hueco, 0), 10) : 0 } : {}),
+                 ...(esObj(z.ovalo) && ['largo', 'ancho'].every(k => numFin(z.ovalo[k]) && z.ovalo[k] > 0) ? { ovalo: { largo: +z.ovalo.largo, ancho: +z.ovalo.ancho, giro: numFin(z.ovalo.giro) ? +z.ovalo.giro : 0 } } : {}) }));
+  // dibujos en la base (2026-12-21): lo que no se pueda leer se descarta
+  c.dibujosBase = (Array.isArray(c.dibujosBase) ? c.dibujosBase : []).slice(0, 6).filter(b => {
+    if (!esObj(b) || !esObj(b.pies) || typeof b.tinta !== 'string' || ![b.W, b.H].every(v => Number.isInteger(v) && v > 0 && v <= 2000)) return false;
+    try { campoDe(b.tinta, b.W, b.H); return true; } catch { return false; }
+  }).map(b => {
+    const pie = p => esObj(p) && numFin(p.x) && numFin(p.y) ? { x: +p.x, y: +p.y, giro: numFin(p.giro) ? +p.giro : 0 } : null, ent = (v, a, z, d) => numFin(v) ? Math.min(Math.max(+v, a), z) : d;
+    return { nombre: String(b.nombre ?? 'Dibujo').slice(0, 60), W: b.W, H: b.H, tinta: b.tinta, forma: FORMAS_DIBUJO.includes(b.forma) ? b.forma : 'grabado', ancho: ent(b.ancho, 3, 250, 42), prof: ent(b.prof, 0.1, 5, 0.6),
+             color: /^#[0-9a-f]{6}$/i.test(b.color ?? '') ? b.color : '#0044ab', igual: b.igual !== false, pies: { izq: pie(b.pies.izq), der: pie(b.pies.der) } };
+  }).filter(b => b.pies.izq || b.pies.der);
   if (c.contorno != null) {
     if (!esObj(c.contorno) || !puntosValidos(c.contorno.puntos)) c.contorno = null;
     else if (c.contorno.puntosDer != null && !puntosValidos(c.contorno.puntosDer)) { c.contorno = { ...c.contorno }; delete c.contorno.puntosDer; }
@@ -4236,6 +4793,7 @@ function limpiarReceta(r) {
       alza: par(c.correcciones.alza, 0, 15), alzaTipo: c.correcciones.alzaTipo === 'completa' ? 'completa' : 'talon' } : null;
   }
   if (c.orden != null && !esObj(c.orden)) c.orden = null;
+  if (c.escaneoAjuste != null) c.escaneoAjuste = esObj(c.escaneoAjuste) ? { izq: correccionValida(c.escaneoAjuste.izq), der: correccionValida(c.escaneoAjuste.der) } : null;
   // margen para pulir (2026-11-19). Recetas de antes: en EVA el largo de la guía traía 5 mm de más; si el largo es
   // justo la talla + 5, pasan a la punta (largo de la talla y margen de 5)
   if (c.margenPulido != null) c.margenPulido = numFin(c.margenPulido) ? Math.min(Math.max(+c.margenPulido, 0), 15) : 0;
@@ -4317,12 +4875,18 @@ function aplicarRecetaSinRed(r) {
   pintarTipoArco();
   const lista = Array.isArray(r.elementos) ? r.elementos : [], desconocidos = lista.filter(e => !formas[e.id]).map(e => e.id);
   elegidos = lista.filter(e => formas[e.id]).map(normalizarElemento);
+  // recetas de antes no traen lo corregido del escaneo: el que está abierto queda como está
+  if ('escaneoAjuste' in r) { for (const p of ['izq', 'der']) ponerCorreccion(p, r.escaneoAjuste?.[p] ?? null); pintarPanelObjeto(); } else escPedido.izq = escPedido.der = null;
   ordenActual = r.orden ?? null; pintarOrden();
   contornoActual = r.contorno?.puntos?.length > 20 ? r.contorno : null; pintarContorno();
+  { const b = ['fiel', 'prolijo', 'muy'].find(v => v === r.muestraBorde) ?? ['fiel', 'prolijo', 'muy'].find(v => v === r.contorno?.borde) ?? 'prolijo';
+    $('muestraBorde').value = b; ladoPedido = r.muestraLado === 'izq' || r.muestraLado === 'der' ? r.muestraLado : null; }
   // muestra que usaba este diseño (2026-12-02): se vuelve a elegir al abrir la carpeta del paciente
   muestraPedida = typeof r.muestra === 'string' ? r.muestra : contornoActual?.borde !== 'editada' ? contornoActual?.archivo ?? null : null;
   alturaBordeActual = r.alturaBorde && (r.alturaBorde.izq || r.alturaBorde.der) ? r.alturaBorde : null;
   zonas = Array.isArray(r.zonas) ? JSON.parse(JSON.stringify(r.zonas)) : [];
+  dibujosBase = Array.isArray(r.dibujosBase) ? JSON.parse(JSON.stringify(r.dibujosBase)) : [];
+  if (dibElegido && !dibujosBase[dibElegido.i]?.pies[dibElegido.pie]) dibElegido = null;
   if (zonaElegida >= zonas.length) zonaElegida = -1;
   dibujoZona = null; try { pintarPanelZona(); } catch (err) { if (!(err instanceof ReferenceError)) throw err; }
   // arco en base al escaneo (contacto total) siempre apagado al abrir, también en diseños guardados con él prendido
@@ -4363,14 +4927,22 @@ function normalizarElemento(e) {
 // ---- Combinaciones guardadas de elementos ----
 // Un grupo de elementos con sus alturas, posición, giro y tamaño, con un nombre (por ejemplo "pie plano
 // estándar"). Se guardan en biblioteca/combinaciones.json: las ve cualquier PC que use esta carpeta.
+// Desde el 16/12 (Ernesto) también guardan las descargas y prótesis dibujadas (zonas); las de antes no traen zonas y al
+// aplicarlas las zonas del diseño quedan como están.
 let combinaciones = [];
-async function leerCombinaciones() {
-  try { const r = await fetch('../biblioteca/combinaciones.json', { cache: 'no-store' }); combinaciones = r.ok ? (await r.json()).combinaciones ?? [] : []; }
-  catch { combinaciones = []; }
+const cuentaCombo = c => { const n = c.elementos.length + (c.zonas?.length ?? 0); return `${n} ${n === 1 ? 'pieza' : 'piezas'}`; };
+async function leerCombinaciones(estricto = false) {
+  let falla = null;
+  try { const r = await fetch('../biblioteca/combinaciones.json', { cache: 'no-store' });
+    if (!r.ok && r.status !== 404) throw new Error('respuesta ' + r.status);
+    combinaciones = r.ok ? (await r.json()).combinaciones ?? [] : []; }
+  catch (e) { combinaciones = []; falla = e; }
   const sel = $('combinacion'), elegida = sel.value;
   sel.length = 1;
-  for (const c of combinaciones) sel.add(new Option(`${c.nombre} (${c.elementos.length})`, c.nombre));
+  for (const c of combinaciones) sel.add(new Option(`${c.nombre} (${cuentaCombo(c)})`, c.nombre));
   sel.value = combinaciones.some(c => c.nombre === elegida) ? elegida : '';
+  // antes de guardar o borrar (estricto): si no se pudo leer la lista no se sigue, para no escribir encima de ella
+  if (estricto && falla) throw new Error('no se pudo leer la lista de combinaciones (' + falla.message + '); no se cambió nada');
 }
 async function escribirCombinaciones() {
   const r = await fetch('../biblioteca/combinaciones.json', { method: 'PUT', body: JSON.stringify({ combinaciones }, null, 2) });
@@ -4379,19 +4951,21 @@ async function escribirCombinaciones() {
 $('aplicarCombo').addEventListener('click', () => {
   const c = combinaciones.find(x => x.nombre === $('combinacion').value);
   if (!c) { mensaje('Elija una combinación de la lista.', false); return; }
-  if (elegidos.length && !confirm(`Se reemplazan los ${elegidos.length} elementos actuales por "${c.nombre}". ¿Seguir?`)) return;
+  const conZonas = Array.isArray(c.zonas), hay = elegidos.length + (conZonas ? zonas.length : 0);
+  if (hay && !confirm(`Se reemplazan ${conZonas ? 'los elementos, descargas y prótesis actuales' : `los ${elegidos.length} elementos actuales`} por "${c.nombre}". ¿Seguir?`)) return;
   elegidos = c.elementos.filter(e => formas[e.id]).map(normalizarElemento); activo = -1; abiertos.clear();
+  if (conZonas) { let zs = []; try { zs = limpiarReceta({ elementos: [], zonas: c.zonas }).zonas; } catch { /* zonas rotas: no se ponen */ } zonas = zs; if (zonaElegida >= 0) elegirZona(-1); }
   pintarElementos(); pedir(); mensaje(`Combinación "${c.nombre}" aplicada (se puede deshacer con Ctrl+Z).`);
 });
 $('guardarCombo').addEventListener('click', async () => {
-  if (!elegidos.length) { mensaje('Agregue elementos antes de guardar una combinación.', false); return; }
+  if (!elegidos.length && !zonas.length) { mensaje('Agregue elementos, descargas o prótesis antes de guardar una combinación.', false); return; }
   const nombre = (prompt('Nombre de la combinación (por ejemplo: pie plano estándar):') ?? '').trim();
   if (!nombre) return;
   const existe = combinaciones.findIndex(c => c.nombre.toLowerCase() === nombre.toLowerCase());
   if (existe >= 0 && !confirm(`Ya hay una combinación "${combinaciones[existe].nombre}". ¿Reemplazarla?`)) return;
-  const nueva = { nombre, elementos: JSON.parse(JSON.stringify(elegidos)), fecha: new Date().toISOString() };
+  const nueva = { nombre, elementos: JSON.parse(JSON.stringify(elegidos)), zonas: JSON.parse(JSON.stringify(zonas)), fecha: new Date().toISOString() };
   try {
-    await leerCombinaciones();   // por si otra PC guardó una mientras tanto
+    await leerCombinaciones(true);   // por si otra PC guardó una mientras tanto
     const i = combinaciones.findIndex(c => c.nombre.toLowerCase() === nombre.toLowerCase());
     if (i >= 0) combinaciones[i] = nueva; else combinaciones.push(nueva);
     combinaciones.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
@@ -4403,7 +4977,7 @@ $('borrarCombo').addEventListener('click', async () => {
   const nombre = $('combinacion').value; if (!nombre) return;
   if (!confirm(`¿Borrar la combinación "${nombre}"? No se puede deshacer.`)) return;
   try {
-    await leerCombinaciones(); combinaciones = combinaciones.filter(c => c.nombre !== nombre);
+    await leerCombinaciones(true); combinaciones = combinaciones.filter(c => c.nombre !== nombre);
     await escribirCombinaciones(); await leerCombinaciones(); mensaje(`Combinación "${nombre}" borrada.`);
   } catch (err) { mensaje('Error: ' + err.message, false); }
 });
@@ -4413,22 +4987,40 @@ leerCombinaciones();
 // Cada diseño estable (sin cambios por 0,4 s) se guarda en una pila. El último también se guarda en el
 // navegador, para recuperarlo si se cierra la página o se corta la luz.
 const CLAVE_AUTO = 'plantillas.autoguardado.v1';
-const historial = { pila: [], pos: -1 };
+// Historial (2026-12-22, app/historial.js): cada paso dice qué cambió; se guarda con el diseño en cambios.json.
+// recienAbierto: lo primero que se anota al abrir un diseño no lo vuelve a guardar (no se cambió nada).
+const historial = { pila: [], pos: -1, recienAbierto: true };
 let tHistorial = null, autoguardarListo = false;
 function leerAuto() { try { return JSON.parse(localStorage.getItem(CLAVE_AUTO) || 'null'); } catch { return null; } }
 function escribirAuto(datos) { try { localStorage.setItem(CLAVE_AUTO, JSON.stringify(datos)); } catch { /* sin almacenamiento: se sigue sin autoguardado */ } }
+const nombresHistorial = { elemento: id => nombreElemento(id), opcion: (k, v) => {
+  if (v == null || v === '') return '';
+  if (k === 'material') return nombreMaterial(v) || '';
+  const e = $(k); return e?.options ? [...e.options].find(o => o.value === String(v))?.textContent.trim() ?? '' : '';
+} };
+function guardarPasos() { const { pila, pos } = historial; inicio?.alCambiarPasos(() => empaquetar(pila, pos)); }
 function anotarHistorial() {
   clearTimeout(tHistorial); tHistorial = null;
-  const s = JSON.stringify(diseno());
-  if (historial.pila[historial.pos] === s) return;
-  historial.pila.splice(historial.pos + 1); historial.pila.push(s);
-  if (historial.pila.length > 150) historial.pila.shift();
-  historial.pos = historial.pila.length - 1;
-  // el primer diseño es el de arranque: no pisa uno pendiente de recuperar
-  if (autoguardarListo && historial.pila.length > 1) escribirAuto({ fecha: new Date().toISOString(), receta: JSON.parse(s), exportado: false });
-  // con un proyecto abierto, el diseño se guarda solo en su carpeta
-  if (historial.pila.length > 1) inicio?.alCambiar(JSON.parse(s));
+  const d = diseno(), s = JSON.stringify(d), H = historial, act = H.pila[H.pos], primero = H.recienAbierto; H.recienAbierto = false;
+  if (act?.s === s) { pintarHistorial(); return; }
+  const q = act ? describir(JSON.parse(act.s), d, nombresHistorial) : 'Diseño abierto';
+  if (act && !q) act.s = s;   // se abrió el escaneo o la muestra: no es un paso
+  else {
+    // lo que se había deshecho no se borra: queda de lado, y desde el panel se puede recuperar
+    for (let i = H.pos + 1; i < H.pila.length; i++) H.pila[i].fuera = true;
+    H.pila.push({ s, t: Date.now(), q });
+    while (H.pila.length > 200) H.pila.shift();
+    H.pos = H.pila.length - 1;
+  }
+  if (!primero) guardarPaso(JSON.parse(s));
   pintarHistorial();
+}
+// el diseño como queda en este paso: al autoguardado, y a su carpeta si hay un proyecto abierto
+function guardarPaso(receta) {
+  // el primer diseño es el de arranque: no pisa uno pendiente de recuperar
+  if (historial.pila.length < 2) return;
+  if (autoguardarListo) escribirAuto({ fecha: new Date().toISOString(), receta, exportado: false });
+  inicio?.alCambiar(receta); guardarPasos();
 }
 function registrarHistorial() { clearTimeout(tHistorial); tHistorial = setTimeout(anotarHistorial, 400); }
 // Auditoría 2026-11-16: un cambio de hace menos de 0,4 s todavía no estaba anotado; al ir a Inicio o abrir otro
@@ -4439,18 +5031,41 @@ function volcarHistorial() {
   if (espera) { clearTimeout(espera); espera = null; try { actualizar(); } catch { /* se anota igual el diseño */ } }
   anotarHistorial();
 }
+// paso de antes (-1) o de después (1) que sigue en el camino, o -1
+const pasoVecino = d => { for (let i = historial.pos + d; i >= 0 && i < historial.pila.length; i += d) if (!historial.pila[i].fuera) return i; return -1; };
 function pintarHistorial() {
-  $('deshacer').disabled = historial.pos <= 0;
-  $('rehacer').disabled = historial.pos >= historial.pila.length - 1;
+  $('deshacer').disabled = $('poPaso').disabled = pasoVecino(-1) < 0;
+  $('rehacer').disabled = pasoVecino(1) < 0;
+  panelHistorial?.pintar();
+}
+function ponerPaso(n) {
+  clearTimeout(tHistorial); tHistorial = null;
+  const p = historial.pila[n], receta = { ...JSON.parse(p.s), paciente: $('paciente').value.trim() };   // el nombre no retrocede
+  p.s = JSON.stringify(receta); historial.pos = n; aplicarReceta(receta); pintarHistorial();
+  // auditoría 2026-12-21: lo deshecho o rehecho no se guardaba (ya estaba en la pila) y al reabrir el diseño volvía el cambio
+  guardarPaso(JSON.parse(p.s));
 }
 function moverHistorial(paso) {
+  if (giroVivo) return;
   // auditoría 2026-11-24: un cambio de hace menos de 0,4 s (o que todavía se estaba generando) se descartaba y
   // Deshacer volvía dos pasos atrás. Primero se anota lo pendiente; así Deshacer quita justo ese cambio.
   volcarHistorial();
-  const n = historial.pos + paso; if (n < 0 || n >= historial.pila.length) return;
-  clearTimeout(tHistorial);
-  historial.pos = n; aplicarReceta(JSON.parse(historial.pila[n])); pintarHistorial();
+  const n = pasoVecino(paso); if (n >= 0) ponerPaso(n);
 }
+// clic en un paso del panel: vuelve a ese punto (o rehace hasta él). Si había quedado de lado, entra como paso nuevo.
+function irAPaso(p) {
+  if (giroVivo || !p) return;
+  if (lc) { mensaje('Primero termine la línea de corte (Listo o Esc).', false); return; }
+  if (cajaEl) cerrarCajaEl();
+  volcarHistorial();
+  const H = historial, n = H.pila.indexOf(p); if (n < 0 || n === H.pos) return;
+  if (!p.fuera) { ponerPaso(n); return; }
+  for (let i = H.pos + 1; i < H.pila.length; i++) H.pila[i].fuera = true;
+  H.pila.push({ s: p.s, t: Date.now(), q: p.q.startsWith('Se recuperó: ') ? p.q : 'Se recuperó: ' + p.q });
+  while (H.pila.length > 200) H.pila.shift();
+  ponerPaso(H.pila.length - 1);
+}
+const panelHistorial = crearPanelHistorial({ panel: $('panelHistorial'), boton: $('verHistorial'), leer: () => historial, ir: irAPaso });
 $('deshacer').addEventListener('click', () => moverHistorial(-1));
 $('rehacer').addEventListener('click', () => moverHistorial(1));
 // al abrir: si quedó un diseño sin exportar, se ofrece recuperarlo
@@ -4558,6 +5173,8 @@ document.addEventListener('keydown', ev => {
   // zona elegida: Supr la quita, Esc la suelta
   if (zonaElegida >= 0 && (ev.key === 'Delete' || ev.key === 'Supr')) { zonas.splice(zonaElegida, 1); elegirZona(-1); return; }
   if (zonaElegida >= 0 && ev.key === 'Escape') { elegirZona(-1); return; }
+  if (dibElegido && !fijoModulo() && (ev.key === 'Delete' || ev.key === 'Supr')) { quitarDibujo(); return; }
+  if (dibElegido && ev.key === 'Escape') { elegirDibujo(null); return; }
   if (VISTAS_TECLA[ev.key]) visor?.vista(VISTAS_TECLA[ev.key]);
   else if (k === 'z') { if (modulo === 'diseno') usarHerramienta('zona'); }
   else if (k === 'm') usarHerramienta('medir');
@@ -4587,7 +5204,7 @@ function marcarExportado() { const a = leerAuto(); if (a) { a.exportado = true; 
 // ---- Pantalla de inicio: diseñadores, proyectos y carpeta de trabajo (inicio.js) ----
 inicio = crearInicio({
   // abrir un proyecto: su diseño en pantalla; uno nuevo empieza sin paciente cargado. Deshacer empieza de cero.
-  aplicarReceta: (r, nuevo) => {
+  aplicarReceta: (r, nuevo, cambios = null) => {
     clearTimeout(tHistorial); tHistorial = null;   // lo que esperaba era del proyecto anterior (ya se guardó)
     if (lc) terminarCorte(false);
     if (cajaEl) soltarCajaEl();
@@ -4612,7 +5229,8 @@ inicio = crearInicio({
     // sin nada en memoria (se recargó o cerró la página): se vuelve a leer la carpeta del paciente recordada
     $('reabrirCarpeta').hidden = true;
     if (!guardado && !nuevo && claveArchivos) reabrirCarpetaGuardada(claveArchivos);
-    historial.pila = []; historial.pos = -1; registrarHistorial();
+    // el historial guardado de este diseño; lo que haya cambiado por fuera (en Inicio, otra PC) entra como un paso
+    { const h = desempaquetar(cambios, $('paciente').value.trim()); historial.pila = h?.pila ?? []; historial.pos = h?.pos ?? -1; historial.recienAbierto = true; pintarHistorial(); registrarHistorial(); }
     $('recuperar').hidden = true; autoguardarListo = true;
     return !!guardado;
   },
@@ -4624,7 +5242,7 @@ inicio = crearInicio({
   abrirCarpeta: abrirCarpetaRecordando, elegirCarpetaPaciente, olvidarProyecto, renombrarProyecto, piesDeReceta,
   // material cambiado en Inicio (lista de diseños del paciente) del diseño que está abierto (2026-11-22)
   ponerMaterial: id => {
-    if (esMaterial34(id)) { $('material34').value = id; ponerMetodo('tres_cuartos'); return; }
+    if (esMaterial34(id) || (esMaterialEVA(id) && $('tresCuartosActivo').checked)) { $('material34').value = id; ponerMetodo('tres_cuartos'); return; }   // una 3/4 en EVA sigue siendo 3/4
     if ($('tresCuartosActivo').checked) ponerMetodo($('producto').value);   // otro material: vuelve a ser completo
     const sel = ['materialEva', 'materialResina'].map($).find(s => [...s.options].some(o => o.value === id));
     if (!sel) { materialDiseno = ''; pedir(); return; }
@@ -4634,11 +5252,11 @@ inicio = crearInicio({
     if (prod && $('producto').value !== prod) ponerMetodo(prod);
     sel.dispatchEvent(new Event('change'));
   },
-  biblioteca: { catalogo: () => catalogo, miniatura: miniaturaElemento, recuadro: recuadroElemento, vista3D: vista3DElemento, aplicar: ponerElementosPropios, hormas: listaHormas,
+  biblioteca: { catalogo: catalogoCompleto, miniatura: miniaturaElemento, recuadro: recuadroElemento, vista3D: vista3DElemento, aplicar: ponerElementosPropios, hormas: listaHormas,
                 aplicarHormas: ponerHormasPropias, editorHorma, aplicarMaquinas },
 });
 // un cambio que todavía no pasó al historial (0,4 s): al cerrar, recargar o cambiar de ventana se guarda ya
-const cambioSinGuardar = () => tHistorial && inicio.proyecto() && historial.pila[historial.pos] !== JSON.stringify(diseno());
+const cambioSinGuardar = () => tHistorial && inicio.proyecto() && historial.pila[historial.pos]?.s !== JSON.stringify(diseno());
 window.addEventListener('beforeunload', e => { if (cambioSinGuardar()) { inicio.guardarAhora(diseno()); e.preventDefault(); e.returnValue = ''; } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && cambioSinGuardar()) inicio.guardarAhora(diseno()); });
 

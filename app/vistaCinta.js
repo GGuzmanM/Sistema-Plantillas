@@ -1,7 +1,7 @@
 // Vista 3D de lo que va a imprimir la impresora de cinta (BETA, Ernesto 2026-11-24). Cada línea del laminador
 // (motor/cinta.js, con { capas: true }) se dibuja como un hilo de plástico de su ancho (0,8 mm, boquilla de 0,8) y del
-// espesor de la capa, redondeado, con luz: así se ven las paredes y el relleno como en una vista previa de laminador.
-// Se dibujan todos los hilos con una sola llamada (instancias): cada hilo es un prisma de 8 lados que arma la placa
+// espesor de la capa, plano como en ideaMaker (2026-12-16), con luz: así se ven las paredes y el relleno como en una vista previa de laminador.
+// Se dibujan todos los hilos con una sola llamada (instancias): cada hilo es un prisma de 16 lados, ovalado que arma la placa
 // de video con los dos puntos del tramo.
 //
 // Mundo: X a lo ancho de la cinta (0–210), Y a lo largo de la cinta (lo que sale primero, en Y menor), Z hacia arriba.
@@ -20,11 +20,14 @@ void main() {
   vec3 S = normalize(cross(uN, dir));
   float a = aBase.y, w = iDat.x * 0.5, e = iDat.y * 0.5;
   // cada tramo se alarga medio espesor en cada punta, para que las uniones no dejen huecos
-  vec3 p = mix(iP0, iP1, aBase.x) + dir * (aBase.x * 2.0 - 1.0) * e + S * cos(a) * w + uN * sin(a) * e;
-  vec3 n = normalize(S * cos(a) * e + uN * sin(a) * w);
+  // sección ovalada con los costados redondos, como la muestra ideaMaker (2026-12-16: con 0,2 quedaba cuadrada)
+  float ca = cos(a), sa = sin(a), cx = sign(ca) * pow(abs(ca), 0.6), sy = sign(sa) * pow(abs(sa), 0.6);
+  vec3 p = mix(iP0, iP1, aBase.x) + dir * (aBase.x * 2.0 - 1.0) * e + S * cx * w + uN * sy * e;
+  vec3 n = normalize(S * sign(ca) * pow(abs(ca), 1.4) / w + uN * sign(sa) * pow(abs(sa), 1.4) / e);
   int t = int(iDat.z + 0.5), pz = int(iDat.w + 0.5);
   vec3 c = uModo == 0 ? uColTipo[t] : uModo == 1 ? uColPieza[pz % 6] : uColMat;
-  if (abs(iCapa - uActual) < 0.5) c = mix(c, vec3(1.0), 0.3);
+  // la capa de frente al cabezal se aclara apenas (antes 30 %: lavaba los colores; ideaMaker no la aclara)
+  if (abs(iCapa - uActual) < 0.5) c = mix(c, vec3(1.0), 0.08);
   vCol = c; vec4 q = uVista * vec4(p, 1.0); vPos = q.xyz; vNor = mat3(uVista) * n; gl_Position = uProy * q;
 }`;
 const FS_HILO = `#version 300 es
@@ -34,8 +37,10 @@ void main() {
   vec3 n = normalize(vNor), v = normalize(-vPos);
   if (dot(n, v) < 0.0) n = -n;
   vec3 l1 = normalize(vec3(-0.45, 0.65, 0.65)), l2 = normalize(vec3(0.7, -0.25, 0.35));
-  float d = 0.5 * max(dot(n, l1), 0.0) + 0.2 * max(dot(n, l2), 0.0) + 0.3 * max(dot(n, v), 0.0) + 0.16;
-  float s = pow(max(dot(n, normalize(l1 + v)), 0.0), 40.0) * 0.22;
+  // luz pareja y poco brillo, como la vista previa de ideaMaker
+  // los costados de cada línea se oscurecen (se nota que es redonda), arriba queda clara
+  float d = 0.42 * max(dot(n, l1), 0.0) + 0.12 * max(dot(n, l2), 0.0) + 0.42 * pow(max(dot(n, v), 0.0), 1.5) + 0.14;
+  float s = pow(max(dot(n, normalize(l1 + v)), 0.0), 30.0) * 0.12;
   color = vec4(vCol * d + vec3(s), 1.0);
 }`;
 const VS_PLANO = `#version 300 es
@@ -59,7 +64,8 @@ function perspectiva(fov, asp, cerca, lejos) {
 }
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 
-export const COLORES_TIPO = { exterior: '#e8692f', interior: '#f3b23c', relleno: '#3aa56b' };
+// mismos colores que ideaMaker (Ernesto 2026-12-16): cara externa rojo ladrillo, cara interna verde, relleno amarillo
+export const COLORES_TIPO = { exterior: '#a8463f', interior: '#1fb81f', relleno: '#f0e23a' };
 export const COLORES_PIEZA = ['#e07a3f', '#3b82c4', '#8d5cc4', '#2e9e6a', '#c4a03b', '#c44f6d'];
 const TIPO = { 'WALL-OUTER': 0, 'WALL-INNER': 1, FILL: 2 };
 
@@ -81,8 +87,8 @@ export function crearVistaCinta(canvas, maquina = {}) {
   const pH = programa(VS_HILO, FS_HILO), pP = programa(VS_PLANO, FS_PLANO);
   const U = (p, n) => gl.getUniformLocation(p, n);
 
-  // prisma de 8 lados: (a lo largo 0/1, ángulo)
-  const LADOS = 8, base = [], idx = [];
+  // prisma de 16 lados (sección ovalada): (a lo largo 0/1, ángulo)
+  const LADOS = 16, base = [], idx = [];
   for (let k = 0; k < LADOS; k++) for (const t of [0, 1]) base.push(t, (k / LADOS) * 2 * Math.PI);
   for (let k = 0; k < LADOS; k++) { const a = 2 * k, b = 2 * ((k + 1) % LADOS); idx.push(a, b, a + 1, b, b + 1, a + 1); }
   const vaoH = gl.createVertexArray(); gl.bindVertexArray(vaoH);
