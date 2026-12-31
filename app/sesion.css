@@ -96,6 +96,9 @@ table.permisos input:disabled { cursor: default; }
 #inicio .maq-vivo { display: grid; gap: 18px; padding: 18px 56px 40px; max-width: 1680px; margin: 0 auto; }
 #inicio .maq-tarjeta { background: #fff; border-radius: 22px; padding: 26px 30px; box-shadow: 0 1px 0 rgba(16,24,40,.04); min-width: 0; }
 #inicio .maq-tarjeta h3 { margin: 0 0 14px; font-size: 16px; font-weight: 700; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+/* Historial de la impresora: exportar a Excel (2026-12-29) */
+#inicio .hi-cab { display: flex; justify-content: space-between; align-items: center; gap: 12px 24px; flex-wrap: wrap; margin-bottom: 14px; } #inicio .hi-cab h3 { margin: 0; }
+#inicio .hi-exportar { display: flex; gap: 8px; align-items: center; } #inicio .hi-exportar select { width: auto; margin: 0; height: 36px; padding: 0 30px 0 14px; border-radius: 999px; font: inherit; font-size: 13.5px; }
 #inicio .maq-cab { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
 #inicio .maq-trabajo { font-size: 18px; overflow-wrap: anywhere; }
 #inicio .maq-estado { display: inline-flex; align-items: center; gap: 8px; border-radius: 99px; padding: 5px 12px; font-size: 13px; font-weight: 700; background: var(--lb-gris); }

@@ -1,0 +1,70 @@
+/* Lima Blue Férulas (2026-12-26). Todo dentro de #ferulas. Color del módulo: verde petróleo (Plantillas es azul). */
+#ferulas { --f: #0a6b62; --f-2: #07544d; --f-claro: #e3f1ef; --t: #202327; --s: #5b6168; --l: #dcdedd; --g: #eeeeec;
+  position: fixed; inset: 0; display: grid; grid-template: 60px 1fr / clamp(176px, 15vw, 208px) 1fr clamp(270px, 24vw, 320px); grid-template-areas: "cab cab cab" "pasos visor panel";
+  background: #f9f9f8; color: var(--t); font: 14.5px/1.45 "Archivo", "Segoe UI", system-ui, sans-serif; }
+#ferulas [hidden] { display: none !important; }
+#ferulas button { font: inherit; }
+#ferulas :focus-visible { outline: 3px solid #5fc0b4; outline-offset: 2px; }
+.f-cab { grid-area: cab; display: flex; align-items: center; gap: 12px; padding: 0 20px; }
+.f-cab .marca { font-weight: 850; font-size: 20px; letter-spacing: -.04em; color: var(--f); }
+.f-cab input { width: 240px; height: 36px; margin-left: 12px; }
+.f-cab .hueco { flex: 1; }
+.f-b { height: 38px; padding: 0 16px; border: 0; border-radius: 19px; background: var(--g); color: var(--t); font-weight: 600; cursor: pointer; box-shadow: none; white-space: nowrap; }
+#ferulas .f-b:hover:not(:disabled) { background: #e2e2df; }
+#ferulas .f-b.prin { background: var(--f); color: #fff; } #ferulas .f-b.prin:hover:not(:disabled) { background: var(--f-2); }
+.f-b:disabled { opacity: .45; cursor: default; }
+.f-pasos { grid-area: pasos; padding: 8px 10px 16px 14px; display: grid; gap: 2px; align-content: start; overflow: auto; }
+#ferulas .f-pasos button { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; text-align: left; font-weight: 500; color: var(--t); cursor: pointer; }
+#ferulas .f-pasos button:hover:not(:disabled) { background: var(--g); }
+#ferulas .f-pasos button:disabled { color: #8a8f95; cursor: default; opacity: 1; }
+#ferulas .f-pasos button[aria-current] { background: var(--f-claro); font-weight: 700; }
+.f-pasos i { width: 24px; height: 24px; flex: none; border-radius: 12px; display: grid; place-items: center; font: 600 12.5px/1 inherit; font-style: normal; background: var(--g); }
+.f-pasos .hecho i { background: var(--f); color: #fff; }
+.f-visor { grid-area: visor; position: relative; border-radius: 18px 18px 0 0; overflow: hidden; background: linear-gradient(180deg, #e6efee, #d5e2e0); min-width: 0; }
+.f-visor > canvas.principal, .f-visor > svg { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.f-visor > svg { pointer-events: none; }
+.f-visor > .cubo { position: absolute; top: 10px; right: 10px; width: 112px; height: 112px; touch-action: none; }
+.f-barra { position: absolute; top: 12px; left: 12px; right: 130px; display: flex; gap: 8px; flex-wrap: wrap; pointer-events: none; }
+.f-barra > div { display: flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.94); pointer-events: auto; }
+#ferulas .f-barra > div[hidden] { display: none; }
+#ferulas .f-barra button { height: 32px; padding: 0 11px; border: 0; border-radius: 9px; background: none; color: var(--t); font-size: 13.5px; cursor: pointer; }
+#ferulas .f-barra button:hover { background: var(--g); } #ferulas .f-barra button[aria-pressed=true] { background: var(--f); color: #fff; }
+.f-ayuda { position: absolute; left: 12px; bottom: 12px; max-width: calc(100% - 24px); padding: 7px 12px; border-radius: 10px; background: rgba(255,255,255,.94); font-size: 13.5px; }
+.f-vacio { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; padding: 24px; }
+.f-vacio h1 { margin: 0; font: 400 clamp(30px, 3.2vw, 46px)/1.05 "Newsreader", Georgia, serif; letter-spacing: -.03em; } .f-vacio p { margin: 0 0 6px; max-width: 42ch; color: #3f454b; }
+.f-visor.soltar { outline: 3px dashed var(--f); outline-offset: -14px; }
+.f-calc { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(225,236,234,.7); font-weight: 600; }
+.f-panel { grid-area: panel; padding: 6px 20px 20px; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
+.f-panel h2 { margin: 0; font: 800 21px/1.15 "Archivo", system-ui, sans-serif; letter-spacing: -.03em; color: var(--t); text-transform: none; } .f-panel p { margin: 0; color: var(--s); }
+.f-panel h3 { margin: 6px 0 -6px; font: 700 15.5px/1.2 inherit; font-size: 15.5px; }
+.f-panel .pie { position: sticky; bottom: -20px; padding-bottom: 20px; margin-bottom: -20px; background: #f9f9f8; margin-top: auto; padding-top: 12px; display: flex; gap: 8px; } .f-panel .pie .prin { flex: 1; }
+#ferulas .f-op { display: grid; gap: 1px; width: 100%; height: auto; padding: 11px 13px; border: 1px solid var(--l); border-radius: 12px; background: #fff; text-align: left; color: var(--s); font-size: 13.5px; cursor: pointer; }
+#ferulas .f-op b { color: var(--t); font-size: 14.5px; } #ferulas .f-op[aria-pressed=true], #ferulas .f-op[aria-current] { border-color: var(--f); box-shadow: inset 0 0 0 1px var(--f); background: var(--f-claro); }
+.f-lista { display: grid; gap: 7px; }
+/* imagen de referencia de los puntos guía: el punto que toca marcar va en naranja */
+.f-ref { margin: 0; border-radius: 14px; overflow: hidden; background: #fff; border: 1px solid var(--l); flex: none; }
+.f-ref > div { position: relative; } .f-ref img { display: block; width: 100%; height: auto; }
+.f-ref i { position: absolute; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: var(--f); box-shadow: 0 0 0 1.5px #fff; }
+.f-ref i.act { z-index: 1; width: 17px; height: 17px; margin: -8.5px; background: #d64a1f; box-shadow: 0 0 0 2.5px #fff, 0 0 0 8px rgba(214,74,31,.28); }
+.f-ref figcaption { padding: 9px 13px 11px; display: grid; gap: 1px; color: var(--s); font-size: 13.5px; } .f-ref b { color: var(--t); font-size: 14.5px; }
+.f-seg { display: flex; gap: 6px; } #ferulas .f-seg button { flex: 1; height: 38px; border: 1px solid var(--l); border-radius: 10px; background: #fff; cursor: pointer; color: var(--t); } #ferulas .f-seg button[aria-pressed=true] { background: var(--f); border-color: var(--f); color: #fff; }
+.f-reg { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; } .f-reg output { font-weight: 700; font-variant-numeric: tabular-nums; } .f-reg input { grid-column: 1 / -1; width: 100%; accent-color: var(--f); }
+.f-si { display: flex; gap: 9px; align-items: center; cursor: pointer; } #ferulas .f-si input { accent-color: var(--f); width: 17px; height: 17px; }
+.f-tabla { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } .f-tabla td { padding: 6px 0; border-bottom: 1px solid var(--l); color: var(--s); } .f-tabla td + td { text-align: right; color: var(--t); font-weight: 600; white-space: nowrap; }
+.f-av { padding: 9px 12px; border-radius: 10px; background: #fdf1d8; color: #553c00; font-size: 13.5px; } .f-av.mal { background: #fbe3e0; color: #7d140b; } .f-av.ok { background: var(--f-claro); color: #07443e; }
+@media (max-width: 900px) { #ferulas { grid-template-columns: 62px 1fr 280px; } .f-pasos { padding: 8px; } #ferulas .f-pasos button { padding: 0 11px; } .f-pasos span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } .f-cab input { width: 150px; } }
+@media (max-width: 720px) { #ferulas { grid-template: auto auto minmax(300px, 52vh) auto / 1fr; grid-template-areas: "cab" "pasos" "visor" "panel"; overflow: auto; } .f-cab { flex-wrap: wrap; padding: 10px 14px; } .f-cab .hueco { display: none; } .f-cab input { order: 9; width: 100%; margin: 0; } .f-pasos { display: flex; } .f-visor { border-radius: 0; } }
+.f-panel > * { flex-shrink: 0; }
+/* formas de agujero */
+.f-agus { display: grid; gap: 7px; } #ferulas .f-agus .f-op { display: flex; align-items: center; gap: 11px; padding: 8px 12px; } .f-agus svg { width: 34px; height: 34px; flex: none; border-radius: 8px; background: #59636d; } .f-agus svg * { fill: #fff; } .f-agus [aria-pressed=true] svg { background: var(--f); } .f-agus b { display: block; }
+/* biblioteca de formas */
+.f-cartas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } #ferulas .f-carta { align-content: start; padding: 8px 10px 10px; font-size: 12.5px; line-height: 1.3; } #ferulas .f-carta b { font-size: 13.5px; overflow-wrap: anywhere; }
+.f-carta svg { display: block; width: 100%; height: auto; margin-bottom: 4px; } .f-carta path { fill: #59636d; } .f-carta[aria-pressed=true] path { fill: var(--f); }
+.f-nombre { display: grid; gap: 7px; } .f-nombre input { width: 100%; box-sizing: border-box; height: 40px; padding: 0 11px; border: 1px solid var(--l); border-radius: 10px; font: inherit; } .f-nombre div { display: flex; gap: 8px; } .f-nombre .prin { flex: 1; }
+.f-fila { display: flex; flex-wrap: wrap; gap: 4px 16px; } #ferulas .f-fila button { padding: 4px 0; border: 0; background: none; color: var(--f); font: inherit; font-size: 13.5px; text-decoration: underline; cursor: pointer; }
+/* corte por la lesión */
+.f-corte svg { display: block; width: 100%; background: linear-gradient(180deg, #e6efee, #d5e2e0); }
+.f-corte figcaption span { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 12px; margin: 3px 0; } .f-corte em { font-style: normal; display: inline-flex; align-items: center; gap: 5px; } #ferulas .f-corte figcaption i { position: static; margin: 0; width: 11px; height: 11px; border-radius: 3px; box-shadow: none; }
+/* la imagen queda a la vista al bajar por la lista de puntos */
+@media (min-height: 700px) and (min-width: 721px) { .f-ref:not(.f-corte) { position: sticky; top: -6px; z-index: 2; box-shadow: 0 8px 14px -8px rgba(0,0,0,.25); } }
+#ferulas .f-cartas .f-op { align-content: start; }

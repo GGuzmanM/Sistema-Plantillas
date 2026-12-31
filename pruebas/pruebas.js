@@ -1,5 +1,10 @@
 // Pruebas del motor. Cada prueba deja una fila en la página y en window.resultados.
-import { bordeExterno, prepararHorma, prepararAcabado, generar, medidas, lisura, solido, revisarSolido, volumen, aSTL } from '../motor/plantilla.js';
+import { bordeExterno, prepararHorma, prepararAcabado, generar as generarConBorde, medidas, lisura, solido, revisarSolido, volumen, aSTL } from '../motor/plantilla.js';
+
+// El borde redondeado de la impresa (2026-12-28) afina a propósito el último milímetro del canto. Las pruebas de
+// forma (pliegues, espesores, cantos, comparaciones) miran la plantilla de antes de redondear; el redondeo se prueba
+// aparte en "Borde redondeado en la impresa".
+const generar = (h, p) => { const g = generarConBorde(h, p); return g.zAntes ? { ...g, z: g.zAntes, zb: g.zbAntes, zAntes: null, zbAntes: null } : g; };
 
 const leer = ruta => fetch(ruta).then(r => r.json());
 const bib = await leer('../biblioteca/biblioteca.json');
@@ -52,6 +57,35 @@ for (const lado of ['izq', 'der']) {
   const plano = solido(generar(horma, { largo: 240, antepie: 1.5, copa: 10, lado: 'izq' }));
   prueba('La base curva ahorra material', volumen(pies.izq.tri) < volumen(plano),
     `${n1(volumen(pies.izq.tri))} cm³ con base curva contra ${n1(volumen(plano))} cm³ con base plana`);
+}
+// 2b. Borde redondeado en la impresa: solo cambia el último milímetro hacia el borde, arriba baja y abajo sube en
+// curva (sin pared recta), las medidas no cambian, el sólido queda cerrado y en EVA no se toca.
+{
+  const txt = [];
+  let pasa = true;
+  for (const lado of ['izq', 'der']) {
+    const g = generarConBorde(horma, { ...pedido, lado }), s = generarConBorde(horma, { ...pedido, lado, bordeRedondo: false });
+    let lejos = 0, pared = Infinity, paredAntes = Infinity, fino = Infinity;
+    for (let i = 0; i < g.ns; i++) {
+      const q0 = i * g.nr;
+      pared = Math.min(pared, g.z[q0] - g.zb[q0]); paredAntes = Math.min(paredAntes, s.z[q0] - s.zb[q0]);
+      for (let k = 0; k < g.nr; k++) {
+        const q = q0 + k, d = Math.hypot(g.x[q] - g.x[q0], g.y[q] - g.y[q0]);
+        if (d >= 1) lejos = Math.max(lejos, Math.abs(g.z[q] - s.z[q]), Math.abs(g.zb[q] - s.zb[q]));
+        if (g.z[q] - g.zb[q] < -1e-6) fino = -1;
+      }
+    }
+    const m = medidas(g), ms = medidas(s), dm = Math.max(...['largo', 'copa', 'arco', 'antepie', 'canto', 'espesor'].map(k => Math.abs(m[k] - ms[k])));
+    const cerrado = revisarSolido(solido(g)).cerrado;
+    const ok = lejos < 1e-6 && dm < 1e-6 && cerrado && fino >= 0 && pared < 0.3 * paredAntes;
+    pasa &&= ok;
+    txt.push(`resina ${lado}: ${ok ? 'bien' : 'MAL'} (pared del borde ${n2(pared)} mm, antes ${n2(paredAntes)}; a más de 1 mm cambia ${n2(lejos)} mm; medidas ${n2(dm)}; cerrado ${cerrado})`);
+  }
+  const e = generarConBorde(horma, { largo: 240, antepie: 2, copa: 12, lado: 'izq' });
+  const evaIgual = !e.zAntes;
+  pasa &&= evaIgual;
+  txt.push(`EVA ${evaIgual ? 'sin cambio' : 'MAL: también se redondeó'}`);
+  prueba('Borde redondeado en la impresa', pasa, txt.join(' · '));
 }
 
 // 3. El derecho es el espejo exacto del izquierdo.
@@ -544,7 +578,7 @@ const EJEMPLOS = await fetch('../escaneos/ejemplos.json').then(r => r.ok ? r.jso
     const pr = { largo: 240, antepie: 3, copa: 18, arco: 18, acabado, canto: 1.2 };
     const gi2 = generar(horma, { ...pr, lado: 'izq' }), gd2 = generar(horma, { ...pr, lado: 'der' });
     const r = gcodeCinta([{ g: gd2, nombre: 'der' }, { g: gi2, nombre: 'izq' }]), L = r.texto.split('\n');
-    const inicioOk = ['M221 T0 S70.00', 'M104 T0 S250.00', 'M109 T0 S250.00', 'G28 X Y ; Home X and Y axis', 'G1 Z5 E5 F100 ; Move belt and Extruder 20mm material', 'G92 Z0.000 E0.000 ; Reset Z and E axes to zero']
+    const inicioOk = ['M221 T0 S70.00', 'M104 T0 S255.00', 'M109 T0 S255.00', 'M190 S30.00', 'M204 P250.00', 'G28 X Y ; Home X and Y axis', 'G1 Z5 E5 F100 ; Move belt and Extruder 20mm material', 'G92 Z0.000 E0.000 ; Reset Z and E axes to zero']
       .every(s => L.includes(s)) && L.includes('M107 ; Fan Off') && L.includes('M84 ; Disable motors');
     let x = 0, y = 0, z = 0, e = 0, zOk = true, X0 = 1e9, X1 = -1e9, Y0 = 1e9, Y1 = -1e9, esp = 0.45, ancho = 0.8, flujo = 1, peorE = 0, cap = null, pieza = '';
     const capas = [];
@@ -575,19 +609,38 @@ const EJEMPLOS = await fetch('../escaneos/ejemplos.json').then(r => r.ok ? r.jso
     const sinCab = t => t.split('\n').filter(l => !/^;(Sliced by|Printer Type)/.test(l)).join('\n');
     const conPerfil = gcodeCinta([{ g: gd2, nombre: 'der' }], { ...opcionesCinta(CINTAS_FABRICA[0]), hastaMm: 40 });
     // los ajustes de una impresión (módulo Impresión, 2026-11-24) sin cambiar nada = el perfil tal cual; 60 mm/s = el doble de rápido en todo
-    const fabC = CINTAS_FABRICA[0], conAj = opcionesConAjustes(fabC, ajustesDeCinta(fabC)), rapido = opcionesConAjustes(fabC, { ...ajustesDeCinta(fabC), vel: 60 });
-    const okAjustes = JSON.stringify(conAj) === JSON.stringify(opcionesCinta(fabC)) && rapido.F.relleno === 3600 && rapido.F.exterior === 3000 && rapido.F.interior === 6000;
+    const fabC = CINTAS_FABRICA[0], conAj = opcionesConAjustes(fabC, ajustesDeCinta(fabC)), rapido = opcionesConAjustes(fabC, { ...ajustesDeCinta(fabC), vel: 54 });
+    const okAjustes = JSON.stringify(conAj) === JSON.stringify(opcionesCinta(fabC)) && rapido.F.relleno === 3240 && rapido.F.exterior === 2160 && rapido.F.interior === 2340;
     const okPerfil = okAjustes && sinCab(conPerfil.texto) === sinCab(chica.texto) && Math.abs(chica.gramos / (chica.filamento / 1000) - 60.8 / 35.59) < 0.01;
     // paredes y relleno elegibles (2026-11-23): 3 paredes sin relleno → ningún FILL y capas con dos paredes interiores
-    const p3 = gcodeCinta([{ g: gd2, nombre: 'der' }], { hastaMm: 120, paredes: 3, flujoRelleno: 0 }).texto;
+    const p3 = gcodeCinta([{ g: gd2, nombre: 'der' }], { hastaMm: 120, paredes: 3, densidadRelleno: 0 }).texto;
     const dosInt = p3.split(';LAYER:').filter(c => (c.match(/;TYPE:WALL-INNER/g) || []).length >= 1 && (c.match(/^G0 F6000/gm) || []).length >= 3).length;
     const okParedes = !p3.includes(';TYPE:FILL') && dosInt > 10;
     // relleno giroide y cúbico (2026-11-24): llevan relleno (FILL) y casi el mismo plástico que el concéntrico con igual %
     const conc = gcodeCinta([{ g: gd2, nombre: 'der' }], { hastaMm: 120, tipoRelleno: 'concentrico' }), gramosDe = t => gcodeCinta([{ g: gd2, nombre: 'der' }], { hastaMm: 120, tipoRelleno: t });
     const gir = gramosDe('giroide'), cub = gramosDe('cubico');
+    // como ideaMaker (2026-12-29): el relleno va a flujo 60 %
+    // las líneas no van más rápido que en ideaMaker y las capas cortas van más lento (2026-12-29: salían delgadas y sin pegar)
+    { const F = [...gir.texto.matchAll(/^G1 F(\d+) X/gm)].map(m => +m[1]), lentas = F.filter(v => v >= 600 && v < 1080).length;
+      prueba('Velocidad en la impresora de cinta', Math.max(...F) <= 1620 && Math.min(...F) >= 600 && lentas > 0, `líneas de ${Math.min(...F)} a ${Math.max(...F)} mm/min; ${lentas} más lentas por ser de capas cortas`); }
+    const flujosR = new Set(gir.texto.split(';TYPE:FILL').slice(1).map(b => b.match(/;FLOW:([\d.]+)/)[1]));
+    prueba('Relleno como en ideaMaker', flujosR.size === 1 && flujosR.has('60.0') && gir.gramos < gcodeCinta([{ g: gd2, nombre: 'der' }], { hastaMm: 120, densidadRelleno: 0.4 }).gramos,
+      `densidad 20 %, flujo de cada línea ${[...flujosR].join(', ')} %; más densidad = más plástico`);
     const okPatron = [gir, cub].every(x => x.texto.includes(';TYPE:FILL') && Math.abs(x.gramos / conc.gramos - 1) < 0.12);
     const ok = okPatron && okParedes && okPerfil && okChica && inicioOk && zOk && peorE < 0.002 && X0 > 5 && X1 < 205 && Y0 >= 0.3 && Y1 < 180 && Math.abs(Y1 - 2 * hmax) < 3 && ladoDer > 0.7 && ladoIzq < 0.3 && !r.avisos.length;
     prueba('Impresora de cinta (beta)', ok, `${r.numCapas} capas, ≈${n1(r.segundos / 3600)} h, ${n1(r.filamento / 1000)} m de filamento (con flujo 70 %); X ${n1(X0)} a ${n1(X1)}, Y ${n2(Y0)} a ${n1(Y1)} (2 × alto ${n1(2 * hmax)}); E exacto (dif. máx. ${peorE.toFixed(4)}); la cinta solo avanza: ${zOk ? 'sí' : 'no'}; inicio y final del perfil: ${inicioOk ? 'sí' : 'no'}; arco del derecho en X baja en el ${Math.round(ladoDer * 100)} % de las capas, del izquierdo en el ${Math.round((1 - ladoIzq) * 100)} % en X alta; prueba chica: ${chica.numCapas} capas, ≈${Math.round(chica.segundos / 60)} min, cinta hasta ${n1(zMaxChica)} mm, ${n1(chica.gramos)} g; el perfil de Máquinas da el mismo G-code: ${okPerfil ? 'sí' : 'no'}; relleno (120 mm) concéntrico ${n1(conc.gramos)} g, giroide ${n1(gir.gramos)} g, cúbico ${n1(cub.gramos)} g`);
+    // costura (Ernesto, 2026-12-29): la pared exterior empieza siempre en el costado del arco (o en el de afuera). En la
+    // cinta el interno del derecho está en X menor y el del izquierdo en X mayor
+    const enCostado = (g, lado, costura, mayor) => {
+      let n = 0, bien = 0;
+      for (const c of gcodeCinta([{ g, nombre: lado, lado }], { hastaMm: 160, capas: true, costura }).capas) for (const q of c.recorridos) if (q.costura) {
+        const X = q.pts.map(p => p[0]), a = Math.min(...X), b = Math.max(...X); if (b - a < 20) continue;
+        const u = (q.pts[0][0] - a) / (b - a); n++; if ((mayor ? u : 1 - u) > 0.9) bien++;
+      }
+      return n > 50 ? bien / n : 0;
+    };
+    const cD = enCostado(gd2, 'der', 'arco', false), cI = enCostado(gi2, 'izq', 'arco', true), cA = enCostado(gd2, 'der', 'afuera', true);
+    prueba('Costura en la impresora de cinta', cD > 0.98 && cI > 0.98 && cA > 0.98, `en el costado elegido: derecho ${Math.round(cD * 100)} %, izquierdo ${Math.round(cI * 100)} %, de afuera ${Math.round(cA * 100)} % de las vueltas`);
   }
   prueba('Mesa de trabajo del G-code', okMesa, `la de fábrica da el mismo G-code: ${fab.texto === r.texto ? 'sí' : 'no'}; giro 18000: ${otra.texto.includes('S18000') ? 'sí' : 'no'}; dejar 0,5 mm arriba: +${n2(zMax(otra.texto) - zMax(r.texto))} mm; sin contorno: ${!otra.texto.includes('G01 Z15.00') ? 'sí' : 'no'}; corte 3 mm más afuera: ${n1(minX(r.texto) - minX(afuera.texto))} mm`);
 }
@@ -1145,7 +1198,56 @@ for (const lado of ['izq', 'der']) {
       texto.push(`${nom} ${lado}: redondeado ${okR ? 'bien' : 'MAL'} (frente en el medio ${n1(yR)} contra ${n1(yD)} mm del diagonal, ${rR.cerrado ? 'cerrado' : rR.aristasMalas + ' aristas abiertas'}), ` +
         `nervaduras ${okN ? 'bien' : 'MAL'} (${crestas} nervaduras y ${ranuras} ranuras por la espina, espesor ${n2(eMin)} a ${n2(eMax)} mm, arriba igual ${dArriba < 1e-6 ? 'sí' : 'NO'}, ${rN.cerrado ? 'cerrado' : rN.aristasMalas + ' aristas abiertas'})`);
     }
+  // en curva (30/12): la misma nervadura queda más atrás del lado de afuera, tanto como baja el corte, y los pies en espejo
+  {
+    const T = { ...tc, nervaduras: true, talonPlano: true }, o = { largo: 250, antepie: 2, copa: 14, arco: 22, canto: 1.2, acabado }, G = generar(horma, { ...o, lado: 'der', tresCuartos: T }), I = generar(horma, { ...o, lado: 'izq', tresCuartos: T });
+    // desfase entre la columna de afuera y la de adentro: el que mejor hace coincidir sus olas
+    const col = (g, x0) => { const f = []; for (let q = 0; q < g.z.length; q++) if (Math.abs(g.x[q] - x0) < 1 && g.y[q] > 85 && g.y[q] < 135) f.push([g.y[q], g.z[q] - g.zb[q]]); return f; };
+    const fase = f => { let c = 0, s = 0; const m = f.reduce((a, v) => a + v[1], 0) / f.length; for (const [y, e] of f) { c += (e - m) * Math.cos(2 * Math.PI * y / 5.5); s += (e - m) * Math.sin(2 * Math.PI * y / 5.5); } return Math.atan2(s, c) / (2 * Math.PI) * 5.5; };
+    let xa = Infinity, xb = -Infinity; for (let i = 0; i < I.ns; i++) if (I.y[i * I.nr] > 75) { xa = Math.min(xa, I.x[i * I.nr]); xb = Math.max(xb, I.x[i * I.nr]); }
+    const cae = x => 17.5 * (1 - (x - xa) / (xb - xa)) ** 2, debe = cae(5) - cae(20), da = fase(col(I, 20)) - fase(col(I, 5)), dif = Math.abs(((da - debe) % 5.5 + 8.25) % 5.5 - 2.75);
+    let espejo = 0; for (let q = 0; q < G.z.length; q++) espejo = Math.max(espejo, Math.abs(G.zb[q] - I.zb[q]));
+    const ok = dif < 0.6 && espejo < 0.01 && revisarSolido(solido(G)).cerrado; bien &&= ok;
+    texto.push(`en curva: ${ok ? 'bien' : 'MAL'} (de x=5 a x=20 se corre ${n2(debe)} mm, error ${n2(dif)}; pies distintos ${n2(espejo)} mm)`);
+  }
   prueba('Plantilla 3/4: corte redondeado y nervaduras', bien, texto.join(' · '));
+}
+
+// Texturas de la 3/4 hueca (2026-12-30, motor/texturas.js): sólido cerrado, los pies en espejo, la cara de arriba igual, las
+// huecas de verdad agujereadas (gastan menos que sin huecos), con un texto encima no hay huecos ahí, y por la cola sale igual.
+{
+  const texto = []; let bien = true; const { campoDe } = await import('../motor/dibujoBase.js'), { huecosDe, huecosACola, huecosDeCola } = await import('../motor/texturas.js');
+  const W = 40, H = 12, tinta = btoa(String.fromCharCode(255, 240, 255, 240)), svg = [{ campo: campoDe(tinta, W, H), x: 0, y: 105, giro: 0, ancho: 24, forma: 'grabado', prof: 0.5 }];
+  for (const textura of ['olas', 'y', 'ranuras', 'yy']) for (const largo of [180, 250]) {
+    const tc = { externo: 0.63, interno: 0.7, mezcla: 30, grosor: 0.9, forma: 'cascaron', espesor: 2, corte: largo === 180 ? 'diagonal' : 'redondeado', talonPlano: true, nervaduras: true, textura }, o = { largo, antepie: 2, copa: 10, arco: 17, canto: 1.2, acabado };
+    const I = generar(horma, { ...o, lado: 'izq', tresCuartos: tc }), D = generar(horma, { ...o, lado: 'der', tresCuartos: tc }), sI = solido(I), sD = solido(D), hueca = textura !== 'olas';
+    const lisa = generar(horma, { ...o, lado: 'izq', anillos: I.nr, tresCuartos: { ...tc, nervaduras: false } }); let arriba = 0; for (let q = 0; q < I.z.length; q++) arriba = Math.max(arriba, Math.abs(I.z[q] - lisa.z[q]));
+    const vI = volumen(sI), vD = volumen(sD), v0 = volumen(solido({ ...I, huecos: null })), cola = solido({ ns: I.ns, nr: I.nr, x: I.x, y: I.y, z: I.z, zb: I.zb, huecos: huecosDeCola(JSON.parse(JSON.stringify(huecosACola(I) ?? null))) });
+    const T = { ...I, svg }, cerrados = [sI, sD, cola, ...(largo === 250 ? [solido(T)] : [])].every(t => revisarSolido(t).cerrado), menos = largo !== 250 || !hueca || huecosDe(T).length < I.huecos.length;
+    const ok = cerrados && menos && arriba < 1e-6 && Math.abs(vI - vD) < 0.005 && Math.abs(vI - volumen(cola)) < 0.005 && (hueca ? I.huecos.length > 15 && vI < v0 - 0.3 : !I.huecos);
+    bien = bien && ok; texto.push(`${textura} ${largo}: ${ok ? 'bien' : 'MAL'} (${I.huecos?.length ?? 0} huecos, ${n2(vI)} de ${n2(v0)} cm³, pies ${n2(vI - vD)}, arriba cambia ${n2(arriba)}, ${cerrados ? 'cerrados' : 'ABIERTO'}${menos ? '' : ', huecos sobre el texto'})`);
+  }
+  prueba('Texturas de la 3/4 hueca', bien, texto.join(' · '));
+}
+
+// Talón plano de la 3/4 hueca (2026-12-30, como la Motion real): el talón apoya plano, la cara de arriba no cambia, en
+// ningún lado queda más fina, del arco hacia adelante sigue igual y el sólido queda cerrado, con y sin nervaduras.
+{
+  const texto = []; let bien = true;
+  for (const [largo, copa, arco] of [[180, 7, 17], [250, 14, 18]]) for (const lado of ['izq', 'der']) for (const nervaduras of [false, true]) {
+    const tc = { externo: 0.63, interno: 0.7, mezcla: 30, grosor: 0.9, forma: 'cascaron', espesor: 2, nervaduras }, o = { largo, antepie: 2, copa, arco, canto: 1.2, acabado, lado };
+    const a = generar(horma, { ...o, tresCuartos: tc }), b = generar(horma, { ...o, tresCuartos: { ...tc, talonPlano: true } }), rev = revisarSolido(solido(b));
+    let arriba = 0, fino = 0, lejos = 0, x0 = Infinity, x1 = -Infinity, alto = 0;
+    for (let q = 0; q < a.z.length; q++) {
+      arriba = Math.max(arriba, Math.abs(a.z[q] - b.z[q])); if (b.y[q] < 0.22 * largo) fino = Math.max(fino, b.zb[q] - a.zb[q]);
+      if (b.y[q] > 0.36 * largo) lejos = Math.max(lejos, Math.abs(a.zb[q] - b.zb[q]));
+      if (Math.abs(b.y[q] - 0.16 * largo) < 1.5 && b.zb[q] < 0.05) { x0 = Math.min(x0, b.x[q]); x1 = Math.max(x1, b.x[q]); }
+    }
+    for (let q = 0; q < b.z.length; q++) if (Math.abs(b.y[q] - 0.16 * largo) < 1.5 && b.x[q] > x0 + 1 && b.x[q] < x1 - 1) alto = Math.max(alto, b.zb[q]);
+    const ok = rev.cerrado && arriba < 1e-6 && fino < 1e-4 && lejos < 1e-6 && x1 - x0 > 0.14 * largo && alto < 0.1; bien &&= ok;
+    texto.push(`${largo} ${lado}${nervaduras ? ' con nervaduras' : ''}: ${ok ? 'bien' : 'MAL'} (plano ${n1(x1 - x0)} mm de ancho, arriba cambia ${n2(arriba)}, ${rev.cerrado ? 'cerrado' : 'ABIERTO'})`);
+  }
+  prueba('Talón plano de la 3/4 hueca', bien, texto.join(' · '));
 }
 
 // Dibujo SVG en la base (2026-12-21): sólido cerrado, volumen justo y nunca menos de 1 mm encima
@@ -1202,6 +1304,74 @@ const sal = document.getElementById('salida');
   prueba('Puntos rojos de la horma: solo el lado interno', ext < 0.01 && cima < 0.05 && mueve > 1, `borde externo ${n2(ext)} mm, cima ${n2(cima)} mm, el borde interno se mueve ${n1(mueve)} mm o más`);
 }
 
+// Férulas (2026-12-26): con un rostro inventado, las dos formas y las tres cintas salen cerradas, sin tocar la piel, con
+// la pared pedida y simétricas. También con el escaneo girado y los ojos marcados al revés.
+{
+  const fer = await import('../motor/ferula.js'), { rostroEjemplo } = await import('./rostro_ejemplo.js');
+  const e = rostroEjemplo(.3), c = Math.cos(.4), s = Math.sin(.4), gira = ([x, y, z]) => [x * c - y * s + 30, x * s + y * c - 12, z + 200];
+  const tri = new Float32Array(e.tri.length); for (let i = 0; i < tri.length; i += 3) tri.set(gira([e.tri[i], e.tri[i + 1], e.tri[i + 2]]), i);
+  const g = Object.fromEntries(Object.entries(e.guias).map(([k, p]) => [k, gira(p)])); [g.ojoDer, g.ojoIzq] = [g.ojoIzq, g.ojoDer];
+  const S = fer.crearSuperficie(fer.enderezar(fer.limpiarEscaneo(tri), g), { holgura: 1, lesion: { p: [0, -4, 10], radio: 12, extra: 3 } }), malas = [], pared = []; let min = 9, les = 9;
+  for (const forma of ['abierta', 'cerrada']) for (const cinta of [15, 20, 25]) {
+    const d = fer.formaBase(S, forma, { cinta }), M = fer.construir(S, d, false), R = fer.revisar(S, M); min = Math.min(min, R.minima); les = Math.min(les, R.lesion);
+    for (let i = 0; i < M.dentro; i += 7) pared.push(Math.hypot(...[0, 1, 2].map(k => M.V[3 * (i + M.dentro) + k] - M.V[3 * i + k])));
+    if (!R.cerrada || R.graves.length || !(R.volumen > 10)) malas.push(`${forma} ${cinta}: ${R.graves.join(' ')}`);
+  }
+  const p0 = Math.min(...pared), p1 = Math.max(...pared);
+  prueba('Férula facial: cerrada, no toca la piel y con la pared pedida', !malas.length && min > .3 && les > 3.9 && p0 > 1.98 && p1 < 2.02, malas.join(' · ') || `6 combinaciones; separación mínima ${n2(min)} mm, en la lesión ${n2(les)} mm; pared ${n2(p0)}–${n2(p1)} mm`);
+  // la forma de partida se ensancha hasta tapar la lesión, en los dos lados o en uno solo
+  const an = [];
+  for (const [u, z] of [[48, 0], [48, -8], [0, 60], [40, 62]]) for (const forma of ['abierta', 'cerrada']) for (const simetrica of [true, false]) {
+    const q = S.enUZ(u, z).p, l = { p: q, radio: 12, extra: 3 }, a = fer.formaBase(S, forma, { cinta: 15 }); a.simetrica = simetrica;
+    const b = fer.ensanchar(S, a, l), R = fer.revisar(S, fer.construir(S, b, false)), c = fer.cobertura(S, b, l);
+    if (c < .98 || R.graves.length || !R.cerrada || (simetrica && b.der.some(([u, z], i) => b.izq[i][0] !== -u || b.izq[i][1] !== z))) an.push(`${forma} ${simetrica} u${u} z${z}: ${Math.round(c * 100)} % ${R.graves}`);
+  }
+  prueba('Férula facial: la forma se ensancha hasta tapar la lesión', !an.length, an.join(' · ') || '4 zonas × 2 formas, simétrica o de un solo lado');
+  // biblioteca: cada modelo sale bien, y una forma guardada vuelve igual, también pasada al otro lado
+  const bi = [];
+  for (const f of Object.keys(fer.FORMAS)) {
+    const a = fer.formaPartida(S, f, { cinta: 15 }), F = JSON.parse(JSON.stringify(fer.guardarForma(S, a, f, f)));
+    for (const [n, q] of [['modelo', a], ['guardada', fer.formaPartida(S, F, {})]]) { const R = fer.revisar(S, fer.construir(S, q, false)); if (!R.cerrada || R.graves.length || q.der.some((p, i) => Math.hypot(p[0] - a.der[i][0], p[1] - a.der[i][1]) > .1)) bi.push(`${f} ${n} ${R.graves}`); }
+    const v = fer.voltear(fer.voltear(a)); if (JSON.stringify([v.der, v.izq]) !== JSON.stringify([a.der, a.izq])) bi.push(f + ' al voltear');
+  }
+  prueba('Férula facial: biblioteca de formas y formas guardadas', !bi.length, bi.join(' · ') || Object.keys(fer.FORMAS).length + ' modelos');
+  // agujeros: el círculo mide lo pedido y todos salen cerrados
+  const ag = [];
+  for (const [g, n] of [[{ tipo: 'circulo', diam: 6 }, 4], [{ tipo: 'circulo', diam: 12 }, 4], [{ tipo: 'doble' }, 8]]) {
+    const q = fer.formaPartida(S, 'abierta', { cinta: 15, agujero: g }), M = fer.construir(S, q), R = fer.revisar(S, M), h = M.bordes.filter(b => b.que === 'ranura');
+    let peor = 0; if (g.diam) for (const b of h) { const c = [0, 1, 2].map(i => b.p.reduce((s, p) => s + p[i], 0) / b.p.length); for (const p of b.p) peor = Math.max(peor, Math.abs(2 * Math.hypot(...p.map((v, i) => v - c[i])) - g.diam)); }
+    if (!R.cerrada || R.graves.length || h.length !== n || peor > .3) ag.push(`${g.tipo} ${g.diam ?? ''}: ${h.length} agujeros, error ${n2(peor)} ${R.graves}`);
+  }
+  prueba('Férula facial: agujeros redondos y dobles', !ag.length, ag.join(' · ') || 'círculos de 6 y 12 mm y doble ranura');
+  // una ranura encima del borde tiene que impedir exportar
+  const d = fer.formaBase(S, 'abierta', { cinta: 20 }); d.ranuras[0].z += 14;
+  prueba('Férula facial: avisa si la ranura se sale del borde', fer.revisar(S, fer.construir(S, d, false)).graves.length > 0, 'ranura corrida 14 mm');
+}
+
+// Férulas de pierna, pie, antebrazo y mano (2026-12-26): miembros inventados y girados. Cada modelo, con la cinta más ancha,
+// una lesión y un agujero de más, sale cerrado y sin tocar la piel; guardado y vuelto a abrir queda igual.
+{
+  const fer = await import('../motor/ferula.js'), mi = await import('../motor/miembro.js'), ej = await import('./miembros_ejemplo.js'), malas = [], avisos = []; let min = 9, les = 9, n = 0;
+  const espejo = ({ tri, guias }) => { const t = Float32Array.from(tri); for (let i = 0; i < t.length; i += 9) for (let k = 0; k < 3; k++) { t[i + k] = tri[i + k] * (k ? 1 : -1); t[i + 3 + k] = tri[i + 6 + k] * (k ? 1 : -1); t[i + 6 + k] = tri[i + 3 + k] * (k ? 1 : -1); } return { tri: t, guias: Object.fromEntries(Object.entries(guias).map(([k, [x, y, z]]) => [k, [-x, y, z]])) }; };
+  const pierna = ej.piernaEjemplo(), brazo = ej.brazoEjemplo(), otra = espejo(brazo), lados = [];
+  for (const [zona, e, cinta] of [['pierna', pierna, 40], ['pie', pierna, 40], ['antebrazo', brazo, 25], ['mano', brazo, 25], ['mano', otra, 15]]) {
+    const o = mi.enderezarMiembro(fer.limpiarEscaneo(e.tri), zona, e.guias);
+    for (const f of Object.keys(mi.ZONAS[zona].formas)) {
+      const cara = mi.caraDe(zona, f), S0 = mi.crearMiembro(o, { cara }), z = f === 'corta' && zona === 'pierna' ? S0.marcas[0] + 130 : S0.marcas.at(-2) + 26, l = { p: S0.punto(.25, z, S0.rPiel(.25, z)), radio: 12, extra: 3 }, S = mi.crearMiembro(o, { cara, lesion: l }), d = fer.formaPartida(S, f, { cinta });
+      const F = JSON.parse(JSON.stringify(fer.guardarForma(S, d, f, f))), v = fer.formaPartida(S, F, {}); if (['der', 'izq'].some(g => v[g].some((p, i) => Math.hypot(p[0] - d[g][i][0], p[1] - d[g][i][1]) > .1))) malas.push(`${zona} ${f}: la forma guardada cambió`);
+      const m = fer.lugarAgujero(S, d, {}); if (m) { d.ranuras.push(m); if (d.simetrica) d.ranuras.push({ ...m, u: -m.u }); }
+      const R = fer.revisar(S, fer.construir(S, d, false)); n++; min = Math.min(min, R.minima); if (R.lesion !== null) les = Math.min(les, R.lesion); if (zona === 'mano' && f === 'palmar') lados.push(Math.sign(S.pulgar[0]));
+      if (!R.cerrada || R.graves.length || R.margen < 4 || (f !== 'talonera' && fer.cobertura(S, d) < .98)) malas.push(`${zona} ${f}: ${R.graves.join(' ')} margen ${n1(R.margen)}, cubre ${n2(fer.cobertura(S, d))}`);
+    }
+  }
+  prueba('Férula de pierna, pie, antebrazo y mano: todos los modelos', !malas.length && min > .3 && les > 3.8 && lados[0] === -lados[1], malas.join(' · ') || `${n} casos, mano derecha e izquierda; separación mínima ${n2(min)} mm, en la lesión ${n2(les)} mm`);
+  // puntos mal marcados: se explica con palabras, no se rompe
+  const c = fer.limpiarEscaneo(pierna.tri), g = pierna.guias; let bien = 0;
+  const casos = [['pierna', { arriba: g.arriba }], ['pierna', { arriba: g.arriba, abajo: g.arriba }], ['pie', { ...g, talon: g.dedos, dedos: g.talon }], ['pie', { ...g, dedos: g.arriba }], ['pierna', { arriba: [900, 900, 900], abajo: g.abajo }]];
+  for (const [z, q] of casos) try { mi.crearMiembro(mi.enderezarMiembro(c, z, q), { cara: mi.caraDe(z, Object.keys(mi.ZONAS[z].formas)[0]) }); avisos.push(z + ' ' + Object.keys(q)); } catch (e) { if (/undefined|NaN|null|not a/i.test(e.message)) avisos.push(e.message); else bien++; }
+  prueba('Férula de pierna y pie: puntos mal marcados', bien === casos.length, avisos.join(' · ') || casos.length + ' casos con su aviso');
+}
+
 sal.innerHTML = '<table><tr><th>Prueba</th><th>Resultado</th><th>Detalle</th></tr>' +
   filas.map(f => `<tr><td>${f.nombre}</td><td class="${f.pasa ? 'ok' : 'mal'}">${f.pasa ? 'Pasa' : 'Falla'}</td><td>${f.detalle}</td></tr>`).join('') +
   '</table><h2>Resina 240 mm: vista superior, izquierdo y derecho</h2>';
@@ -1225,5 +1395,18 @@ const dibujar = (g, ox, oy) => {
 dibujar(pies.izq.g, 60, 170); dibujar(pies.der.g, 60, 480);
 ctx.fillStyle = '#c9d3ea'; ctx.font = '13px system-ui';
 ctx.fillText('talón', 60, 24); ctx.fillText('dedos', 60 + 240 * esc - 36, 24); ctx.fillText('izquierdo', 930, 175); ctx.fillText('derecho', 930, 485);
+// Validación de la indicación contra el diseño (30/12/2026): datos inventados
+{
+  const { pedidoDeIndicacion, validarIndicacion, ErrorIndicacion } = await import('../motor/validarIndicacion.js');
+  const par = { materialId: 'relax', material: 'Relax', plantilla: { largo: 'completa' }, elementos: [
+    { id: 'barra_metatarsal', nombre: 'Barra metatarsal', izq: 3, der: 4 }, { id: 'descarga_apofisis', nombre: 'Descarga de apófisis', izq: 2, der: 0 },
+    { id: 'cut_out', nombre: 'Cut out', izq: 2, der: 0 }] };
+  const pide = pedidoDeIndicacion(par, { eu: '40', soloAviso: ['cut_out'] });
+  const bien = { elementos: [{ id: 'barra_metatarsal', izq: 3, der: 4 }], zonas: [{ pie: 'izq', apofisis: true }], material: 'relax', tresCuartos: false, tallaEU: '40' };
+  const difs = d => { try { validarIndicacion(pide, d); return []; } catch (e) { return e instanceof ErrorIndicacion ? e.diferencias : ['otro error: ' + e]; } };
+  const ok = difs(bien), mal = difs({ ...bien, elementos: [{ id: 'barra_metatarsal', izq: 3, der: 3 }], zonas: [], material: 'eva', tresCuartos: true, tallaEU: '41' }), roto = difs(null);
+  prueba('Indicación: el diseño se valida antes de exportar', ok.length === 0 && mal.length === 5 && roto.length > 0 && roto.every(t => t.toLowerCase().startsWith('no se pudo comprobar')),
+    `igual: ${ok.length} diferencias; distinto: ${mal.join(' · ')}; dato roto: ${roto.length} avisos`);
+}
 window.resultados = resultados;
 window.listo = true;

@@ -22,6 +22,15 @@
 /* ---------- menú ---------- */
 #inicio .inicio-barra { height: 60px; gap: 14px; padding: 0 22px; background: var(--lb-papel); border: 0; backdrop-filter: none; }
 #inicio .marca { font-weight: 850; font-size: 20px; letter-spacing: -.04em; word-spacing: .1em; color: var(--lb-azul); white-space: nowrap; }
+/* cambiar entre Lima Blue Plantillas y Lima Blue Férulas (2026-12-26); lo usa también ferulas.html */
+.cambia-modulo { position: relative; z-index: 5; }
+.cambia-modulo summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 7px; }
+.cambia-modulo summary::-webkit-details-marker { display: none; }
+.cambia-modulo summary::after { content: ''; width: 7px; height: 7px; border: solid currentColor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.cambia-modulo > div { position: absolute; top: calc(100% + 10px); left: 0; width: 250px; padding: 6px; border-radius: 14px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.08), 0 14px 34px rgba(0,0,0,.16); }
+.cambia-modulo div > * { display: grid; gap: 1px; padding: 10px 12px; border-radius: 10px; color: #62676e; font-size: 13px; text-decoration: none; }
+.cambia-modulo div b { color: #202327; font-size: 14.5px; }
+.cambia-modulo a:hover, .cambia-modulo [aria-current] { background: #eeeeec; }
 #inicio .inicio-nav { gap: 2px; margin: 0 auto; }
 #inicio .inicio-nav button { height: 36px; padding: 0 14px; border: 0; border-radius: 10px; font-size: 14px; font-weight: 500; color: var(--lb-tinta); white-space: nowrap; }
 #inicio .inicio-nav button:hover { background: var(--lb-gris); }

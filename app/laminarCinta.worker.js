@@ -28,7 +28,7 @@ onmessage = async ({ data }) => {
       const clave = p.g ? null : [p.horma, p.largo, p.lado, p.antepie, p.copa, p.arco].join('|');
       let g = p.g ?? generadas.get(clave);
       if (!g) { g = generar(await horma(p.horma), { largo: p.largo, antepie: p.antepie ?? 3, copa: p.copa ?? 14, arco: p.arco ?? 18, acabado, canto: 1.2, lado: p.lado }); generadas.set(clave, g); }
-      lista.push({ g, nombre: p.nombre });
+      lista.push({ g, nombre: p.nombre, lado: p.lado });
     }
     // avance para la barra de la pantalla (la última respuesta manda; las viejas se ignoran allá)
     const progreso = a => postMessage({ id, avance: a });

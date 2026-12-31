@@ -1,18 +1,21 @@
 // Pantalla de diseño: lee los valores, genera los dos pies con el motor, los muestra en 3D y exporta.
 import { bordeExterno, prepararHorma, hormaConContorno, prepararAcabado, prepararElemento, generar, medidas, solido, volumen, aSTL } from '../motor/plantilla.js';
 import { FORMAS_DIBUJO, aDibujo, deDibujo, altoDibujo, mediosDibujo, baseConDibujo, piezaDibujo, comprimirTinta, campoDe, svgACola } from '../motor/dibujoBase.js';
+import { TEXTURAS, huecosDe, huecosACola, campoHuecos, cortar, redondear, BORDE_HUECO } from '../motor/texturas.js';
 import { crearAros, entrePoses } from './aros.js';
 import { crearPanelHistorial, describir, desempaquetar, empaquetar } from './historial.js';
 import { crearVisor, crearCubo } from './visor.js';
 import { leerSTL, ladoPorNombre, orientar, medirEscaneo, mallaEscaneo, piezasEscaneo, editarEscaneo } from '../motor/escaneo.js';
 import { escalaPNG, analizarMuestra, contornoParaReceta, contornoProlijo } from '../motor/muestra.js';
 import { imagenDePDF } from '../motor/pdf.js';
-import { leerIndicacion, LADOS as LADOS_IND } from '../motor/indicacion.js';
+import { leerIndicacion, esDeTaller, limpiarPlantilla, textoElemento, detalleElemento, SOLO_AVISO, FASCITIS, CUT_OUT, tallaEU, textoPlantilla, LADOS as LADOS_IND } from '../motor/indicacion.js';
 import { crearInicio } from './inicio.js';
+import { COLORES, SITIOS, aRGB, fichaHTML, textoFicha, textoZona, vistaArriba } from './ficha.js';
 import { abrirVentanaReporte, anotarError } from './reportes.js';
 import { gcodeEVA } from '../motor/fresado.js';
+import { pedidoDeIndicacion, validarIndicacion, ErrorIndicacion } from '../motor/validarIndicacion.js';
 import { proponerArco as buscarArco } from '../motor/arcoEscaneo.js';
-import { listaMaquinas, MATERIALES_34, opcionesCalzado, valorCalzado, verCalzado, vaciarCalzado, CALZADO_OTRO, opcionesGcode, opcionesConAjustes, ajustesDeCinta, TIPOS_RELLENO } from './maquinas.js';
+import { listaMaquinas, MATERIALES_34, opcionesCalzado, valorCalzado, verCalzado, vaciarCalzado, CALZADO_OTRO, opcionesGcode, opcionesConAjustes, ajustesDeCinta } from './maquinas.js';
 
 const $ = id => document.getElementById(id);
 // texto seguro dentro de HTML (auditoría 2026-11-18: nombres de archivos, de elementos y recetas que vienen de otras PC)
@@ -192,7 +195,7 @@ function pintarBotonesTipo() {
 const TIPOS_ARCO =Object.fromEntries(Object.entries(bib.tiposArco ?? {}).filter(([, t]) => t?.altura));
 for (const [id, t] of Object.entries(TIPOS_ARCO)) $('tipoArco').add(new Option(`${t.nombre} (${t.altura} mm)`, id));
 $('tipoArco').add(new Option('A mano', 'mano'));
-{ const o = new Option('Proporcional a la copa (receta antigua)', 'horma'); o.hidden = true; $('tipoArco').add(o); }
+{ const o = new Option('Proporcional a la copa (diseño antiguo)', 'horma'); o.hidden = true; $('tipoArco').add(o); }
 // botones del tipo de arco (Ernesto, 2026-11-16): neutro, plano y cavo con un clic. "A mano" ya no es un botón: se
 // pasa a mano haciendo clic en el número del alto de arco. El desplegable oculto sigue guardando el tipo.
 {
@@ -235,19 +238,20 @@ const tresCuartos = () => {
   const v = (id, a, b, d) => { const n = num(id); return Math.min(Math.max(Number.isFinite(n) ? n : d, a), b); };
   return { externo: v('tcExterno', 50, 85, 63) / 100, interno: v('tcInterno', 50, 88, 70) / 100,
            mezcla: $('tcFrente').checked ? v('tcMezcla', 5, 50, 30) : 0, grosor: v('tcGrosor', 0.5, 3, 0.9),
-           ...($('tcForma').value === 'cascaron' ? { forma: 'cascaron', espesor: v('tcEspesor', 1, 6, 2), ...($('tcNervaduras').checked ? { nervaduras: true } : {}) } : {}),
+           ...($('tcForma').value === 'cascaron' ? { forma: 'cascaron', espesor: v('tcEspesor', 1, 6, 2), ...($('tcTextura').value ? { nervaduras: true, ...($('tcTextura').value !== 'nervaduras' ? { textura: $('tcTextura').value } : {}) } : {}), ...($('tcTalonPlano').checked ? { talonPlano: true } : {}) } : {}),
            ...($('tcCorte').value === 'redondeado' ? { corte: 'redondeado' } : {}) };
 };
 function pintarTresCuartos() {
   const t = tresCuartos(), e = $('estadoTresCuartos'), c = v => String(Math.round(v * 1000) / 10).replace('.', ',');
-  e.textContent = t ? `${t.forma === 'cascaron' ? `cascarón ${String(t.espesor).replace('.', ',')} mm${t.nervaduras ? ' con nervaduras' : ''} · ` : ''}${t.corte === 'redondeado' ? 'corte redondeado · ' : ''}externo ${c(t.externo)} · interno ${c(t.interno)} %${t.mezcla ? ` · frente ${String(t.grosor).replace('.', ',')} mm` : ''}` : 'no';
+  e.textContent = t ? `${t.forma === 'cascaron' ? `hueca por debajo ${String(t.espesor).replace('.', ',')} mm${t.nervaduras ? ` con ${(TEXTURAS[t.textura] ?? 'Nervaduras').replace(/^(?!Y )./, c => c.toLowerCase())}` : ''}${t.talonPlano ? ' · talón plano' : ''} · ` : ''}${t.corte === 'redondeado' ? 'corte redondeado · ' : ''}afuera ${c(t.externo)} · adentro ${c(t.interno)} %${t.mezcla ? ` · frente ${String(t.grosor).replace('.', ',')} mm` : ''}` : 'no';
   e.classList.toggle('si', !!t);
   const on = $('tresCuartosActivo').checked;
-  for (const id of ['tcExterno', 'tcInterno', 'tcFrente', 'tcForma', 'tcCorte', 'tcNervaduras']) $(id).disabled = !on;
+  for (const id of ['tcExterno', 'tcInterno', 'tcFrente', 'tcForma', 'tcCorte', 'tcTextura', 'tcTalonPlano']) $(id).disabled = !on;
   // en EVA la fresadora solo trabaja la cara de arriba: la 3/4 es siempre llena, con la base plana
-  if (on && esMaterialEVA(materialDiseno)) { $('tcForma').value = 'llena'; $('tcForma').disabled = true; $('tcForma').title = 'En EVA la 3/4 es siempre llena: la fresadora no ahueca por debajo'; } else $('tcForma').title = '';
+  if (on && esMaterialEVA(materialDiseno)) { $('tcForma').value = 'llena'; $('tcForma').disabled = true; $('tcForma').title = 'En EVA la 3/4 es siempre maciza: la fresadora no ahueca por debajo'; } else $('tcForma').title = '';
   $('filaTcEspesor').style.display = $('tcForma').value === 'cascaron' ? '' : 'none';
-  $('filaTcNervaduras').style.display = $('tcForma').value === 'cascaron' ? '' : 'none';
+  $('filaTcTalon').style.display = $('tcForma').value === 'cascaron' ? '' : 'none';
+  $('filaTcTextura').style.display = $('tcForma').value === 'cascaron' ? '' : 'none';
   $('tcMezcla').disabled = $('tcGrosor').disabled = !on || !$('tcFrente').checked;
   pintarMetodo();
 }
@@ -467,7 +471,7 @@ $('horma').addEventListener('change', () => {
   if (m.tipo && bib.tiposHorma?.[m.tipo]) $('tipoDiseno').value = m.tipo;
   valoresDeProducto();
   mensaje(`Horma ${m.nombre} (diseño ${nombreTipo($('tipoDiseno').value)}): copa ${$('copa').value.replace('.', ',')} mm, espesor ${$('antepie').value.replace('.', ',')} mm, arco al ${Math.round(arcoPosDefecto() * 100)} %.` +
-    (contornoActual ? ' La plantilla mantiene la línea de corte o la muestra elegida; el relieve es el de esta horma.' : ''));
+    (contornoActual ? ' La plantilla mantiene el contorno editado o la muestra elegida; el relieve es el de esta horma.' : ''));
   pedir();
 });
 $('tipoDiseno').addEventListener('change', () => {
@@ -476,7 +480,7 @@ $('tipoDiseno').addEventListener('change', () => {
   pedir();
 });
 $('tipoArco').addEventListener('change', () => { pintarTipoArco(); pedir(); });
-ponerCuadro(recordado('cuadro') ?? 'hombre'); ponerTalla('9');
+ponerCuadro(recordado('cuadro') ?? 'hombre'); ponerTalla(tallas.some(t => t.talla === '9') ? '9' : '43');   // el cuadro EU no tiene 9: el largo quedaba vacío
 $('medidaDesde').value = recordado('medidaDesde') === 'muestra' ? 'muestra' : 'guia';
 
 // cambiar de producto: con una talla elegida el largo se rehace
@@ -504,9 +508,9 @@ $('talla').addEventListener('change', () => {
 $('medidaDesde').addEventListener('change', () => { ponerMedidaDesde($('medidaDesde').value); pedir(); });
 $('largo').addEventListener('input', () => { $('talla').value = tallaDeLargo(num('largo')); pintarNotaLargo(); pedir(); });
 for (const id of ['copa', 'antepie', 'arco', 'arcoPos', 'largoArco', 'canto', 'paciente', 'contactoPct', 'corrArcoIzq', 'corrArcoDer', 'corrApiceIzq', 'corrApiceDer', 'alzaIzq', 'alzaDer']) $(id).addEventListener('input', pedir);
-$('alzaTipo').addEventListener('change', pedir);
+$('alzaATalon').addEventListener('click', () => { $('alzaTipo').value = 'talon'; pedir(); });
 $('margenActivo').addEventListener('change', () => { pintarMargen(); pintarNotaLargo(); pedir(); });
-for (const id of ['tresCuartosActivo', 'tcFrente', 'tcForma', 'tcCorte', 'tcNervaduras']) $(id).addEventListener('change', () => { pintarTresCuartos(); pedir(); });
+for (const id of ['tresCuartosActivo', 'tcFrente', 'tcForma', 'tcCorte', 'tcTextura', 'tcTalonPlano']) $(id).addEventListener('change', () => { pintarTresCuartos(); pedir(); });
 for (const id of ['tcExterno', 'tcInterno', 'tcMezcla', 'tcGrosor', 'tcEspesor']) $(id).addEventListener('input', () => { pintarTresCuartos(); pedir(); });
 pintarTresCuartos();
 for (const id of ['margenMm', 'margenLados', 'margenTalon']) $(id).addEventListener('input', () => { pintarMargen(); pintarNotaLargo(); pedir(); });
@@ -879,6 +883,7 @@ const CAMPOS = [
 const campo = k => CAMPOS.find(c => c.k === k);
 const abiertos = new Set();   // tarjetas con los ajustes desplegados
 function pintarElementos() {
+  try { pintarZonasRevisar(); } catch (err) { if (!(err instanceof ReferenceError)) throw err; /* al cargar */ }
   $('listaElementos').innerHTML = elegidos.map((e, i) => `
     <div class="elemento${i === activo ? ' activo' : ''}${esDescargaId(e.id) ? ' descarga' : ''}" data-tarjeta="${i}">
       <div class="cab"><span>${esc(nombreElemento(e.id))}</span><button class="quitar" data-quitar="${i}" title="Quitar (Supr)" aria-label="Quitar ${esc(nombreElemento(e.id))}">×</button></div>
@@ -1000,7 +1005,7 @@ function diseno() {
     escaneo: escaneos.izq || escaneos.der ? { izq: escaneos.izq?.nombre ?? null, der: escaneos.der?.nombre ?? null } : null,
     // lo corregido a mano en cada escaneo (2026-12-22)
     escaneoAjuste: (e => (e.izq || e.der ? e : null))({ izq: correccionDe('izq'), der: correccionDe('der') }),
-    orden: ordenActual,
+    orden: ordenActual, indicadaPor,
     // forma de la muestra (si se usa): contorno como pie izquierdo, en mm, talón en y = 0
     contorno: contornoActual,
     // archivo de la muestra elegida (2026-12-02): con varias muestras en la carpeta, cada diseño recuerda la suya
@@ -1146,6 +1151,7 @@ function colorAjuste(dz) {
   const f = Math.min(dz / AJUSTE_MAX, 1); return PASOS_AJUSTE[1].map((c, k) => c + f * (PASOS_AJUSTE[2][k] - c));
 }
 let modoMapa = null;   // null, 'alturas' o 'ajuste'
+const modoMapaVista = () => modoMapa;
 
 // Lámina para ver el diseño (Base y Diseño, como LutraCAD, 2026-11-17): la misma cara de arriba y la de abajo
 // paralela, casi sin espesor. 2026-11-19, con la captura de LutraCAD de Ernesto: una superficie (blanca arriba,
@@ -1198,7 +1204,41 @@ function lamina(g) {
 }
 // Malla para el visor: cara de arriba, cara de abajo y pared, con normales suaves en cada cara y canto marcado.
 // `al` = escaneo alineado con este pie (para el mapa de ajuste).
-function malla(g, ox, al) {
+// ficha = { el(ref), zona(i) } → [r, g, b]: colores de la ficha del médico, sin mapa ni lo elegido (28/12/2026)
+function malla(g, ox, al, ficha = null) { const m = mallaLisa(g, ox, al, ficha); return g.huecos?.length ? perforar(m, g, ox) : m; }
+// 3/4 con huecos de lado a lado (30/12, motor/texturas.js): se cortan aquí, con todos sus colores, y se les pone pared.
+// base = la cara de abajo que sale aparte cuando hay un dibujo o texto (mallaBase)
+function perforar(m, g, ox, base = null) {
+  const H = huecosDe(g); if (!H.length) return m;
+  const campo = campoHuecos(H), n = base ? base.x.length : g.ns * g.nr, nv = m.pos.length / 3, dos = !base && !g.svg?.length, T = [], otros = [];
+  for (let k = 0; k < m.idx.length; k += 3) { const [a, b, c] = [m.idx[k], m.idx[k + 1], m.idx[k + 2]]; if (a < n && b < n && c < n) T.push(a, b, c); else if (!(a < 2 * n && b < 2 * n && c < 2 * n)) otros.push(a, b, c); }
+  const c = cortar(base ? base.x : g.x, base ? base.y : g.y, T, campo, { paso: 0.3, borde: BORDE_HUECO }), E = c.total - n, muros = base ? 0 : c.pared.length / 2;
+  const total = nv + E * (dos ? 2 : 1) + 4 * muros, R = {}, zt = c.extender(base ? base.zt : g.z), zb = c.extender(base ? base.zb : g.zb);
+  redondear(c, zt, zb);
+  const arriba = q => (q < n ? q : nv + q - n), abajo = q => (q < n ? n + q : nv + E + q - n);
+  for (const [k, A] of Object.entries(m)) {
+    if (k === 'idx') continue; const t = A.length / nv, B = R[k] = new Float32Array(total * t); B.set(A);
+    B.set(c.extender(A, t).subarray(n * t), nv * t); if (dos) B.set(c.extender(A.subarray(n * t, 2 * n * t), t).subarray(n * t), (nv + E) * t);
+  }
+  const idx = [], { pos, nor } = R;
+  for (let q = 0; q < c.total; q++) { if (c.s[q] <= -BORDE_HUECO) continue; if (!base) pos[3 * arriba(q) + 2] = zt[q]; else pos[3 * arriba(q) + 2] = zb[q]; if (dos) pos[3 * abajo(q) + 2] = zb[q]; }
+  // el borde redondeado del hueco se ve redondo: ahí la normal sale de los triángulos ya cortados
+  const suma = new Float32Array(3 * total), cara = (a, b, d) => {
+    idx.push(a, b, d); const [A, B, D] = [3 * a, 3 * b, 3 * d], ux = pos[B] - pos[A], uy = pos[B + 1] - pos[A + 1], uz = pos[B + 2] - pos[A + 2], vx = pos[D] - pos[A], vy = pos[D + 1] - pos[A + 1], vz = pos[D + 2] - pos[A + 2];
+    const X = uy * vz - uz * vy, Y = uz * vx - ux * vz, Z = ux * vy - uy * vx; for (const o of [A, B, D]) { suma[o] += X; suma[o + 1] += Y; suma[o + 2] += Z; }
+  };
+  for (let k = 0; k < c.cara.length; k += 3) { const [a, b, d] = [c.cara[k], c.cara[k + 1], c.cara[k + 2]]; cara(arriba(a), arriba(b), arriba(d)); if (dos) cara(abajo(a), abajo(b), abajo(d)); }
+  for (let q = 0; q < c.total; q++) { if (c.s[q] <= -BORDE_HUECO) continue; for (const v of dos ? [arriba(q), abajo(q)] : [arriba(q)]) { const o = 3 * v, l = Math.hypot(suma[o], suma[o + 1], suma[o + 2]); if (l > 0) for (let i = 0; i < 3; i++) nor[o + i] = suma[o + i] / l; } }
+  for (let i = 0; i < muros; i++) {
+    const a = c.pared[2 * i], b = c.pared[2 * i + 1], v = nv + E * (dos ? 2 : 1) + 4 * i, X = c.x[b] - c.x[a], Y = c.y[b] - c.y[a], l = Math.hypot(X, Y) || 1;
+    [[a, zt], [b, zt], [b, zb], [a, zb]].forEach(([q, z], k) => { pos.set([c.x[q] + ox, c.y[q], z[q]], 3 * (v + k)); nor.set([Y / l, -X / l, 0], 3 * (v + k)); for (const [A, t] of [[R.col, 3], [R.col2, 3], [R.marca, 1]]) if (A) for (let j = 0; j < t; j++) A[(v + k) * t + j] = A[arriba(q) * t + j]; });
+    idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+  }
+  for (const q of otros) idx.push(q);
+  R.idx = Uint32Array.from(idx); return R;
+}
+function mallaLisa(g, ox, al, ficha = null) {
+  const modoMapa = ficha ? null : modoMapaVista();
   const { ns, nr, x, y, z, zb } = g, n = ns * nr, base = 2 * n, nv = 2 * n + 2 * ns;
   const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3);
   for (let q = 0; q < n; q++) {
@@ -1249,9 +1289,9 @@ function malla(g, ox, al) {
   if (g.lamina) for (let q = n; q < nv; q++) col.set(COLOR_LAMINA, 3 * q);
   // en Imprimir y Exportar la plantilla es un solo cuerpo, como LutraCAD (Ernesto, 2026-11-19): elementos y descargas ya
   // son parte del sólido y se ven del mismo color que la plantilla
-  let unCuerpo = false; try { unCuerpo = fijoModulo(); } catch { /* al cargar, antes de que existan los módulos */ }
+  let unCuerpo = false; if (!ficha) try { unCuerpo = fijoModulo(); } catch { /* al cargar, antes de que existan los módulos */ }
   // el botón "Elementos" de abajo del 3D (diseno.js, Ernesto 2026-12-16) los oculta: la plantilla queda de un color
-  if (!modoMapa && g.p.elementos?.length && !unCuerpo && window.plantillasVerElementos !== false) {
+  if (!modoMapa && g.p.elementos?.length && !unCuerpo && (ficha || window.plantillasVerElementos !== false)) {
     // en cada punto, el elemento que más sube
     const quien = new Int16Array(n).fill(-1);
     for (let q = 0; q < n; q++) {
@@ -1263,13 +1303,15 @@ function malla(g, ox, al) {
         // cuña interna que se mete en el arco (2026-11-25, Ernesto: "arriba se debe ver como antes"): se pinta su forma
         // completa, no lo que queda sumado después de meterse en el arco
         const u = el.forma?.llenar ? Math.max(ELEM_BORDE, 0.15 * (el.altura || 0)) : ELEM_BORDE, a = (g.dibujos?.[k] ?? g.aportes[k])[q];
-        if (a / u > mejor / umbral) { mejor = a; umbral = u; quien[q] = k; }
+        // en la ficha las descargas van encima: una cuña más alta las tapaba (28/12)
+        const encima = ficha && el.forma?.descarga && a > u, debajo = ficha && quien[q] >= 0 && g.p.elementos[quien[q]].forma?.descarga && mejor > umbral;
+        if (!debajo && (encima || a / u > mejor / umbral)) { mejor = a; umbral = u; quien[q] = k; }
       });
       marca[q] = mejor / (2 * umbral);
     }
     // descargas en naranja (hunden), elementos en turquesa (suben); el elegido en verde y su par en rojo
     // color propio del elemento (16/12, Ernesto: solo estético): se ve cuando no está elegido
-    const colorDe = k => (g.p.elementos[k].ref !== activo ? (colorPropio(elegidos[g.p.elementos[k].ref])
+    const colorDe = k => ficha ? ficha.el(g.p.elementos[k].ref) : (g.p.elementos[k].ref !== activo ? (colorPropio(elegidos[g.p.elementos[k].ref])
         ?? (g.p.elementos[k].forma?.descarga ? COLOR_DESCARGA : COLOR_ELEMENTO))
       : g.p.lado === activoPie ? COLOR_ELEGIDO : COLOR_PAR);
     for (let q = 0; q < n; q++) if (quien[q] >= 0) col2.set(colorDe(quien[q]), 3 * q);
@@ -1288,7 +1330,7 @@ function malla(g, ox, al) {
   if (!modoMapa && !unCuerpo && g.distZonas?.length) {
     g.distZonas.forEach((dz, k) => {
       const zn = g.p.zonas?.[k]; if (!zn) return;
-      const color = zn.i === zonaElegida && enLamina() ? COLOR_ELEGIDO : zn.tipo === 'relleno' ? COLOR_RELLENO : COLOR_DESCARGA;
+      const color = ficha ? ficha.zona(zn.i) : zn.i === zonaElegida && enLamina() ? COLOR_ELEGIDO : zn.tipo === 'relleno' ? COLOR_RELLENO : COLOR_DESCARGA;
       const pone = (v, q) => { col2.set(color, 3 * v); marca[v] = Math.min(Math.max(0.5 + dz[q] * 0.5, 0), 1); };
       for (let q = 0; q < n; q++) if (dz[q] > -3 && (dz[q] > 0 || marca[q] < 0.5)) pone(q, q);
       for (let i = 0; i < ns; i++) if (dz[i * nr] > -3) { pone(base + i, i * nr); pone(base + ns + i, i * nr); }
@@ -1409,7 +1451,7 @@ function valoresFuera() {
     }
   }
   // correcciones (auditoría 2026-11-18: antes aceptaban 999 mm de arco medial sin avisar)
-  for (const [id, nombre] of [['corrArcoIzq', 'Arco medial izq'], ['corrArcoDer', 'Arco medial der'], ['corrApiceIzq', 'Mover ápice izq'], ['corrApiceDer', 'Mover ápice der'], ['alzaIzq', 'Alza izq'], ['alzaDer', 'Alza der']]) {
+  for (const [id, nombre] of [['corrArcoIzq', 'Subir o bajar el arco izq'], ['corrArcoDer', 'Subir o bajar el arco der'], ['corrApiceIzq', 'Mover sali izq'], ['corrApiceDer', 'Mover sali der'], ['alzaIzq', 'Alza izq'], ['alzaDer', 'Alza der']]) {
     const el = $(id); if (!el) continue;
     const v = el.value === '' ? 0 : parseFloat(el.value), lo = parseFloat(el.min), hi = parseFloat(el.max);
     if (!Number.isFinite(v) || v < lo || v > hi) fuera.push(`${nombre} (${String(lo).replace('.', ',')} a ${String(hi).replace('.', ',')})`);
@@ -1418,10 +1460,11 @@ function valoresFuera() {
 }
 let ultimoAncho = null;   // anchos de la última plantilla generada: para pasar lo escrito a la escala sin acumular
 function actualizar() {
+  adaptarFascitis();
   const d = diseno(), dd = { ...d, ...d.der };
   const fuera = valoresFuera();
   // tipo de alza (16/12, Ernesto): solo se muestra si algún pie lleva alza; con 0 y 0 no tiene sentido
-  { const hay = (num('alzaIzq') || 0) > 0 || (num('alzaDer') || 0) > 0; $('filaAlzaTipo').hidden = $('notaAlza').hidden = !hay; }
+  { const hay = (num('alzaIzq') || 0) > 0 || (num('alzaDer') || 0) > 0; if (!hay) $('alzaTipo').value = 'talon'; const talon = $('alzaTipo').value === 'talon'; $('filaAlzaTipo').hidden = !hay || talon; $('notaAlza').hidden = !hay || !talon; }
   if (fuera.length) { estado.textContent = 'Revise: ' + fuera.join(', '); estado.title = estado.textContent; return; }
   estado.title = '';
   const t0 = performance.now();
@@ -1436,7 +1479,7 @@ function actualizar() {
   if ($('anchoAuto').checked) $('ancho').value = (r.h.ancho * d.largo / r.h.largo).toFixed(1);
   // G-code de la fresadora solo para EVA (sin acabado de resina: base plana)
   { const eva = !producto().acabado; $('exportarGcode').hidden = !eva; $('enviarCola').hidden = !eva; $('exportarCinta').hidden = eva; $('exportarCintaPrueba').hidden = eva;
-    $('enviarColaImpresion').hidden = eva; $('ajustesCinta').hidden = eva; pintarModuloProduccion(); }
+    $('enviarColaImpresion').hidden = eva; pintarModuloProduccion(); }
   // arco pedido más bajo de lo que da la horma sin su capa de arco (2026-11-19): se avisa al lado del alto de arco
   { const min = r.izq.p.arcoMin, av = $('avisoArcoSube'), sube = min != null && d.arco != null && min > d.arco + 0.05;
     av.hidden = !sube; if (sube) av.textContent = `Con esta horma y copa ${String(d.copa).replace('.', ',')} el arco no baja de ${f1(min)} mm: queda sin subida propia del arco.`; }
@@ -1515,7 +1558,9 @@ function actualizar() {
     } catch (err) { if (!(err instanceof ReferenceError)) throw err; /* al cargar, antes de la lista de máquinas */ }
   }
   if (!d.paciente) avisos.push('Falta el nombre del paciente (se usa en el nombre de los archivos).');
-  { const n = d.elementos.filter(e => e.revisar).length; if (n) avisos.push(`${n} ${n === 1 ? 'elemento' : 'elementos'} de la indicación del doctor sin revisar la ubicación (no se exporta hasta revisarlos).`); }
+  { const n = d.elementos.filter(e => e.revisar).length + d.zonas.filter((z, k) => z.revisar && !(z.fascitis && d.zonas.findIndex(q => q.fascitis && q.revisar && q.pie === z.pie) < k)).length; if (n) avisos.push(`${n} ${n === 1 ? 'elemento' : 'elementos'} de la indicación del doctor sin revisar la ubicación (no se exporta hasta revisarlos).`); }
+  // lo que pidió el doctor de la plantilla y ya no es así (28/12): cambiar la horma o el tipo de diseño pone otra copa
+  try { avisos.push(...distintoDeLoPedido(d)); } catch (err) { if (!(err instanceof ReferenceError)) throw err; /* al cargar */ }
   try {
     for (const [i, b] of dibujosBase.entries()) { const t = new Set(['izq', 'der'].flatMap(p => { const w = r[p].svg ? avisosDibujo(b, i, p) : []; return w; })); for (const a of t) avisos.push(`${b.nombre} (base): ${a}`); }
     pintarDibujos();
@@ -1765,7 +1810,7 @@ function pintarPropuestaArco() {
   const mm = v => (Math.round(v * 2) / 2).toString().replace('.', ','), sg = v => (v > 0 ? '+' : '') + Math.round(v);
   const filas = ['izq', 'der'].filter(l => r[l]).map(l => {
     const x = r[l], baja = x.alto < x.inicio.alto - 0.25;
-    return `<p><b>${l === 'izq' ? 'Izquierdo' : 'Derecho'}:</b> alto ${mm(x.alto)} mm (ahora ${mm(x.inicio.alto)}), ápice ${sg(x.apice)} mm (ahora ${sg(x.inicio.apice)}).<br>` +
+    return `<p><b>${l === 'izq' ? 'Izquierdo' : 'Derecho'}:</b> alto ${mm(x.alto)} mm (ahora ${mm(x.inicio.alto)}), sali ${sg(x.apice)} mm (ahora ${sg(x.inicio.apice)}).<br>` +
       `Diferencia con el pie en el arco: ${f1(x.antes.rms)} → <b>${f1(x.rms)} mm</b>.` +
       (baja ? '<br><span class="pa-aviso">Propone un arco más bajo que el de ahora: si el escaneo es con carga, el pie está aplastado.</span>' : '') + '</p>';
   });
@@ -1791,7 +1836,7 @@ function usarPropuestaArco() {
   if (r.izq) $('corrApiceIzq').value = r.izq.apice;
   if (r.der) $('corrApiceDer').value = r.der.apice;
   propuestaArco = null; pintarPropuestaArco();
-  mensaje('Arco del escaneo puesto en "Alto de arco" y "Mover ápice" (se puede deshacer con Ctrl+Z).');
+  mensaje('Arco del escaneo puesto en "Alto de arco" y "Mover sali" (se puede deshacer con Ctrl+Z).');
   pedir();
 }
 $('proponerArco').addEventListener('click', () => {
@@ -2019,7 +2064,7 @@ async function abrirCarpeta(archivos) {
   // con indicación: si el diseño todavía no tiene elementos, se ofrece aplicarla (si ya tiene, se avisa nomás)
   if (indicacion) {
     if (!elegidos.length) await probarIndicacion(indicacion);
-    else mensaje(partes.join(' · ') + `. Hay una indicación del doctor (${indicacion.name}); el diseño ya tiene elementos: para usarla, ábrala con "Abrir receta…".`, true);
+    else mensaje(partes.join(' · ') + `. Hay una indicación del doctor (${indicacion.name}); el diseño ya tiene elementos: para usarla, ábrala con "Abrir diseño o indicación…".`, true);
   }
 }
 // ---- Carpeta del paciente recordada por proyecto (Ernesto, 2026-11-19: al cerrar o recargar y volver a abrir el
@@ -2129,10 +2174,12 @@ function usarContornoMuestra(silencio) {
   if (!silencio) mensaje(`Plantilla con la forma de la muestra: largo ${f1(largo)} mm, ancho ${f1(ancho)} mm. La copa, el arco y el antepié son los del producto.`);
   pedir();
 }
+// los diseños de antes del 28/12 guardaron "línea de corte editada"
+function nombreContorno(c) { return String(c.archivo ?? '').replace('línea de corte editada', 'contorno editado'); }
 function pintarContorno() {
   $('estadoContorno').hidden = !contornoActual && !alturaBordeActual;
-  $('nombreContorno').textContent = [contornoActual && contornoActual.archivo +
-    ({ fiel: ' (fiel al trazo)', prolijo: ' (borde prolijo)', muy: ' (borde muy prolijo)' }[contornoActual.borde] ?? ''),
+  $('nombreContorno').textContent = [contornoActual && nombreContorno(contornoActual) +
+    ({ fiel: ' (tal cual)', prolijo: ' (borde limpio)', muy: ' (borde muy limpio)' }[contornoActual.borde] ?? ''),
     alturaBordeActual && 'altura del borde editada'].filter(Boolean).join(' + ');
 }
 $('contornoMuestra').addEventListener('click', () => usarContornoMuestra(false));
@@ -2769,7 +2816,7 @@ function empezarCorte() {
          perfil: pf, perfil0: copiaPerfil(pf), bordes: null };
   lc.p0 = { izq: lc.p.izq.map(q => [...q]), der: lc.p.der.map(q => [...q]) };
   visor.vista('arriba'); pintarCorte(); visor.pedir();
-  mensaje('Editar línea de corte: en la vista Arriba se cambia el contorno; en las vistas Izquierda o Derecha se sube o baja el borde (el arco por el costado). Confirmar la guarda; Cancelar la deja como estaba.');
+  mensaje('Editar el contorno: en la vista Arriba se cambia la forma; en las vistas Izquierda o Derecha se sube o baja el borde (el arco por el costado). Confirmar lo guarda; Cancelar lo deja como estaba.');
 }
 // borde de cada pie a la vista y del lado que mira a la cámara, tal como está la plantilla ahora (se guarda una vez
 // por vista: la plantilla no se rehace mientras se edita)
@@ -2844,7 +2891,7 @@ function terminarCorte(guardar) {
   const cambioCont = ['izq', 'der'].some(k => lc.p[k].length !== p0[k].length || lc.p[k].some((q, i) => Math.hypot(q[0] - p0[k][i][0], q[1] - p0[k][i][1]) > 0.01));
   const cambioPerfil = ['izq', 'der'].some(k => ['interno', 'externo'].some(l => pf[k][l].some((v, j) => Math.abs(v - lc.perfil0[k][l][j]) > 0.005)));
   lc = null; pintarCorte(); visor?.pedir();
-  if (!guardar || (!cambioCont && !cambioPerfil)) { if (guardar) mensaje('La línea de corte no cambió.'); return; }
+  if (!guardar || (!cambioCont && !cambioPerfil)) { if (guardar) mensaje('El contorno no cambió.'); return; }
   if (cambioPerfil) {
     // se guarda redondeado a 0,01 mm; un lado sin cambios no se guarda
     const lado = a => (a.some(v => Math.abs(v) > 0.005) ? Array.from(a, v => Math.round(v * 100) / 100) : undefined);
@@ -2862,13 +2909,13 @@ function terminarCorte(guardar) {
   const puntos = normal(izq), puntosDer = normal(der);
   // si los dos pies quedaron iguales, una sola línea
   const iguales = puntos.every((p, i) => Math.hypot(p[0] - puntosDer[i][0], p[1] - puntosDer[i][1]) < 0.3);
-  const antes = contornoActual?.archivo && !/línea de corte editada/.test(contornoActual.archivo) ? contornoActual.archivo + ', ' : '';
-  contornoActual = { archivo: antes + 'línea de corte editada', borde: 'editada', puntos, ...(iguales ? {} : { puntosDer }) };
+  const antes = contornoActual?.archivo && !/línea de corte editada|contorno editado/.test(contornoActual.archivo) ? contornoActual.archivo + ', ' : '';
+  contornoActual = { archivo: antes + 'contorno editado', borde: 'editada', puntos, ...(iguales ? {} : { puntosDer }) };
   const h = hormaDe(hormaId(), contornoActual), largo = Math.round(h.largo * 10) / 10, ancho = Math.round(h.ancho * 10) / 10;
   if (Math.abs(largo - num('largo')) > 0.3) { $('largo').value = largo; $('talla').value = tallaDeLargo(largo); pintarNotaLargo(); }
   escalaTalon = null; talonPedido = null; $('anchoTalonAuto').checked = true; $('anchoAuto').checked = false; $('ancho').value = ancho;
   pintarContorno(); pedir();
-  mensaje(`Línea de corte guardada: largo ${f1(largo)} mm, ancho ${f1(ancho)} mm. Se deshace con Ctrl+Z o con "Volver a la forma de la horma".`);
+  mensaje(`Contorno guardado: largo ${f1(largo)} mm, ancho ${f1(ancho)} mm. Se deshace con Ctrl+Z o con "Volver a la forma de la horma".`);
 }
 // pie izquierdo (mm) ↔ visor; el derecho es el espejo
 const corteAMundo = (v, [x, y]) => [(v.pie === 'der' ? -x : x) + v.ox, y, 0];
@@ -2955,7 +3002,7 @@ function cerrarTrazo() {
   const P = lc.p[tr.v.pie], n = P.length, fin = tr.pts[tr.pts.length - 1];
   let i1 = 0, d1 = Infinity;
   P.forEach((p, i) => { const d = Math.hypot(p[0] - fin[0], p[1] - fin[1]); if (d < d1) { d1 = d; i1 = i; } });
-  if (tr.pts.length < 3 || d1 > 12 || i1 === tr.i0) { mensaje('El trazo tiene que empezar y terminar sobre la línea de corte.', false); visor.pedir(); return; }
+  if (tr.pts.length < 3 || d1 > 12 || i1 === tr.i0) { mensaje('El trazo tiene que empezar y terminar sobre el contorno.', false); visor.pedir(); return; }
   const tramo = (a, b) => { const r = []; for (let i = a; i !== b; i = (i + 1) % n) r.push(P[i]); r.push(P[b]); return r; };
   const A = tramo(tr.i0, i1), B = tramo(i1, tr.i0), M = tr.pts[Math.floor(tr.pts.length / 2)];
   const cerca = arco => Math.min(...arco.map(p => Math.hypot(p[0] - M[0], p[1] - M[1])));
@@ -3132,7 +3179,7 @@ $('corteReflejar').addEventListener('click', () => {
   // lo editado en esta sesión en el pie de origen pasa al otro (lo que cada pie ya tenía guardado se respeta)
   for (const l of ['interno', 'externo']) lc.perfil[a][l] = Float64Array.from(lc.perfil[de][l], (v, j) => lc.perfil0[a][l][j] + v - lc.perfil0[de][l][j]);
   lc.mov = null; if (lc.modo === 'caja') armarCajas(); pintarCorte(); visor?.pedir();
-  mensaje(`Línea de corte del pie ${de === 'izq' ? 'izquierdo' : 'derecho'} reflejada en el ${a === 'izq' ? 'izquierdo' : 'derecho'}.`);
+  mensaje(`Contorno del pie ${de === 'izq' ? 'izquierdo' : 'derecho'} reflejado en el ${a === 'izq' ? 'izquierdo' : 'derecho'}.`);
 });
 $('lienzo').addEventListener('pointermove', e => {
   if (!lc || e.buttons) return;
@@ -3223,7 +3270,7 @@ function pintarPanelElemento() {
     $('peCajaPaso').disabled = !cajaEl.hist.length;
   }
   pintarCuentaCaja();
-  $('peCaja').textContent = e.caja?.[activoPie] ? 'Caja: editar la forma (cambiada)' : 'Caja: editar la forma';
+  $('peCaja').textContent = e.caja?.[activoPie] ? 'Deformar (cambiado)' : 'Deformar';
   const p = activoPie, def = catalogo.find(x => x.id === e.id);
   $('peNombre').textContent = def?.nombre ?? e.id;
   // en una descarga el número es la profundidad
@@ -3503,8 +3550,8 @@ function pintarPanelPlantilla() {
   $('ppReflejar').textContent = `Reflejar en la ${nombrePie(a)}`;
   $('ppReflejar').title = `La plantilla ${nombrePie(a)} queda igual a la ${nombrePie(de)}, en espejo`;
   $('ppNota').textContent = $('ppConElementos').checked
-    ? `La ${nombrePie(a)} queda igual a la ${nombrePie(de)}, en espejo: alturas, correcciones, línea de corte, altura del borde, elementos y zonas. El contacto total sigue el escaneo de cada pie. Se deshace con Ctrl+Z.`
-    : `Reflejar copia a la ${nombrePie(a)} solo la plantilla: alturas, correcciones, línea de corte y altura del borde. Los elementos y zonas no cambian. Se deshace con Ctrl+Z.`;
+    ? `La ${nombrePie(a)} queda igual a la ${nombrePie(de)}, en espejo: alturas, correcciones, contorno, altura del borde, elementos y zonas. El contacto total sigue el escaneo de cada pie. Se deshace con Ctrl+Z.`
+    : `Reflejar copia a la ${nombrePie(a)} solo la plantilla: alturas, correcciones, contorno y altura del borde. Los elementos y zonas no cambian. Se deshace con Ctrl+Z.`;
 }
 $('ppConElementos').addEventListener('change', pintarPanelPlantilla);
 
@@ -3619,13 +3666,27 @@ function elegirZona(k) {
   if (k >= 0 && activo >= 0) { activo = -1; refrescarPosiciones(); }
   pintarPanelZona(); pedir();
 }
+// Descarga de apófisis que vino de la indicación (28/12): se confirma su lugar igual que los elementos
+function pintarZonasRevisar() {
+  let c = $('zonasRevisar'); if (!c) { c = document.createElement('div'); c.id = 'zonasRevisar'; $('listaElementos').after(c);
+    c.addEventListener('click', ev => {
+      const { verZona, zonaRevisada } = ev.target.closest('button')?.dataset ?? {};
+      if (verZona != null) elegirZona(+verZona);
+      if (zonaRevisada != null && zonas[+zonaRevisada]) { const z = zonas[+zonaRevisada];
+        for (const q of z.fascitis ? zonas.filter(q => q.fascitis && q.pie === z.pie) : [z]) delete q.revisar;   // la de fascitis son varias piezas: se confirman juntas
+        pintarZonasRevisar(); pedir(); }
+    }); }
+  c.innerHTML = zonas.map((z, k) => (z.revisar && !(z.fascitis && zonas.findIndex(q => q.fascitis && q.revisar && q.pie === z.pie) < k) ? `<div class="elemento descarga"><div class="cab"><span>${z.fascitis ? 'Descarga de fascitis plantar' : 'Descarga de apófisis'} · ${nombrePie(z.pie)}</span></div>
+    <div class="por-revisar">De la indicación: revise su ubicación (arrástrela en el 3D) <button data-ver-zona="${k}">Mostrar</button> <button data-zona-revisada="${k}">Ubicación revisada</button></div></div>` : '')).join('');
+}
 function pintarPanelZona() {
+  pintarZonasRevisar();
   const z = zonas[zonaElegida];
   let si; try { si = !!z && !fijoModulo() && !lc; } catch (err) { if (err instanceof ReferenceError) return; throw err; }
   $('panelZona').hidden = !si; if (!si) return;
   const relleno = z.tipo === 'relleno';
   const apo = !!z.apofisis;
-  $('pzNombre').textContent = `${relleno ? 'Prótesis' : apo ? 'Descarga de apófisis' : 'Descarga hueca'} · ${nombrePie(z.pie)}`;
+  $('pzNombre').textContent = `${relleno ? 'Prótesis' : apo ? 'Descarga de apófisis' : z.fascitis ? 'Descarga de fascitis' : 'Descarga hueca'} · ${nombrePie(z.pie)}`;
   $('pzTipos').hidden = $('pzForma').hidden = $('pzFilaGiro').hidden = $('pzRedibujar').hidden = apo;
   $('pzEtqBorde').textContent = apo ? 'Subida a la copa' : 'Borde suave';
   document.querySelectorAll('[data-tipo-zona]').forEach(b => b.classList.toggle('activo', b.dataset.tipoZona === z.tipo));
@@ -3720,7 +3781,7 @@ function agarrarZona(px, py) {
       z.puntos = inicio.map((q, i) => (punto < 0 || i === punto ? [r1(q[0] + dx), r1(q[1] + dy)] : q));
       visor.pedir();
     },
-    soltar(movio) { document.querySelector('.visor').classList.remove('moviendo'); if (movio) pedir(); },
+    soltar(movio) { document.querySelector('.visor').classList.remove('moviendo'); if (movio) { delete z.revisar; pintarZonasRevisar(); pedir(); } },   // moverla a mano = ubicación revisada
   };
 }
 // el contorno: a medio dibujar (rojo, con sus puntos y el tramo hasta el ratón) y el de la zona elegida (verde)
@@ -3817,6 +3878,45 @@ async function agregarDibujo(a) {
     mensaje('Dibujo puesto en el talón de los dos pies. Arrástrelo para moverlo (con Ctrl se gira) y elija cómo queda en su panel.');
   } catch (e) { mensaje('No se agregó el dibujo: ' + e.message, false); }
 }
+// ---- Texto en el talón (Ernesto, 2026-12-30, como la Motion con "BAROFLEX MOTION"): se escribe y queda como un dibujo más
+// (mismas formas, se mueve y se gira igual). Se lee con el talón arriba, como en la pieza real. b.texto = lo escrito.
+// La letra se guarda como imagen, así sale igual en las PC que no tengan esa fuente. k = cuánto se achicó para entrar.
+function tintaDeTexto(texto) {
+  const lineas = texto.split('\n').map(l => l.trim()); while (lineas.length && !lineas.at(-1)) lineas.pop(); while (lineas.length && !lineas[0]) lineas.shift();
+  if (!lineas.length) return null;
+  const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true }), fuente = px => `bold ${px}px Arial, Helvetica, sans-serif`, esp = px => { try { x.letterSpacing = px * 0.05 + 'px'; } catch { /* navegador viejo: letras un poco más juntas */ } };
+  let px = 120; x.font = fuente(px); esp(px); const mx = Math.max(...lineas.map(l => x.measureText(l).width)); px = Math.max(12, Math.floor(px * Math.min(1, 1100 / mx, 9 / lineas.length)));
+  x.font = fuente(px); esp(px); const W = Math.ceil(Math.max(...lineas.map(l => x.measureText(l).width))) + px, H = Math.ceil(px * 1.35 * lineas.length + px);
+  c.width = W; c.height = H; x.font = fuente(px); esp(px); x.textAlign = 'center'; x.textBaseline = 'middle'; lineas.forEach((l, i) => x.fillText(l, W / 2, px * (1.175 + 1.35 * i)));
+  const d = x.getImageData(0, 0, W, H).data; let a = W, b = -1, e = H, f = -1;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (d[4 * (j * W + i) + 3] > 100) { a = Math.min(a, i); b = Math.max(b, i); e = Math.min(e, j); f = Math.max(f, j); }
+  if (b < 0) return null;
+  a = Math.max(a - 1, 0); e = Math.max(e - 1, 0); b = Math.min(b + 1, W - 1); f = Math.min(f + 1, H - 1);
+  const w = b - a + 1, h = f - e + 1, t = new Uint8Array(w * h); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) t[j * w + i] = d[4 * ((j + e) * W + a + i) + 3];
+  return { W: w, H: h, tinta: comprimirTinta(t), px };
+}
+const nombreTexto = t => 'Texto ' + t.replace(/\s+/g, ' ').trim().slice(0, 50);
+// ancho que apoya plano en el piso a esa altura del talón, en los dos pies (mm)
+function anchoPlano(y) {
+  return Math.min(...['izq', 'der'].map(p => { const g = actual[p]; let a = Infinity, b = -Infinity; for (let q = 0; q < g.z.length; q++) if (Math.abs(g.y[q] - y) < 3 && g.zb[q] < 0.05) { a = Math.min(a, g.x[q]); b = Math.max(b, g.x[q]); } return b > a ? b - a : 0; }));
+}
+function agregarTexto() {
+  if (!actual?.izq || !actual?.der) return;
+  if (dibujosBase.length >= 6) { mensaje('Ya hay 6 dibujos o textos en la base: quite uno antes de agregar otro.', false); return; }
+  const texto = materialDiseno === 'motion' ? 'BAROFLEX\nMOTION' : 'BAROFLEX', { px, ...t } = tintaDeTexto(texto), lugar = pie => ({ ...lugarDibujo('talon', pie), giro: 180 }), plano = anchoPlano(lugar('izq').y);
+  dibujosBase.push({ nombre: nombreTexto(texto), texto, ...t, ...DIBUJO_NUEVO, forma: 'grabado', ancho: Math.max(15, Math.round(Math.min(32, plano > 15 ? plano * 0.85 : 32))), igual: true, pies: { izq: lugar('izq'), der: lugar('der') } });
+  elegirDibujo({ i: dibujosBase.length - 1, pie: pies === 'der' ? 'der' : 'izq' }); visor?.vista('abajo');
+  $('pdTexto').focus(); $('pdTexto').select();
+  mensaje('Texto puesto en el talón de los dos pies. Escríbalo en su panel; se arrastra para moverlo.');
+}
+document.querySelectorAll('[data-texto-talon]').forEach(b => b.addEventListener('click', agregarTexto));
+// al cambiar lo escrito la letra sigue del mismo tamaño: cambia el ancho
+$('pdTexto').addEventListener('input', () => {
+  const b = dibujosBase[dibElegido?.i], v = $('pdTexto').value.slice(0, 80); if (!b || b.texto == null) return;
+  const n = tintaDeTexto(v), antes = tintaDeTexto(b.texto); if (!n) return;   // vacío: queda el último hasta que se escriba
+  const mm = b.ancho / b.W * (antes?.px ?? n.px);
+  conDibujo(d => { d.texto = v; d.nombre = nombreTexto(v); d.W = n.W; d.H = n.H; d.tinta = n.tinta; d.ancho = Math.min(Math.max(Math.round(mm * n.W / n.px * 10) / 10, 3), 250); });
+});
 function elegirDibujo(e) {
   dibElegido = e;
   if (e) { if (zonaElegida >= 0) elegirZona(-1); if (activo >= 0) { activo = -1; refrescarPosiciones(); } if (plantillaElegida) { plantillaElegida = null; pintarPanelPlantilla(); } }
@@ -3827,6 +3927,7 @@ function pintarDibujos() {
   const b = dibujosBase[dibElegido?.i]; let si; try { si = !!b && !fijoModulo() && !lc; } catch (err) { if (err instanceof ReferenceError) return; throw err; }
   $('panelDibujo').hidden = !si; if (!si) return;
   const p = b.pies[dibElegido.pie], otro = dibElegido.pie === 'izq' ? 'der' : 'izq', poner = (id, v) => { if (document.activeElement !== $(id)) $(id).value = v; };
+  $('pdFilaTexto').hidden = b.texto == null; if (b.texto != null) poner('pdTexto', b.texto);
   $('pdNombre').textContent = `${b.nombre} · ${nombrePie(dibElegido.pie)}`;
   document.querySelectorAll('[data-forma-dibujo]').forEach(x => { x.classList.toggle('activo', x.dataset.formaDibujo === b.forma); x.setAttribute('aria-pressed', x.dataset.formaDibujo === b.forma); });
   $('pdAyuda').textContent = AYUDA_FORMA[b.forma]; $('pdEtqProf').textContent = b.forma === 'relieve' ? 'Altura' : 'Profundidad';
@@ -3853,7 +3954,7 @@ $('listaDibujos').addEventListener('click', e => { const b = e.target.closest('[
 const conDibujo = f => { const b = dibujosBase[dibElegido?.i]; if (!b) return; f(b, b.pies[dibElegido.pie], dibElegido.pie === 'izq' ? 'der' : 'izq'); pintarDibujos(); pedir(); };
 const seguirOtro = (b, p, otro) => { if (b.igual && b.pies[otro]) b.pies[otro] = enEspejo(p); };
 document.querySelectorAll('[data-forma-dibujo]').forEach(x => x.addEventListener('click', () => conDibujo(b => { b.forma = DIBUJO_NUEVO.forma = x.dataset.formaDibujo; })));
-document.querySelectorAll('[data-lugar-dibujo]').forEach(x => x.addEventListener('click', () => conDibujo((b, p, otro) => { b.pies[dibElegido.pie] = lugarDibujo(x.dataset.lugarDibujo, dibElegido.pie); seguirOtro(b, b.pies[dibElegido.pie], otro); })));
+document.querySelectorAll('[data-lugar-dibujo]').forEach(x => x.addEventListener('click', () => conDibujo((b, p, otro) => { b.pies[dibElegido.pie] = { ...lugarDibujo(x.dataset.lugarDibujo, dibElegido.pie), ...(b.texto != null && x.dataset.lugarDibujo !== 'medio' ? { giro: 180 } : {}) }; seguirOtro(b, b.pies[dibElegido.pie], otro); })));
 for (const [id, k, min, max] of [['pdAncho', 'ancho', 3, 250], ['pdProf', 'prof', 0.1, 5]])
   $(id).addEventListener('input', () => { const v = parseFloat($(id).value); if (Number.isFinite(v)) conDibujo(b => { b[k] = Math.min(Math.max(v, min), max); }); });
 $('pdGiro').addEventListener('input', () => { const v = parseFloat($('pdGiro').value); if (Number.isFinite(v)) conDibujo((b, p, otro) => { p.giro = Math.min(Math.max(v, -180), 180); seguirOtro(b, p, otro); }); });
@@ -3910,7 +4011,7 @@ function mallaBase(g, ox) {
   // lo hundido (o lo que sobresale) un poco más oscuro, para que se lea; el de dos colores, con su color
   const tono = g.svg.map(s => s.forma === 'colores' ? colorPropio(s) ?? [0, 0.27, 0.67] : COLOR_PLANTILLA.map(c => c * 0.8));
   for (let q = 0; q < n; q++) { col.set(COLOR_PLANTILLA, 3 * q); col2.set(tono[Math.max(b.quien[q], 0)], 3 * q); marca[q] = Math.min(Math.max(b.marca[q] + 0.5, 0), 1); }
-  return { pos, nor, idx, col, col2, marca };
+  const m = { pos, nor, idx, col, col2, marca }; return g.huecos?.length ? perforar(m, g, ox, b) : m;
 }
 // ---- Escaneo y muestra: correr y girar con el ratón (Ernesto, 2026-11-19, como "Girar" de LutraCAD) ----
 // Clic en el escaneo lo elige (se pinta verde) y aparece su panel: Mover o Girar, y arrastrar sobre él lo corre o lo
@@ -4173,7 +4274,7 @@ function reflejarPlantilla(de, conElementos = false) {
   pintarElementos(); pedir();
   mensaje(conElementos
     ? `Plantilla ${nombrePie(de)} reflejada en la ${nombrePie(a)}, con sus elementos y zonas. Se deshace con Ctrl+Z.`
-    : `Plantilla ${nombrePie(de)} reflejada en la ${nombrePie(a)} (alturas, correcciones, línea de corte y altura del borde; los elementos no cambian). Se deshace con Ctrl+Z.`);
+    : `Plantilla ${nombrePie(de)} reflejada en la ${nombrePie(a)} (alturas, correcciones, contorno y altura del borde; los elementos no cambian). Se deshace con Ctrl+Z.`);
 }
 $('ppReflejar').addEventListener('click', () => { if (plantillaElegida) reflejarPlantilla(plantillaElegida, $('ppConElementos').checked); });
 $('ppCorte').addEventListener('click', () => { if (!lc) empezarCorte(); });
@@ -4289,7 +4390,7 @@ let inicio = null;   // pantalla de inicio y carpeta de trabajo (inicio.js); se 
 // deja la pantalla sin paciente: sin escaneo, muestra, contorno, elementos ni orden
 function limpiarPaciente() {
   escaneos.izq = null; escaneos.der = null; contornoActual = null; alturaBordeActual = null; pintarContorno();
-  elegidos = []; activo = -1; abiertos.clear(); ordenActual = null; pintarOrden(); pintarElementos();
+  elegidos = []; activo = -1; abiertos.clear(); ordenActual = null; indicadaPor = ''; pintarOrden(); pintarElementos();
   muestra = null; muestrasCarpeta = []; muestrasNoLeidas = []; muestraPedida = null; ladoPedido = null; $('datosMuestra').hidden = true; pintarListaMuestras();
   pintarEscaneo(); document.querySelector('[data-herr=ajuste]').hidden = true;
   // contacto total apagado en cada paciente nuevo (Ernesto, 2026-12-11: "mejor que no se prenda por defecto"); se
@@ -4333,8 +4434,78 @@ function hayFueraDeRango() {
   }
   // elementos de la indicación del doctor sin revisar (2026-11-24): no se exporta hasta confirmar su ubicación
   const sinRevisar = elegidos.filter(e => e.revisar).map(e => nombreElemento(e.id));
+  sinRevisar.push(...zonas.filter(z => z.revisar).map(z => `Descarga de apófisis (${nombrePie(z.pie)})`));
   if (sinRevisar.length) f.push(`la ubicación de ${sinRevisar.join(', ')} (vino de la indicación: arrástrelo o use "Ubicación revisada")`);
   if (f.length) mensaje("No se exportó: revise " + f.join(", ") + ".", false); return f.length > 0; }
+// ¿El diseño tiene lo que pide la ficha anagráfica? (Ernesto, 30/12/2026). Se valida con excepciones antes de exportar
+// el STL, generar un G-code o mandar a una cola: si algo no coincide (o no se pudo comprobar) se le muestra al diseñador
+// la ventana "Revise antes de exportar" y elige si sigue igual (p. ej. el doctor cambió la indicación por teléfono) o vuelve a corregir. Lo que
+// aceptó queda anotado en la orden del diseño y no se vuelve a preguntar mientras las diferencias sean las mismas.
+function disenoParaValidar(d) {
+  const t = d.medidaDesde === 'guia' && d.talla != null ? CUADROS[d.cuadro]?.tallas.find(x => String(x.talla) === String(d.talla)) : null;
+  return { elementos: d.elementos, zonas: d.zonas, material: selectorDelMetodo().value, tresCuartos: !!d.tresCuartos,
+           tallaEU: t?.eu != null ? String(t.eu) : null, nombreElemento, nombreMaterial,
+           existeMaterial: id => esMaterial34(id) || maquinas.materiales.some(m => m.id === id) || maquinas.resinas.some(m => m.id === id) };
+}
+async function indicacionCumplida() {
+  const pide = ordenActual?.pide; if (!pide) return true;
+  let error = null;
+  try { validarIndicacion(pide, disenoParaValidar(actual.d)); }
+  catch (e) { error = e instanceof ErrorIndicacion ? e : new ErrorIndicacion([`No se pudo comprobar el diseño contra la indicación (${e?.message || e})`]); }
+  if (!error) { if (ordenActual.aceptado) { delete ordenActual.aceptado; } return true; }
+  const firma = error.diferencias.join(' | ');
+  if (ordenActual.aceptado?.firma === firma) return true;
+  const r = await ventanaIndicacion(error.filas);
+  if (r !== 'exportar') {
+    mensaje('No se exportó: el diseño no coincide con la indicación del doctor: ' + error.diferencias.join('; ') + '.', false);
+    if (r && typeof r === 'object') irADiferencia(r);
+    return false;
+  }
+  ordenActual.aceptado = { firma, cuando: new Date().toISOString() };
+  return true;
+}
+// Ventana "Revise antes de exportar" (maqueta B elegida por Ernesto, 30/12): lo que pide el doctor (verde) al lado de lo
+// que tiene el diseño (rojo), "Ir" en cada fila, "Volver a corregir" y "Exportar igual". Devuelve 'exportar', null
+// (volver) o el destino de la fila ({ tipo, … }) si tocó "Ir".
+function ventanaIndicacion(filas) {
+  let dlg = $('ventanaIndicacion');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'ventanaIndicacion'; dlg.className = 'ventana-indicacion'; document.body.append(dlg); }
+  const de = ordenActual?.indicacion ? ` · ${esc(ordenActual.indicacion)}` : '';
+  dlg.innerHTML = `<div class="vi-cab"><h3>Revise antes de exportar</h3><p>Lo que pide la ficha anagráfica y lo que tiene el diseño${de}</p></div>
+    <div class="vi-cuerpo"><table><thead><tr><th>Qué</th><th>Pide el doctor</th><th>Tiene el diseño</th><th></th></tr></thead><tbody>
+    ${filas.map((f, i) => `<tr><td>${esc(f.que)}</td><td class="vi-pide">${esc(f.pide)}</td><td class="vi-tiene">${esc(f.tiene)}</td><td>${f.ir ? `<button type="button" data-vi-ir="${i}">Ir</button>` : ''}</td></tr>`).join('')}
+    </tbody></table><p class="vi-nota">Puede exportar igual si el doctor aprobó el cambio: queda anotado en el diseño.</p></div>
+    <div class="vi-pie"><button type="button" data-vi="volver">Volver a corregir</button><button type="button" data-vi="exportar" class="vi-igual">Exportar igual</button></div>`;
+  return new Promise(ok => {
+    dlg.onclick = ev => {
+      const ir = ev.target.closest('[data-vi-ir]'), b = ev.target.closest('[data-vi]');
+      if (ir) { dlg.close(); ok(filas[+ir.dataset.viIr].ir); return; }
+      if (b) { dlg.close(); ok(b.dataset.vi === 'exportar' ? 'exportar' : null); return; }
+      if (ev.target === dlg) { dlg.close(); ok(null); }
+    };
+    dlg.oncancel = () => ok(null);
+    dlg.showModal();
+    dlg.querySelector('[data-vi="volver"]').focus();
+  });
+}
+// "Ir": muestra el submódulo donde se corrige esa fila (app/diseno.js → plantillasMostrar) y elige el elemento o la descarga
+function irADiferencia(ir) {
+  try {
+    let el = null;
+    if (ir.tipo === 'elemento') {
+      const k = elegidos.findIndex(e => e.id === ir.id);
+      if (k >= 0) { activo = k; activoPie = 'izq'; abiertos.add(k); pintarElementos(); refrescarPosiciones(); el = document.querySelector(`[data-tarjeta="${k}"]`); }
+      el ??= $('listaElementos');
+    } else if (ir.tipo === 'zona') {
+      const k = zonas.findIndex(z => z.pie === ir.pie && z[ir.zona]);
+      if (k >= 0) elegirZona(k);
+      el = $('zonasRevisar') ?? $('listaElementos');
+    } else if (ir.tipo === 'material') el = $('materialPlantilla');
+    else if (ir.tipo === 'largo') el = $('tresCuartosActivo');
+    else if (ir.tipo === 'talla') el = $('talla');
+    if (el && !window.plantillasMostrar?.(el)) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  } catch (e) { console.warn('No se pudo ir a la diferencia:', e); }
+}
 const dondeSeGuarda = () => inicio?.carpetaProyecto() ?? '';
 
 // Carpeta elegida por el diseñador para el STL y el G-code (Ernesto, 2026-11-19), además de la copia en la carpeta
@@ -4354,7 +4525,7 @@ async function escribirEnCarpeta(dir, nombre, cuerpo) {
 }
 
 $('exportar').addEventListener('click', async () => {
-  if (!actual || hayFueraDeRango()) return;
+  if (!actual || hayFueraDeRango() || !(await indicacionCumplida())) return;
   try {
     const destino = await pedirCarpetaDestino();
     if (destino === false) { mensaje('No se exportó: no se eligió la carpeta.', false); return; }
@@ -4377,8 +4548,8 @@ $('exportar').addEventListener('click', async () => {
     await inicio.exportado(archivos);
     const acortado = archivos[0] !== `${base} izq.stl` ? ' (en la carpeta del diseño el nombre se acortó: la ruta completa pasaba el límite de Windows)' : '';
     mensaje(destino
-      ? `Guardados en la carpeta "${destino.name}": "${base} izq.stl" y "${base} der.stl". Copia y receta en ${dondeSeGuarda()}${acortado}.${nota}`
-      : `Guardados en ${dondeSeGuarda()}: "${archivos[0]}", "${archivos[1]}" y la receta${acortado}.${nota}`);
+      ? `Guardados en la carpeta "${destino.name}": "${base} izq.stl" y "${base} der.stl". Copia y archivo del diseño en ${dondeSeGuarda()}${acortado}.${nota}`
+      : `Guardados en ${dondeSeGuarda()}: "${archivos[0]}", "${archivos[1]}" y el archivo del diseño${acortado}.${nota}`);
     marcarExportado();
   } catch (e) { mensaje('No se guardó: ' + e.message, false); }
 });
@@ -4403,16 +4574,16 @@ function pintarMaquinasDiseno() {
     s.value = [...s.options].some(o => o.value === antes) ? antes : MATERIALES_34[0].id; }
   const m = mesaElegida(), p = impresoraElegida(), n = v => String(v).replace('.', ',');
   $('notaMesa').textContent = `Bloque ${m.largo} × ${m.ancho} mm · fresa de punta redonda ${n(m.diametro)} mm a ${m.husillo.toLocaleString('es')} rpm · filas cada ${n(m.pasoY)} mm. Cero en el centro del bloque y Z 0 sobre la mesa. Se cambia en Fresado → Ajustes; el G-code se genera en 4. Exportar.`;
-  // 2026-12-04: los avances del material están en beta y no se usan; se muestran los de la mesa
-  { const t = materialElegido(); $('notaMaterial').textContent = `Shore ${t.shore}${t.notas ? ' · ' + t.notas : ''}. Va en el nombre del archivo. Avances (de la mesa): acabado F${m.fAcabado ?? 6600}, contorneado F${m.fContorno ?? 1800} mm/min; los del material están en beta y por ahora no se usan.`; }
+  // los avances son los de la mesa (Ajustes de la fresadora); el material no tiene avances propios (2026-12-28)
+  { const t = materialElegido(); $('notaMaterial').textContent = `Shore ${t.shore}${t.notas ? ' · ' + t.notas : ''}. Va en el nombre del archivo. Avances (de la mesa): acabado F${m.fAcabado ?? 6600}, contorneado F${m.fContorno ?? 1800} mm/min; se cambian en los Ajustes de la fresadora.`; }
   $('notaImpresora').textContent = `Área ${p.x} × ${p.y} × ${p.z} mm${p.notas ? ' · ' + p.notas : ''}. Se cambia en Impresión → Bambu Lab H2D → Ajustes.`;
   pintarMaterialPlantilla();
-  { const c = cintaElegida(); $('notaCinta').textContent = `BETA · cabezal a ${c.angulo}°, ${c.temp} °C, flujo ${c.flujo} %, capas de ${n((c.paso * Math.sin(c.angulo * Math.PI / 180)).toFixed(2))} mm, ${c.paredes} paredes, relleno ${c.relleno} %. El G-code se genera en 4. Exportar; el perfil se cambia en Impresión → Cinta PodoTec3D → Ajustes.`; }
+  { const c = cintaElegida(); $('notaCinta').textContent = `BETA · cabezal a ${c.angulo}°, ${c.temp} °C, flujo ${c.flujo} %, capas de ${n((c.paso * Math.sin(c.angulo * Math.PI / 180)).toFixed(2))} mm, ${c.paredes} paredes, relleno ${c.relleno} % (flujo ${c.flujoRelleno ?? 60} %). El G-code se genera en 4. Exportar; el perfil se cambia en Impresión → Cinta PodoTec3D → Ajustes.`; }
 }
 const cintaElegida = () => maquinas.cintas.find(m => m.id === $('cintaElegida').value) ?? maquinas.cintas[0];
 $('cintaElegida').addEventListener('change', () => { delete $('cintaElegida').dataset.pedida; pintarMaquinasDiseno(); pedir(); });
 // al llegar o cambiar las máquinas de la carpeta, los ajustes de la cinta de 4. Exportar vuelven a los del perfil
-function aplicarMaquinas(datos) { maquinas = listaMaquinas(datos); pintarMaquinasDiseno(); ponerAjustesCinta(true); pedir(); }
+function aplicarMaquinas(datos) { maquinas = listaMaquinas(datos); pintarMaquinasDiseno(); pedir(); }
 $('mesaElegida').addEventListener('change', () => {
   delete $('mesaElegida').dataset.pedida;
   $('altoBloque').value = mesaElegida().alto;   // el alto por defecto de esa mesa (se puede cambiar)
@@ -4478,7 +4649,7 @@ $('materialPlantilla').addEventListener('change', () => {
 });
 pintarMaquinasDiseno();
 $('exportarGcode').addEventListener('click', async () => {
-  if (!actual || hayFueraDeRango()) return;
+  if (!actual || hayFueraDeRango() || !(await indicacionCumplida())) return;
   try {
     // auditoría 2026-11-18: vacío o con letras ya no se toma 26 por su cuenta; se pide el alto real del bloque
     const alto = parseFloat($('altoBloque').value), base = nombreBase(actual.d, { material: false });
@@ -4503,7 +4674,7 @@ $('exportarGcode').addEventListener('click', async () => {
 // Prueba chica (2026-11-23, Ernesto): solo los primeros 40 mm de cinta = la punta del pie derecho, para la primera
 // impresión con el laminador propio (unos minutos), antes de una plantilla entera.
 async function exportarCinta(prueba) {
-  if (!actual || hayFueraDeRango()) return;
+  if (!actual || hayFueraDeRango() || !(await indicacionCumplida())) return;
   try {
     const destino = await pedirCarpetaDestino();
     if (destino === false) { mensaje('No se generó el G-code de la cinta: no se eligió la carpeta.', false); return; }
@@ -4511,7 +4682,7 @@ async function exportarCinta(prueba) {
     mensaje('Laminando para la impresora de cinta (beta)… puede tardar unos segundos.');
     await new Promise(r => setTimeout(r, 30));
     const { gcodeCinta } = await import('../motor/cinta.js');
-    const perfil = opcionesConAjustes(cintaElegida(), ajustesExportar());
+    const perfil = opcionesConAjustes(cintaElegida(), ajustesDeCinta(cintaElegida()));
     const r = prueba ? gcodeCinta([{ g: actual.der, nombre: base + ' derecho (prueba 40 mm)' }], { ...perfil, hastaMm: 40 })
       : gcodeCinta([{ g: actual.der, nombre: base + ' derecho' }, { g: actual.izq, nombre: base + ' izquierdo' }], perfil);
     if (r.avisos.length) { mensaje('No se generó el G-code de la cinta: ' + r.avisos.join(' '), false); return; }
@@ -4521,21 +4692,7 @@ async function exportarCinta(prueba) {
     mensaje(`BETA — guardado "${nombre}" en ${destino ? `la carpeta "${destino.name}" (y copia en ${dondeSeGuarda()})` : dondeSeGuarda()}: ${r.numCapas} capas, ≈ ${h} h ${min} min, ${(r.filamento / 1000).toFixed(1).replace('.', ',')} m de filamento (≈ ${Math.round(r.gramos)} g) con "${cintaElegida().nombre}". Antes de imprimir: revíselo (vista previa de la impresora o de ideaMaker) y la primera vez imprima una pieza chica, mirando la máquina.`);
   } catch (e) { mensaje('No se generó el G-code de la cinta: ' + e.message, false); }
 }
-// ajustes de esta impresión (2026-11-24): los seis del bloque "Ajustes de impresión (cinta)" de 4. Exportar; salen
-// del perfil de la impresora de cinta elegida y se vuelven a poner al cambiarla (no se guardan con el diseño)
-const AJ_CAMPOS = { vel: 'ajVel', temp: 'ajTemp', flujo: 'ajFlujo', relleno: 'ajRelleno', paredes: 'ajParedes' };
-$('ajTipo').innerHTML = TIPOS_RELLENO.map(([v, t]) => `<option value="${v}">${t}</option>`).join('');
-let ajustesDeCintaId = null;
-function ponerAjustesCinta(forzar) {
-  const c = cintaElegida(); if (!forzar && ajustesDeCintaId === c.id) return;
-  ajustesDeCintaId = c.id; const a = ajustesDeCinta(c);
-  for (const [k, id] of Object.entries(AJ_CAMPOS)) $(id).value = a[k];
-  $('ajTipo').value = a.tipo;
-}
-const ajustesExportar = () => { ponerAjustesCinta(false); return { ...Object.fromEntries(Object.entries(AJ_CAMPOS).map(([k, id]) => [k, parseFloat($(id).value)])), tipo: $('ajTipo').value }; };
-$('ajPerfil').addEventListener('click', ev => { ev.preventDefault(); ponerAjustesCinta(true); });
-$('cintaElegida').addEventListener('change', () => ponerAjustesCinta(false));
-ponerAjustesCinta(true);
+// 2026-12-29 (Ernesto): los ajustes de la cinta ya no están en 4. Exportar; se cambian en la cola (Inicio → Impresión).
 $('exportarCinta').addEventListener('click', () => exportarCinta(false));
 $('exportarCintaPrueba').addEventListener('click', () => exportarCinta(true));
 
@@ -4543,9 +4700,9 @@ $('exportarCintaPrueba').addEventListener('click', () => exportarCinta(true));
 // Se guarda la forma de las dos plantillas tal como están (la misma que usaría el G-code del par), el paciente, la talla
 // y el material EVA elegido. En Inicio → Fresado se juntan varias en un taco.
 const aB64 = a => { const b = new Uint8Array(new Float32Array(a).buffer); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
-const formaCola = g => ({ ns: g.ns, nr: g.nr, x: aB64(g.x), y: aB64(g.y), z: aB64(g.z), zb: aB64(g.zb), svg: svgACola(g) });
+const formaCola = g => ({ ns: g.ns, nr: g.nr, x: aB64(g.x), y: aB64(g.y), z: aB64(g.z), zb: aB64(g.zb), svg: svgACola(g), huecos: huecosACola(g) });
 $('enviarCola').addEventListener('click', async () => {
-  if (!actual || hayFueraDeRango()) return;
+  if (!actual || hayFueraDeRango() || !(await indicacionCumplida())) return;
   try {
     const d = actual.d, mat = materialElegido();
     const r = await inicio.enviarACola({ paciente: d.paciente || 'sin nombre', talla: tallaCorta(d), largo: actual.m.largo,
@@ -4557,9 +4714,10 @@ $('enviarCola').addEventListener('click', async () => {
 // Igual que la de fresado, con el material de resina elegido en 3. Imprimir. En Inicio → Impresión se juntan varias
 // en la impresora de cinta.
 $('enviarColaImpresion').addEventListener('click', async () => {
-  if (!actual || hayFueraDeRango()) return;
+  if (!actual || hayFueraDeRango() || !(await indicacionCumplida())) return;
   try {
-    const d = actual.d, mat = maquinas.resinas.find(m => m.id === $('materialResina').value) ?? maquinas.resinas[0];
+    // 3/4 de Motion (2026-12-28): va con su material, no con la resina de la lista; así la Fuse la acomoda en horizontal
+    const d = actual.d, mat = selectorDelMetodo().value === 'motion' ? MATERIALES_34.find(m => m.id === 'motion') : maquinas.resinas.find(m => m.id === $('materialResina').value) ?? maquinas.resinas[0];
     // calzado (2026-12-16): va en el nombre del G-code junto al paciente y el material
     const r = await inicio.enviarAColaImpresion({ paciente: d.paciente || 'sin nombre', talla: tallaCorta(d), largo: actual.m.largo,
       calzado: inicio?.proyecto?.()?.datos?.tipoCalzado ?? '', material: { id: mat.id, nombre: mat.nombre }, izq: formaCola(actual.izq), der: formaCola(actual.der) });
@@ -4567,81 +4725,146 @@ $('enviarColaImpresion').addEventListener('click', async () => {
   } catch (e) { mensaje('No se envió a la cola de impresión: ' + e.message, false); }
 });
 
-// ---- Hoja del diseño ----
-// Página para imprimir o guardar en PDF: paciente, medidas, elementos por pie, avisos y tres vistas del 3D.
-// Se guarda en salida/ junto a los STL y se abre en otra pestaña.
-function hojaHTML() {
-  const d = actual.d, m = actual.m, prod = producto();
-  // valores distintos por pie: "izq / der"
-  const dd = { ...d, ...d.der }, mDer = actual.mDer ?? m;
-  const dosH = (f, k) => d.der && dd[k] !== d[k] ? `${f(d[k])} izq / ${f(dd[k])} der` : f(d[k]);
-  const dosM = (f, k) => d.der ? `${f(m[k])} izq / ${f(mDer[k])} der` : f(m[k]);
-  const volPar = volumen(solido(actual.izq)) + volumen(solido(actual.der));
-  const vistas = visor ? [['3D', visor.captura('3d')], ['Arriba', visor.captura('arriba')], ['Lado', visor.captura('lado')]] : [];
-  const fila = (a, b) => `<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`;
-  const ajustes = (e, p) => {
-    const t = [];
-    if (e.mov[p][0]) t.push(`${e.mov[p][0] > 0 ? '+' : ''}${fmtMov(e.mov[p][0])} mm a los dedos`);
-    if (e.mov[p][1]) t.push(`${e.mov[p][1] > 0 ? '+' : ''}${fmtMov(e.mov[p][1])} mm a interno`);
-    if (e.giro[p]) t.push(`giro ${e.giro[p]}°`);
-    if (e.tam[p][0] !== 100 || e.tam[p][1] !== 100) t.push(`tamaño ${e.tam[p][0]} × ${e.tam[p][1]} %`);
-    return t.join(', ') || 'en su lugar';
-  };
-  const elementos = d.elementos.length ? d.elementos.map(e => `<tr><td>${esc(nombreElemento(e.id))}</td><td>${f1(e.izq)} mm</td><td>${esc(ajustes(e, 'izq'))}</td><td>${f1(e.der)} mm</td><td>${esc(ajustes(e, 'der'))}</td></tr>`).join('')
-    : '<tr><td colspan="5">Sin elementos.</td></tr>';
-  const avisos = [...document.querySelectorAll('#avisos li')].map(li => li.textContent).filter(t => t !== 'Sin observaciones.');
-  const escTxt = d.escaneo ? [d.escaneo.izq, d.escaneo.der].filter(Boolean).join(', ') : 'sin escaneo';
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Hoja de diseño ${esc(d.paciente || '')}</title>
-<style>
-  body { font: 13px/1.45 system-ui, "Segoe UI", sans-serif; color: #1c2430; margin: 24px; background: #fff; }
-  h1 { font-size: 20px; margin: 0 0 2px; } .sub { color: #5d6878; margin-bottom: 14px; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-  table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #e3e7ec; vertical-align: top; }
-  th { color: #5d6878; font-weight: 600; width: 45%; } h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #5d6878; margin: 16px 0 6px; }
-  .vistas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
-  .vistas figure { margin: 0; border: 1px solid #e3e7ec; border-radius: 8px; background: #f3f5f8; }
-  .vistas img { width: 100%; display: block; } .vistas figcaption { padding: 4px 8px; color: #5d6878; }
-  .aviso { background: #fff6dc; border: 1px solid #e6c25a; border-radius: 6px; padding: 5px 8px; margin: 4px 0; }
-  .firma { margin-top: 28px; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; } .firma div { border-top: 1px solid #1c2430; padding-top: 4px; color: #5d6878; }
-  .imprimir { position: fixed; top: 14px; right: 14px; height: 34px; padding: 0 14px; border-radius: 6px; border: 0; background: #1d5fbf; color: #fff; font-weight: 600; cursor: pointer; }
-  @media print { .imprimir { display: none; } body { margin: 10mm; } }
-</style></head><body>
-<button class="imprimir" onclick="print()">Imprimir / guardar PDF</button>
-<h1>${esc(d.paciente || 'Paciente sin nombre')}</h1>
-<div class="sub">${esc(prod.nombre)} · ${new Date().toLocaleString('es-PE', { dateStyle: 'long', timeStyle: 'short' })}</div>
-<div class="grid">
-  <div><h2>Plantilla</h2><table>
-    ${fila('Talla', d.talla ? `${CUADROS[d.cuadro]?.tallas.find(t => t.talla === String(d.talla))?.corta ?? d.talla} (${d.largo} mm${d.margenPulido || d.margenLados || d.margenTalon ? `, más margen para pulir: ${f1(d.margenPulido || 0)} mm en la punta, ${f1(d.margenLados || 0)} mm a cada costado del antepié${d.margenTalon ? ` y ${f1(d.margenTalon)} mm en el retropié` : ''}` : ''})` : 'personalizada')}${fila('Largo', f1(m.largo) + ' mm')}${d.tresCuartos ? fila('Largo 3/4', `corte a ${f1(d.tresCuartos.externo * d.largo)} mm (externo) y ${f1(d.tresCuartos.interno * d.largo)} mm (interno) del talón · ${d.tresCuartos.forma === 'cascaron' ? `cascarón de ${f1(d.tresCuartos.espesor)} mm${d.tresCuartos.nervaduras ? ' con nervaduras' : ''} · ` : ''}${d.tresCuartos.corte === 'redondeado' ? 'corte redondeado · ' : ''}${d.tresCuartos.mezcla ? `frente delgado: ${f1(d.tresCuartos.mezcla)} mm hasta ${f1(d.tresCuartos.grosor)} mm` : 'sin frente delgado'}`) : ''}
-    ${fila('Ancho antepié', f1(m.anchoAntepie) + ' mm')}${fila('Ancho talón', f1(m.anchoTalon) + ' mm')}
-    ${fila('Copa del talón', dosH(f1, 'copa') + ' mm')}${fila('Espesor antepié', dosH(f2, 'antepie') + ' mm')}
-    ${fila('Arco', `${dosM(f1, 'arco')} mm a ${dosM(v => String(Math.round(v * 100)), 'arcoDesdeTalon')} % del talón`)}${fila('Canto del borde', dosH(f1, 'canto') + ' mm')}
-    ${(() => { const al = d.correcciones?.alza ?? [0, 0]; if (!(al[0] > 0 || al[1] > 0)) return '';
-      return fila('Alza', `${d.correcciones.alzaTipo === 'completa' ? 'completa' : 'de talón'}: izq ${f1(al[0])} mm · der ${f1(al[1])} mm`); })()}
-    ${fila('Material del par', f1(volPar) + ' cm³' + (prod.densidad ? ` · ${Math.round(volPar * prod.densidad)} g macizo` : ''))}${fila('Escaneo', escTxt)}${fila('Horma', hormaInfo[d.horma]?.nombre ?? hormaInfo[prod.horma]?.nombre ?? '')}${fila('Forma', d.contorno ? 'contorno de la muestra ' + d.contorno.archivo : 'la de la horma')}
-  </table></div>
-  <div><h2>Revisión</h2>${avisos.length ? avisos.map(a => `<div class="aviso">${esc(a)}</div>`).join('') : '<p>Sin observaciones.</p>'}</div>
-</div>
-<h2>Elementos</h2>
-<table><tr><th style="width:auto">Elemento</th><th style="width:auto">Izq</th><th style="width:auto">Ubicación izq</th><th style="width:auto">Der</th><th style="width:auto">Ubicación der</th></tr>${elementos}</table>
-<div class="vistas">${vistas.map(([t, u]) => `<figure><img src="${u}" alt="Vista ${t}"><figcaption>${t}</figcaption></figure>`).join('')}</div>
-<div class="firma"><div>Diseñó</div><div>Revisó</div></div>
-</body></html>`;
+// ---- Ficha para el paciente y su médico (Ernesto, 28/12/2026; antes "Hoja del diseño") ----
+// La arma app/ficha.js con el diseño abierto. Aquí se juntan los datos: cada elemento o descarga con un color y un número,
+// los mm que de verdad tiene en cada pie, y las vistas en 3D. Se guarda con los archivos del diseño y se abre en otra pestaña.
+const claseZona = z => (z.apofisis ? 'apofisis' : z.fascitis ? 'fascitis' : null);   // de estas ya se sabe qué son
+// filas de la ficha: { nombre, para, izq, der (mm, true = lleva sin medida, null = no lleva), color, n, el: [ref], zona: [i] }
+function filasFicha(d, r) {
+  // mm reales de cada zona: la misma plantilla con las zonas en 0 (misma malla, se compara punto a punto). Una descarga no
+  // llega a lo pedido si la plantilla es fina (queda 1 mm de espesor como mínimo)
+  const sin = d.zonas.length ? generarPies({ ...d, zonas: d.zonas.map(z => ({ ...z, altura: 0 })) }) : r, filas = [], visto = v => (v < 0.05 ? null : v);
+  const real = (pedido, medido) => visto(medido >= pedido - 0.3 ? pedido : medido);
+  // descargas de la biblioteca: contra la misma plantilla sin ellas (una cuña encima no las tapa)
+  const llena = d.elementos.some(e => esDescargaId(e.id)) ? generarPies({ ...d, elementos: d.elementos.map(e => (esDescargaId(e.id) ? { ...e, izq: 0, der: 0 } : e)), zonas: d.zonas.map(z => ({ ...z, altura: 0 })) }) : null;
+  const corta = (f, pie, pedido, mm) => { if (mm != null && mm !== true && mm < pedido - 0.05) (f.cortas ??= []).push(`${f.nombre} (${pie === 'izq' ? 'izq.' : 'der.'}): ${f1(mm)} mm en vez de ${f1(pedido)}`); };
+  d.elementos.forEach((e, ref) => {
+    const alto = pie => {
+      const g = sin[pie], k = g.p.elementos.findIndex(x => x.ref === ref); if (k < 0) return null;
+      const el = g.p.elementos[k], ap = g.aportes[k]; let max = 0, hondo = 0;
+      for (let q = 0; q < ap.length; q++) if (ap[q] > max) max = ap[q];
+      if (max < ELEM_BORDE) return null;   // quedó fuera de la plantilla (por ejemplo, adelante del corte de la 3/4)
+      if (!el.forma?.descarga) return real(el.altura, max);
+      for (let q = 0; q < ap.length; q++) if (ap[q] > 0.5 * max) hondo = Math.max(hondo, llena[pie].z[q] - g.z[q]);
+      return real(el.altura, hondo);
+    };
+    const izq = alto('izq'), der = alto('der'); if (izq == null && der == null) return;
+    filas.push({ ...textoFicha(e.id, nombreElemento(e.id)), izq, der, propio: /^#[0-9a-f]{6}$/i.test(e.color ?? '') ? e.color : null, el: [ref], zona: [] });
+    if (esDescargaId(e.id)) for (const p of ['izq', 'der']) corta(filas.at(-1), p, e[p], filas.at(-1)[p]);
+  });
+  const grupos = new Map();
+  d.zonas.forEach((z, i) => {
+    const g = r[z.pie], k = g.p.zonas.findIndex(x => x.i === i), dz = g.distZonas[k], g0 = sin[z.pie]; if (!dz) return;
+    let medido = 0; for (let q = 0; q < dz.length; q++) if (dz[q] > 0) medido = Math.max(medido, z.tipo === 'relleno' ? g.z[q] - g0.z[q] : g0.z[q] - g.z[q]);
+    const mm = claseZona(z) === 'apofisis' ? (medido > 0.05 ? true : null) : real(z.altura, medido); if (mm == null) return;
+    const clave = claseZona(z) ?? (z.sitio ? z.tipo + z.sitio.toLowerCase() : 'sin' + i);
+    let f = grupos.get(clave); if (!f) { f = { ...textoZona(z), izq: null, der: null, propio: null, el: [], zona: [] }; grupos.set(clave, f); filas.push(f); }
+    f[z.pie] = mm === true ? true : Math.max(f[z.pie] ?? 0, mm); f.zona.push(i); if (z.tipo !== 'relleno') corta(f, z.pie, z.altura, mm);
+  });
+  const libres = COLORES.filter(c => !filas.some(f => f.propio?.toLowerCase() === c));
+  let n = 0; filas.forEach((f, i) => { f.n = i + 1; f.color = f.propio ?? libres[n++ % libres.length]; });
+  return filas;
+}
+// las dos plantillas desde arriba, con cada fila en su color y dónde va su número
+function vistaFicha(d, r, filas) {
+  const deEl = new Map(filas.flatMap(f => f.el.map(k => [k, f]))), deZona = new Map(filas.flatMap(f => f.zona.map(k => [k, f]))), gris = COLOR_PLANTILLA;
+  const color = { el: ref => (deEl.has(ref) ? aRGB(deEl.get(ref).color) : gris), zona: i => (deZona.has(i) ? aRGB(deZona.get(i).color) : gris) };
+  const lista = [], puntos = [], sep = Math.max(medidas(r.izq).anchoAntepie, medidas(r.der).anchoAntepie) / 2 + 14, caja = [Infinity, Infinity, 0, -Infinity, -Infinity, 0];
+  for (const [pie, ox] of [['izq', -sep], ['der', sep]]) {
+    const g = r[pie], n = g.x.length, celdas = new Map();
+    lista.push(malla(g, ox, null, color), contornoPlantilla(g, ox));
+    for (let q = 0; q < n; q++) {
+      caja[0] = Math.min(caja[0], g.x[q] + ox); caja[3] = Math.max(caja[3], g.x[q] + ox); caja[1] = Math.min(caja[1], g.y[q]); caja[4] = Math.max(caja[4], g.y[q]); caja[5] = Math.max(caja[5], g.z[q]);
+      // de qué fila es este punto (como se pinta: la descarga dibujada encima; si no, el elemento que más sube)
+      let f = null, mejor = ELEM_BORDE;
+      g.p.elementos.forEach((e, k) => { const a = (g.dibujos?.[k] ?? g.aportes[k])[q]; if (a <= ELEM_BORDE || !deEl.has(e.ref)) return; const v = a + (e.forma?.descarga ? 100 : 0); if (v > mejor) { mejor = v; f = deEl.get(e.ref); } });
+      g.distZonas?.forEach((dz, k) => { if (dz[q] > 0 && deZona.has(g.p.zonas[k].i)) f = deZona.get(g.p.zonas[k].i); });
+      if (!f) continue;
+      // en cuadros de 3 mm, para que no pesen más los lugares donde la malla está más junta
+      if (!celdas.has(f)) celdas.set(f, new Map()); celdas.get(f).set(Math.round(g.x[q] / 3) + ',' + Math.round(g.y[q] / 3), [g.x[q], g.y[q], g.z[q]]);
+    }
+    for (const [f, m] of celdas) {
+      const P = [...m.values()], cx = P.reduce((s, p) => s + p[0], 0) / P.length, cy = P.reduce((s, p) => s + p[1], 0) / P.length;
+      const p = P.reduce((a, b) => (Math.hypot(b[0] - cx, b[1] - cy) < Math.hypot(a[0] - cx, a[1] - cy) ? b : a));   // el punto de la pieza más cerca de su centro
+      puntos.push({ n: f.n, color: f.color, p: [p[0] + ox, p[1], p[2]] });
+    }
+  }
+  const im = visor.imagen(lista, { giro: 0, elev: 90, caja, lado: 1900 });
+  return { vista: { src: im.src, prop: im.prop, marcas: puntos.map(({ p, ...m }) => ({ ...m, ...im.donde(p) })) }, color };
+}
+function perfilFicha(g, pie, color, copa, alza) {
+  const caja = [Infinity, Infinity, 0, -Infinity, -Infinity, 0]; for (let q = 0; q < g.x.length; q++) { caja[0] = Math.min(caja[0], g.x[q]); caja[3] = Math.max(caja[3], g.x[q]); caja[1] = Math.min(caja[1], g.y[q]); caja[4] = Math.max(caja[4], g.y[q]); caja[5] = Math.max(caja[5], g.z[q]); }
+  // visto por el lado del arco: el izquierdo desde +X, el derecho desde -X
+  const im = visor.imagen([malla(g, 0, null, color)], { giro: pie === 'izq' ? 90 : -90, elev: 0, caja, lado: 1900 }), m = medidas(g), y0 = caja[1], L = m.largo, tl = g.p.tresCuartos ? g.p.largo : L;
+  const top = (t, z) => { const s = im.donde([0, y0 + t * tl, z]); return { x: s.x, y: Math.min(Math.max(s.y, 0), 0.95) }; };
+  // el arco medido en la plantilla; si es el pedido (con su corrección) se escribe el pedido y no 20,1 por la malla
+  const pedido = (g.p.arco ?? 0) + (g.p.arcoMedial ?? 0), arco = m.arco - alza;
+  return { src: im.src, enArco: top(m.arcoDesdeTalon, m.arco), enCopa: top(0.08, copa + alza), arco: Math.abs(arco - pedido) <= 0.3 ? pedido : arco, copa };
+}
+let fuenteFicha = null;   // la letra va dentro del archivo: la ficha se puede mandar suelta
+async function leerFuenteFicha() {
+  try { fuenteFicha ??= await fetch('fuentes/archivo-latin.woff2').then(r => { if (!r.ok) throw 0; return r.blob(); }).then(b => new Promise((ok, mal) => { const l = new FileReader(); l.onload = () => ok(l.result.replace(/^data:[^;]*/, 'data:font/woff2')); l.onerror = mal; l.readAsDataURL(b); })); } catch { /* sale con la letra de Windows */ }
+  return fuenteFicha;
+}
+function datosFicha() {
+  const { d, izq, der } = actual, r = { izq, der }, dd = { ...d, ...d.der }, alza = d.correcciones?.alza ?? [0, 0], filas = filasFicha(d, r), { vista, color } = vistaFicha(d, r, filas);
+  const perfiles = { izq: perfilFicha(izq, 'izq', color, d.copa, alza[0]), der: perfilFicha(der, 'der', color, dd.copa, alza[1]) }, mI = medidas(izq), mD = medidas(der), tc = d.tresCuartos;
+  const largoDer = der.p.largo ?? d.largo, eva = maquinas.materiales.some(m => m.id === d.material), cuna = d.elementos.some(e => /^cuna_.*(retropie|antisup)/.test(e.id));
+  return { paciente: d.paciente, fecha: new Date().toLocaleDateString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }), doctor: indicadaPor || ordenActual?.doctor || '',
+    plantilla: `${[eva && 'EVA', d.material && nombreMaterial(d.material)].filter(Boolean).join(' ') || 'A medida'}, ${tc ? '3/4' : 'largo completo'}`, calzado: inicio?.proyecto?.()?.datos?.tipoCalzado ?? '',
+    filas, vista, perfiles, fuente: fuenteFicha,
+    medidas: [['Altura del arco interno', alza.some(v => v > 0) ? 'sin el alza' : '', perfiles.izq.arco, perfiles.der.arco], ['Copa del talón', cuna ? 'altura del borde, sin la cuña' : 'altura del borde', d.copa, dd.copa],
+      ['Alza', 'compensación de altura', alza[0] > 0 ? alza[0] : null, alza[1] > 0 ? alza[1] : null], ['Espesor en el antepié', '', d.antepie, dd.antepie], ['Largo', tc ? 'plantilla 3/4' : '', tc ? mI.largo : d.largo, tc ? mD.largo : largoDer]] };
+}
+// Antes de abrirla se pregunta lo que el programa no sabe: quién la indicó y de qué es cada zona dibujada a mano. Lo
+// elegido queda en el diseño (z.sitio, indicadaPor).
+function preguntarFicha() {
+  const { d, izq, der } = actual, mias = d.zonas.map((z, i) => i).filter(i => !claseZona(d.zonas[i]));
+  let dlg = $('ventanaFicha'); if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'ventanaFicha'; dlg.className = 'ventana-par ventana-ficha'; document.body.append(dlg); }
+  const filas = mias.map((i, k) => ({ n: k + 1, color: COLORES[k % COLORES.length], el: [], zona: [i] })), dibujo = filas.length ? vistaArriba(vistaFicha(d, { izq, der }, filas).vista, 62) + '</div>' : '';
+  const opciones = z => { const l = SITIOS[z.tipo] ?? SITIOS.descarga, s = z.sitio ?? '', otra = s && !l.some(([k]) => k === s); return `<option value="">Elija…</option>${l.map(([k, t]) => `<option value="${k}"${k === s ? ' selected' : ''}>${esc(t)}</option>`).join('')}<option value="otra"${otra ? ' selected' : ''}>Otra (escribirla)</option>`; };
+  const propio = z => (z.sitio && !(SITIOS[z.tipo] ?? SITIOS.descarga).some(([k]) => k === z.sitio) ? z.sitio : '');
+  dlg.innerHTML = `<form method="dialog"><h3>Ficha para el paciente y su médico</h3>
+    <label class="vf-doctor">Indicada por <input id="vfDoctor" maxlength="60" autocomplete="off" placeholder="Nombre del doctor (si lo deja vacío, no sale)" value="${esc(indicadaPor || ordenActual?.doctor || '')}"></label>
+    ${filas.length ? `<p>¿De qué es cada zona que dibujó? El médico lo va a leer con ese nombre.</p><div class="vf-zonas">${dibujo}<div>${filas.map(f => { const i = f.zona[0], z = d.zonas[i]; return `<div class="vf-fila"><label for="vfz${i}"><b>${f.n}</b> ${z.tipo === 'relleno' ? 'Prótesis' : 'Descarga'}, pie ${z.pie === 'izq' ? 'izquierdo' : 'derecho'}</label><select id="vfz${i}" data-vfz="${i}" required>${opciones(z)}</select><input data-vfo="${i}" aria-label="Nombre de la zona ${f.n}" maxlength="40" placeholder="Escriba de qué zona es" value="${esc(propio(z))}"${propio(z) ? '' : ' hidden'}></div>`; }).join('')}</div></div>` : ''}
+    <div class="vf-pie"><button type="button" data-cancelar>Cancelar</button><button class="primario" value="ok">Ver la ficha</button></div></form>`;
+  const otra = s => { const o = dlg.querySelector(`[data-vfo="${s.dataset.vfz}"]`); o.hidden = s.value !== 'otra'; o.required = !o.hidden; }; dlg.querySelectorAll('[data-vfz]').forEach(otra);
+  return new Promise(ok => {
+    dlg.onchange = ev => {
+      const s = ev.target.closest('[data-vfz]'); if (!s) return; otra(s);
+      // la misma zona copiada en espejo al otro pie toma el mismo nombre, si todavía no tiene
+      const a = d.zonas[+s.dataset.vfz], [ax, ay] = centroZona(a);
+      if (s.value && s.value !== 'otra') for (const t of dlg.querySelectorAll('[data-vfz]')) { const b = d.zonas[+t.dataset.vfz]; if (t.value || b.pie === a.pie || b.tipo !== a.tipo) continue; const [bx, by] = centroZona(b); if (Math.hypot(ax + bx, ay - by) < 6) { t.value = s.value; otra(t); } }
+    };
+    dlg.querySelector('[data-cancelar]').onclick = () => { dlg.close(); ok(null); }; dlg.oncancel = () => ok(null);
+    // la pestaña se abre dentro del clic: si no, el navegador la bloquea
+    dlg.querySelector('form').onsubmit = ev => { ev.preventDefault(); const ventana = window.open('', '_blank');
+      const sitios = new Map([...dlg.querySelectorAll('[data-vfz]')].map(s => [+s.dataset.vfz, s.value === 'otra' ? dlg.querySelector(`[data-vfo="${s.dataset.vfz}"]`).value.trim() : s.value]));
+      const doctor = $('vfDoctor').value.trim(); dlg.close(); ok({ ventana, sitios, doctor }); };
+    dlg.showModal();
+  });
 }
 $('hojaDiseno').addEventListener('click', async () => {
   if (!actual || hayFueraDeRango()) return;
-  const ventana = window.open('', '_blank');   // se abre ya (dentro del clic) para que el navegador no la bloquee
+  let ventana = null;
   try {
-    const html = hojaHTML(), nombre = await guardar(`${nombreBase(actual.d)} hoja.html`, html);
+    if (!visor) throw new Error('este navegador no muestra el 3D');
+    leerFuenteFicha(); const q = await preguntarFicha(); if (!q) return; ventana = q.ventana;
+    for (const [i, s] of q.sitios) if (zonas[i]) { if (s) zonas[i].sitio = s; else delete zonas[i].sitio; }
+    indicadaPor = q.doctor; actualizar(); await leerFuenteFicha();
+    const datos = datosFicha(), html = fichaHTML(datos), cortas = datos.filas.flatMap(f => f.cortas ?? []), ojo = cortas.length ? ` Ojo, la plantilla es fina ahí y no deja hundir más: ${cortas.join('; ')}. La ficha dice lo real.` : '';
     if (ventana) { ventana.document.open(); ventana.document.write(html); ventana.document.close(); }
-    mensaje(`Hoja guardada en ${dondeSeGuarda()}: "${nombre}". En la pestaña nueva se imprime o se guarda en PDF.`);
-  } catch (e) { ventana?.close(); mensaje('No se guardó: ' + e.message, false); }
+    let nombre; try { nombre = await guardar(`${nombreBase(actual.d)} ficha.html`, html); }
+    catch (e) { mensaje(`${ventana ? 'La ficha se abrió en otra pestaña, pero no' : 'La ficha no'} quedó guardada: ${e.message}.${ojo}`, false); return; }
+    mensaje(`Ficha guardada en ${dondeSeGuarda()}: "${nombre}". ${ventana ? 'En la pestaña nueva se imprime o se guarda en PDF.' : 'El navegador no dejó abrir la pestaña: ábrala desde esa carpeta.'}${ojo}`, !ojo);
+  } catch (e) { ventana?.close(); mensaje('No se hizo la ficha: ' + e.message, false); }
 });
 
 $('guardarReceta').addEventListener('click', async () => {
   if (!actual || hayFueraDeRango()) return;
   try {
     const nombre = await guardar(`${nombreBase(actual.d)} receta.json`, JSON.stringify({ ...actual.d, fecha: new Date().toISOString() }, null, 2));
-    mensaje(`Receta guardada en ${dondeSeGuarda()}: "${nombre}".`);
+    mensaje(`Diseño guardado en ${dondeSeGuarda()}: "${nombre}".`);
   } catch (e) { mensaje('No se guardó: ' + e.message, false); }
 });
 
@@ -4658,9 +4881,9 @@ $('archivoReceta').addEventListener('change', async e => {
     const proy = inicio?.proyecto?.(), delPaciente = proy ? String($('paciente').value.trim() || proy.datos?.paciente || '').trim() : '';
     const otro = delPaciente && typeof r?.paciente === 'string' && r.paciente.trim() && r.paciente.trim() !== delPaciente ? r.paciente.trim() : null;
     const desconocidos = aplicarReceta(delPaciente && r && typeof r === 'object' && !Array.isArray(r) ? { ...r, paciente: delPaciente } : r);
-    mensaje(`Receta abierta: ${f.name}` + (otro ? ` (era de ${otro}; el diseño sigue siendo de ${delPaciente})` : '') + (desconocidos.length ? `. Elementos que no existen y se omitieron: ${desconocidos.join(', ')}` : '') +
+    mensaje(`Diseño abierto: ${f.name}` + (otro ? ` (era de ${otro}; el diseño sigue siendo de ${delPaciente})` : '') + (desconocidos.length ? `. Elementos que no existen y se omitieron: ${desconocidos.join(', ')}` : '') +
       (r.escaneo ? `. Escaneo usado: ${[r.escaneo.izq, r.escaneo.der].filter(Boolean).join(' y ')} (ábralo de la carpeta del paciente).` : ''), !desconocidos.length);
-  } catch (err) { mensaje('No se pudo abrir la receta: ' + err.message, false); }
+  } catch (err) { mensaje('No se pudo abrir el diseño: ' + err.message, false); }
   e.target.value = '';
 });
 
@@ -4686,14 +4909,16 @@ async function probarIndicacion(f) {
 }
 function elegirParIndicacion(ind, nombre) {
   if (!ind.pares.length) { mensaje(`${nombre}: la indicación no trae pares.`, false); return Promise.resolve(null); }
+  // Class y Glam los hace taller a mano (28/12): no se diseñan
+  if (ind.pares.every(esDeTaller)) { mensaje(`${nombre}: ${ind.pares.length === 1 ? `el par ${ind.pares[0].calzado} es de ${ind.pares[0].material}` : 'todos los pares son de Class o Glam'} y lo hace taller a mano; no hay nada que diseñar.`, false); return Promise.resolve(null); }
   if (ind.pares.length === 1) return Promise.resolve(ind.pares[0]);
   // varios pares: se elige cuál es este diseño (el que tenga el material del diseño va primero)
   let dlg = $('ventanaPar');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'ventanaPar'; dlg.className = 'ventana-par'; document.body.append(dlg); }
   const actualMat = materialDiseno || '';
-  const orden = [...ind.pares.keys()].sort((a, b) => (ind.pares[b].materialId === actualMat) - (ind.pares[a].materialId === actualMat));
+  const orden = [...ind.pares.keys()].sort((a, b) => esDeTaller(ind.pares[a]) - esDeTaller(ind.pares[b]) || (ind.pares[b].materialId === actualMat) - (ind.pares[a].materialId === actualMat));
   dlg.innerHTML = `<h3>¿Qué par es este diseño?</h3><p>La indicación de ${esc(ind.paciente || 'este paciente')} trae ${ind.pares.length} pares. Cada par es un diseño; elija el que está armando ahora.</p>
-    ${orden.map(i => { const p = ind.pares[i]; return `<button data-par="${i}"><b>Par ${i + 1} · ${esc(p.calzado || 'sin calzado')}</b><span>${esc(p.material || 'sin material')} · ${p.elementos.length ? p.elementos.map(e => `${esc(e.nombre)} ${String(e.altura).replace('.', ',')} mm (${esc(LADOS_IND[e.lado].toLowerCase())})`).join(', ') : 'sin elementos'}</span></button>`; }).join('')}
+    ${orden.map(i => { const p = ind.pares[i]; return `<button data-par="${i}"${esDeTaller(p) ? ' disabled style="opacity:.65;cursor:default"' : ''}><b>Par ${i + 1} · ${esc(p.calzado || 'sin calzado')}${esDeTaller(p) ? ' · lo hace taller a mano' : ''}</b><span>${esc(p.material || 'sin material')} · ${[...textoPlantilla(p.plantilla).map(([k, v]) => `${k.toLowerCase()} ${v}`), ...(p.elementos.length ? p.elementos.map(e => `${esc(e.nombre)} ${textoElemento(e)} (${esc(LADOS_IND[e.lado].toLowerCase())})`) : ['sin elementos'])].join(', ')}</span></button>`; }).join('')}
     <div class="ventana-par-pie"><button data-par="-1">Cancelar</button></div>`;
   return new Promise(ok => {
     dlg.onclick = ev => { const b = ev.target.closest('[data-par]'); if (!b) { if (ev.target === dlg) { dlg.close(); ok(null); } return; } dlg.close(); ok(+b.dataset.par < 0 ? null : ind.pares[+b.dataset.par]); };
@@ -4701,12 +4926,105 @@ function elegirParIndicacion(ind, nombre) {
     dlg.showModal();
   });
 }
+// Lo que el doctor pidió de la plantilla (28/12): alto de arco, copa y alza. Va después del material, que pone los
+// valores del tipo de diseño. Lo que no indicó queda como está.
+// Tipo de pie: pone el arco Neutro, Plano o Cavo del programa (el grado no tiene altura propia, solo se muestra); si es
+// distinto por pie, el alto de cada uno a mano. Si el doctor pidió un alto de arco en mm, ese manda sobre el tipo.
+const familiaPie = t => t.split('_')[0];
+function ponerPedido(q) {
+  if (!q) return;
+  if (q.tipoPie && !q.arco) {
+    const [i, d] = q.tipoPie.map(familiaPie);
+    if (TIPOS_ARCO[i] && TIPOS_ARCO[d]) {
+      $('tipoArco').value = i === d ? i : 'mano'; pintarTipoArco();
+      if (i !== d) { ponerSeparado('arco', true); $('arco').value = TIPOS_ARCO[i].altura; $('arcoDer').value = TIPOS_ARCO[d].altura; }
+    }
+  }
+  for (const k of ['arco', 'copa']) if (q[k]) {
+    if (k === 'arco') { $('tipoArco').value = 'mano'; pintarTipoArco(); }
+    ponerSeparado(k, q[k][0] !== q[k][1]); $(k).value = q[k][0]; $(k + 'Der').value = q[k][1];
+  }
+  if (q.alza) { $('alzaIzq').value = q.alza[0]; $('alzaDer').value = q.alza[1]; $('alzaTipo').value = 'talon'; }
+}
+// lo pedido que en el diseño ya no es así → avisos (el diseñador puede tener su motivo: no bloquea la exportación)
+function distintoDeLoPedido(d) {
+  const q = limpiarPlantilla(ordenActual?.pedido); if (!q) return [];
+  const de = { arco: [d.arco, d.der?.arco ?? d.arco], copa: [d.copa, d.der?.copa ?? d.copa], alza: d.correcciones.alza }, r = [], m = v => (v == null ? '–' : String(v).replace('.', ','));
+  for (const [k, t] of [['arco', 'alto de arco'], ['copa', 'copa'], ['alza', 'alza']])
+    if (q[k] && q[k].some((v, i) => v !== de[k][i])) r.push(`El doctor pidió ${t} izq. ${m(q[k][0])} · der. ${m(q[k][1])} mm y el diseño tiene ${m(de[k][0])} · ${m(de[k][1])}.`);
+  if (q.tipoPie && !q.arco && TIPOS_ARCO[d.tipoArco] && q.tipoPie.some(t => familiaPie(t) !== d.tipoArco)) r.push(`El doctor indicó ${textoPlantilla({ tipoPie: q.tipoPie }).map(([k, v]) => `${k.toLowerCase()} ${v}`).join(' · ')} y el diseño tiene el arco ${TIPOS_ARCO[d.tipoArco].nombre}.`);
+  { const t = q.talla && d.medidaDesde !== 'muestra' && todasTallas.find(x => String(x.eu) === q.talla);
+    if (t && Math.abs(t.largo - d.largo) > 0.3) r.push(`El doctor pidió talla EU ${m(q.talla)} (${t.largo} mm) y el diseño tiene ${m(d.largo)} mm de largo.`); }
+  if (q.copaNivel) r.push(`El doctor pidió copa ${q.copaNivel}, sin medida: el diseño tiene izq. ${m(de.copa[0])} · der. ${m(de.copa[1])} mm; compruebe que corresponda.`);
+  if (q.largo && (q.largo === 'tres_cuartos') !== !!d.tresCuartos) r.push(`El doctor pidió la plantilla ${q.largo === 'tres_cuartos' ? '3/4' : 'completa'} y el diseño es ${d.tresCuartos ? '3/4' : 'completo'}.`);
+  return r;
+}
+// Descarga de apófisis de la indicación: se pone en el borde de afuera, cerca de la mitad del pie, y queda por revisar.
+// Se mide sobre la plantilla ya generada con la copa pedida. Devuelve si se pudo poner.
+function ponerApofisisIndicada(it) {
+  for (const pie of ['izq', 'der']) {
+    const hueco = Math.min(it[pie], 10); if (!(hueco > 0)) continue;
+    const ya = zonas.find(z => z.apofisis && z.pie === pie); if (ya) { if (!it.sinMedida) ya.hueco = hueco; ya.revisar = true; continue; }
+    const g = actual?.[pie]; if (!g) return false;
+    const y = Math.round(0.36 * num('largo')), f = filaExterna(g, pie, y), o = { ...APOFISIS_NUEVA }; if (![f.x, f.alto, f.adentro].every(Number.isFinite)) return false;
+    zonas.push({ pie, tipo: 'descarga', apofisis: true, altura: Math.max(1, Math.round((f.alto - f.adentro - 1) * 2) / 2), borde: SUBIDA_APOFISIS, hueco, ovalo: o, puntos: puntosOvalo(f.x, y, o, pie), revisar: true });
+  }
+  return true;
+}
+// Descarga de fascitis plantar (Ernesto, 28/12): se pone la combinación "Fascitis" de la biblioteca en el pie indicado (en
+// espejo si la combinación es del otro pie), a la medida del largo de la plantilla, y queda por revisar. Si ese pie ya la
+// tiene, no se repite. Devuelve 'puesta', 'ya' o null (no hay combinación con ese nombre o no trae descargas).
+// Largo de la plantilla con que se dibujó: el de la combinación (se guarda desde el 28/12). La de Ernesto es del 16/12 y no lo
+// trae: se toma el largo con que abre el programa. Al volver a guardarla con el mismo nombre queda el verdadero.
+const LARGO_FASCITIS = 286;
+// z.largoDe: largo para el que está hecha la pieza. Mientras no se revise, sigue a la plantilla si cambia la talla; ya
+// revisada (o movida a mano) no se toca. La profundidad y el borde suave no cambian.
+function adaptarFascitis() {
+  const L = num('largo'); if (!(L >= 150 && L <= 360)) return;
+  for (const z of zonas) {
+    if (!z.fascitis || !z.revisar || !(z.largoDe > 0) || Math.abs(z.largoDe - L) < 0.05) continue;
+    const k = L / z.largoDe; z.puntos = z.puntos.map(([x, y]) => [x * k, y * k]); if (z.ovalo) z.ovalo = { ...z.ovalo, largo: z.ovalo.largo * k, ancho: z.ovalo.ancho * k }; z.largoDe = L;
+  }
+}
+function ponerFascitisIndicada(it) {
+  const c = combinaciones.find(x => x.nombre.trim().toLowerCase() === 'fascitis'); let base = [], nuevas = 0;
+  try { base = limpiarReceta({ elementos: [], zonas: JSON.parse(JSON.stringify(c?.zonas ?? [])) }).zonas.filter(z => z.tipo === 'descarga'); } catch { /* zonas rotas: como si no hubiera */ }
+  for (const pie of ['izq', 'der']) {
+    if (!(it[pie] > 0)) continue;
+    const ya = zonas.filter(z => z.fascitis && z.pie === pie); if (ya.length) { for (const z of ya) { if (!z.revisar) z.largoDe = num('largo'); z.revisar = true; } continue; }
+    if (!base.length) return null;
+    const mias = base.filter(z => z.pie === pie), otras = mias.length ? mias : base.map(z => ({ ...z, pie, puntos: z.puntos.map(([x, y]) => [-x, y]) }));
+    for (const z of otras) { zonas.push({ ...JSON.parse(JSON.stringify(z)), fascitis: true, revisar: true, largoDe: c.largo > 0 ? +c.largo : LARGO_FASCITIS }); nuevas++; }
+  }
+  adaptarFascitis();
+  return nuevas ? 'puesta' : 'ya';
+}
+// Talla de la indicación (Ernesto, 29/12): la que puso el doctor es la del diseño. El cuadro sale del sexo; si no está o no
+// tiene esa talla, el que esté abierto o el que la tenga. Un diseño con la muestra o el escaneo como medida no se toca.
+function ponerTallaIndicada(eu, sexo) {
+  const tiene = id => CUADROS[id]?.tallas.find(t => String(t.eu) === eu);
+  const id = [{ Masculino: 'hombre', Femenino: 'dama' }[sexo], $('cuadro').value, 'eu', 'hombre', 'dama'].find(tiene);
+  if (!id) return 'no está';
+  if (!conGuia() && (contornoActual || escaneos.izq || escaneos.der)) return 'muestra';
+  if ($('cuadro').value !== id) ponerCuadro(id);
+  $('talla').value = tiene(id).talla; $('talla').dispatchEvent(new Event('change'));
+  return 'puesta';
+}
 function aplicarIndicacion(ind, par, nombre) {
+  const dato = k => ind.generales.find(([g]) => g === k)?.[1] ?? '', tallaDoc = dato('Calzado n.º'), eu = tallaEU(tallaDoc), talla = eu ? ponerTallaIndicada(eu, dato('Sexo')) : tallaDoc ? 'no está' : null;
   const agregados = [], actualizados = [], faltan = [];
+  // la de fascitis se pone con la combinación de la biblioteca, solo en Relax
+  const pideFascitis = par.elementos.find(e => e.id === FASCITIS.id && par.materialId === FASCITIS.soloMaterial), fascitis = pideFascitis && ponerFascitisIndicada(pideFascitis);
+  if (fascitis) (fascitis === 'ya' ? actualizados : agregados).push(FASCITIS.nombre);
+  // descargas de talón y de metatarso: solo se avisa lo que pidió el doctor (en el mensaje y en la orden)
+  const detalles = par.elementos.filter(e => SOLO_AVISO.includes(e.id)).map(e => `${e.nombre}: ${[LADOS_IND[e.lado].toLowerCase(), detalleElemento(e), e.hueca && 'póngala usted en el diseño', e.id === CUT_OUT.id && 'póngalo usted en el diseño', e.id === FASCITIS.id && !fascitis && (pideFascitis ? 'no se puso: falta el grupo de elementos "Fascitis" en la biblioteca' : 'no se puso: solo va con Relax')].filter(Boolean).join(', ')}`);
+  const apofisis = par.elementos.find(it => it.id === 'descarga_apofisis');
   for (const it of par.elementos) {
+    if (SOLO_AVISO.includes(it.id)) continue;   // talón y metatarso no se ponen solas (Ernesto, 28/12): si es hueca la pone el diseñador a mano; la de fascitis ya se puso
+    if (it === apofisis) continue;   // es una zona: va al final, con la plantilla ya generada
     const def = catalogo.find(e => e.id === it.id);
     if (!def) { faltan.push(it.nombre || it.id); continue; }
-    const izq = it.lado === 'der' ? 0 : it.altura, der = it.lado === 'izq' ? 0 : it.altura;
+    const { izq, der } = it;
     const ya = elegidos.find(e => e.id === it.id);
     if (ya) { ya.izq = izq; ya.der = der; ya.revisar = true; actualizados.push(def.nombre); continue; }
     const ini = def.inicial;
@@ -4716,25 +5034,40 @@ function aplicarIndicacion(ind, par, nombre) {
   }
   // material del par: EVA → fresado; de impresión → resina (si el método de producción no coincide, se cambia)
   let cambioProducto = '';
-  if (par.materialId) {
+  const largoPedido = par.plantilla?.largo, mat34 = esMaterial34(par.materialId) || esMaterialEVA(par.materialId);
+  if (largoPedido === 'tres_cuartos') {
+    if (!$('tresCuartosActivo').checked) cambioProducto = ' Se cambió el método de producción a 3/4, como pide la indicación.';
+    if (mat34) $('material34').value = par.materialId; else if (par.material) faltan.push(`el material ${par.material} para 3/4`);
+    ponerMetodo('tres_cuartos');
+  } else if (largoPedido === 'completa' && $('tresCuartosActivo').checked) {
+    ponerMetodo(bib.productos.find(p => !p.acabado === esMaterialEVA(par.materialId)).id); cambioProducto = ' El diseño pasó de 3/4 a completo, como pide la indicación.';
+  }
+  if (par.materialId && largoPedido !== 'tres_cuartos') {
     const eva = maquinas.materiales.some(m => m.id === par.materialId), res = maquinas.resinas.some(m => m.id === par.materialId);
     if (eva || res) {
       const prodOk = bib.productos.find(p => !p.acabado === eva);
       if (prodOk && esEVA() !== eva) { $('producto').value = prodOk.id; $('producto').dispatchEvent(new Event('change')); cambioProducto = ` Se cambió el método de producción a "${prodOk.nombre}" por el material.`; }
       const sel = $(eva ? 'materialEva' : 'materialResina'); delete sel.dataset.pedida; sel.value = par.materialId; materialDiseno = par.materialId; pintarMaquinasDiseno();
-    }
+    } else if (par.material) cambioProducto += ` Ojo: pide el material ${par.material} y el programa no lo tiene para una plantilla completa; quedó el material que tenía el diseño, elíjalo usted.`;
   }
+  ponerPedido(par.plantilla);
   // paciente: sin proyecto y sin nombre se toma el de la indicación; con paciente abierto queda el suyo
   if (!$('paciente').value.trim() && ind.paciente) $('paciente').value = ind.paciente;
   // la indicación queda como orden del doctor del diseño (se ve en Base y viaja en la receta)
   const med = ind.generales.find(([k]) => k === 'Médico')?.[1] ?? '';
-  ordenActual = { doctor: med, fecha: ind.creado ? ind.creado.slice(0, 10) : '', indicacion: nombre,
-    notas: [`Par: ${par.calzado || 'sin calzado'}${par.material ? ' · ' + par.material : ''}`, ind.patologia && 'Patología: ' + ind.patologia, ind.motivo && 'Motivo: ' + ind.motivo, ind.nota && 'Nota: ' + ind.nota].filter(Boolean).join(' · ') };
+  ordenActual = { doctor: med, fecha: ind.creado ? ind.creado.slice(0, 10) : '', indicacion: nombre, ...(par.plantilla || eu ? { pedido: { ...par.plantilla, ...(eu ? { talla: eu } : {}) } } : {}),
+    // lo que pide el par (30/12): se compara con el diseño antes de exportar (motor/validarIndicacion.js)
+    pide: pedidoDeIndicacion(par, { eu, soloAviso: SOLO_AVISO, fascitis: FASCITIS }),
+    notas: [`Par: ${par.calzado || 'sin calzado'}${par.material ? ' · ' + par.material : ''}`, tallaDoc && 'Talla: ' + (eu ? 'EU ' + eu.replace('.', ',') : tallaDoc), ...textoPlantilla(par.plantilla).map(([k, v]) => `${k}: ${v}`), ...detalles, ind.patologia && 'Patología: ' + ind.patologia, ind.motivo && 'Motivo: ' + ind.motivo, ind.nota && 'Nota: ' + ind.nota].filter(Boolean).join(' · ') };
   pintarOrden();
-  activo = -1; pintarElementos(); pedir();
+  if (apofisis) { const habia = zonas.some(z => z.apofisis); actualizar(); (ponerApofisisIndicada(apofisis) ? (habia ? actualizados : agregados) : faltan).push('Descarga de apófisis'); }
+  activo = -1; pintarElementos(); pintarPanelZona(); pedir();
+  const puesto = textoPlantilla(par.plantilla).filter(([k]) => k !== 'Plantilla' && !(k === 'Copa' && par.plantilla.copaNivel)).map(([k, v]) => `${k.toLowerCase()} ${v}`);
+  if (talla === 'puesta') puesto.unshift(`talla EU ${eu.replace('.', ',')} (${num('largo')} mm)`);
+  const avisoTalla = talla === 'muestra' ? `Pide talla EU ${eu.replace('.', ',')}, pero este diseño usa la medida de la muestra o del escaneo: no se cambió. ` : talla === 'no está' ? `Pide talla "${tallaDoc}", que no está en los cuadros de tallas: elíjala usted. ` : '';
   const otro = inicio?.proyecto?.() && ind.paciente && $('paciente').value.trim() && ind.paciente.trim().toLowerCase() !== $('paciente').value.trim().toLowerCase() ? ` Ojo: la indicación es de ${ind.paciente}.` : '';
-  mensaje(`Indicación ${nombre} (par ${par.calzado}): ${agregados.length ? 'se agregaron ' + agregados.join(', ') : 'sin elementos nuevos'}${actualizados.length ? '; se actualizó la altura de ' + actualizados.join(', ') : ''}. ` +
-    `Revise la ubicación de cada uno (arrástrelo en el 3D o use "Ubicación revisada").${faltan.length ? ' No están en la biblioteca: ' + faltan.join(', ') + '.' : ''}${cambioProducto}${otro}`, !faltan.length && !otro);
+  mensaje(`Indicación ${nombre} (par ${par.calzado}): ${agregados.length ? 'se agregaron ' + agregados.join(', ') : 'sin elementos nuevos'}${actualizados.length ? '; se actualizó la altura de ' + actualizados.join(', ') : ''}. ` + (puesto.length ? `Se puso ${puesto.join(', ')}. ` : '') + avisoTalla + (par.plantilla?.tipoPie?.some(t => t !== 'neutro') && !par.plantilla.arco ? 'El arco quedó con el alto del programa para ese tipo de pie. ' : '') + detalles.map(t => t + '. ').join('') + (par.plantilla?.copaNivel ? `Pide copa ${par.plantilla.copaNivel}: ponga usted la medida. ` : '') +
+    `${agregados.length || actualizados.length ? 'Revise la ubicación de cada uno (arrástrelo en el 3D o use "Ubicación revisada").' : ''}${faltan.length ? ' No se pudo poner: ' + faltan.join(', ') + '.' : ''}${cambioProducto}${otro}`, !faltan.length && !otro);
 }
 
 // Auditoría 2026-11-16: una receta dañada (a mano, de otra versión o cortada) dejaba la pantalla a medio cargar
@@ -4748,7 +5081,7 @@ function puntosValidos(P) {
   return Math.max(...xs) - Math.min(...xs) > 20 && Math.max(...ys) - Math.min(...ys) > 80;
 }
 function limpiarReceta(r) {
-  if (!esObj(r)) throw new Error('el archivo no es una receta del programa');
+  if (!esObj(r)) throw new Error('el archivo no es un diseño del programa');
   const c = { ...r };
   for (const k of ['largo', 'ancho', 'copa', 'antepie', 'arco', 'arcoPos', 'largoArco', 'canto', 'escalaTalon', 'contacto'])
     if (c[k] != null && !numFin(c[k])) delete c[k]; else if (c[k] != null) c[k] = +c[k];
@@ -4764,7 +5097,7 @@ function limpiarReceta(r) {
       && z.puntos.length >= 3 && z.puntos.length <= 400 && z.puntos.every(q => Array.isArray(q) && q.length === 2 && q.every(numFin)))
     .map(z => ({ pie: z.pie, tipo: z.tipo === 'relleno' ? 'relleno' : 'descarga', puntos: z.puntos.map(([a, b]) => [+a, +b]),
                  altura: Math.min(Math.max(numFin(z.altura) ? +z.altura : 3, 0.5), 40), borde: Math.min(Math.max(numFin(z.borde) ? +z.borde : 4, 0.5), 30),
-                 ...(z.fondo === 'plano' ? { fondo: 'plano' } : {}), ...(z.curva === true ? { curva: true } : {}), ...(z.apofisis === true && esObj(z.ovalo) ? { apofisis: true, hueco: numFin(z.hueco) ? Math.min(Math.max(+z.hueco, 0), 10) : 0 } : {}),
+                 ...(z.fondo === 'plano' ? { fondo: 'plano' } : {}), ...(z.curva === true ? { curva: true } : {}), ...(z.apofisis === true && esObj(z.ovalo) ? { apofisis: true, hueco: numFin(z.hueco) ? Math.min(Math.max(+z.hueco, 0), 10) : 0 } : {}), ...(z.revisar === true ? { revisar: true } : {}), ...(typeof z.sitio === 'string' && z.sitio.trim() ? { sitio: z.sitio.trim().slice(0, 40) } : {}), ...(z.fascitis === true ? { fascitis: true, ...(numFin(z.largoDe) && z.largoDe > 0 ? { largoDe: +z.largoDe } : {}) } : {}),
                  ...(esObj(z.ovalo) && ['largo', 'ancho'].every(k => numFin(z.ovalo[k]) && z.ovalo[k] > 0) ? { ovalo: { largo: +z.ovalo.largo, ancho: +z.ovalo.ancho, giro: numFin(z.ovalo.giro) ? +z.ovalo.giro : 0 } } : {}) }));
   // dibujos en la base (2026-12-21): lo que no se pueda leer se descarta
   c.dibujosBase = (Array.isArray(c.dibujosBase) ? c.dibujosBase : []).slice(0, 6).filter(b => {
@@ -4772,7 +5105,7 @@ function limpiarReceta(r) {
     try { campoDe(b.tinta, b.W, b.H); return true; } catch { return false; }
   }).map(b => {
     const pie = p => esObj(p) && numFin(p.x) && numFin(p.y) ? { x: +p.x, y: +p.y, giro: numFin(p.giro) ? +p.giro : 0 } : null, ent = (v, a, z, d) => numFin(v) ? Math.min(Math.max(+v, a), z) : d;
-    return { nombre: String(b.nombre ?? 'Dibujo').slice(0, 60), W: b.W, H: b.H, tinta: b.tinta, forma: FORMAS_DIBUJO.includes(b.forma) ? b.forma : 'grabado', ancho: ent(b.ancho, 3, 250, 42), prof: ent(b.prof, 0.1, 5, 0.6),
+    return { nombre: String(b.nombre ?? 'Dibujo').slice(0, 60), ...(typeof b.texto === 'string' ? { texto: b.texto.slice(0, 80) } : {}), W: b.W, H: b.H, tinta: b.tinta, forma: FORMAS_DIBUJO.includes(b.forma) ? b.forma : 'grabado', ancho: ent(b.ancho, 3, 250, 42), prof: ent(b.prof, 0.1, 5, 0.6),
              color: /^#[0-9a-f]{6}$/i.test(b.color ?? '') ? b.color : '#0044ab', igual: b.igual !== false, pies: { izq: pie(b.pies.izq), der: pie(b.pies.der) } };
   }).filter(b => b.pies.izq || b.pies.der);
   if (c.contorno != null) {
@@ -4808,7 +5141,7 @@ function limpiarReceta(r) {
   // máquina elegida (2026-11-19): un id de Inicio → Máquinas; si ya no existe, se usa la primera
   for (const k of ['mesa', 'materialEva', 'impresora', 'cinta', 'materialResina', 'material']) if (typeof c[k] !== 'string' || c[k].length > 80) delete c[k];
   // ancho de la receta (QA-02): fuera de lo posible se rechaza la receta, no se genera una plantilla gigante
-  if (c.ancho != null && !(c.ancho >= 40 && c.ancho <= 160)) throw new Error(`ancho fuera de rango en la receta (${c.ancho} mm; de 40 a 160)`);
+  if (c.ancho != null && !(c.ancho >= 40 && c.ancho <= 160)) throw new Error(`ancho fuera de rango en el diseño (${c.ancho} mm; de 40 a 160)`);
   return c;
 }
 // Pone en la pantalla un diseño (receta). Lo usan abrir receta, deshacer/rehacer, recuperar y la orden del
@@ -4849,7 +5182,9 @@ function aplicarRecetaSinRed(r) {
     $('tcExterno').value = t ? pc(t.externo) : 63; $('tcInterno').value = t ? pc(t.interno) : 70;
     $('tcFrente').checked = !t || t.mezcla > 0; $('tcMezcla').value = t?.mezcla > 0 ? t.mezcla : 30; $('tcGrosor').value = t?.grosor ?? 0.9;
     $('tcForma').value = t?.forma === 'cascaron' ? 'cascaron' : 'llena'; $('tcEspesor').value = t?.espesor ?? 2;
-    $('tcNervaduras').checked = !!t?.nervaduras; $('tcCorte').value = t?.corte === 'redondeado' ? 'redondeado' : 'diagonal';
+    $('tcTextura').value = t?.nervaduras ? (Object.hasOwn(TEXTURAS, t.textura) ? t.textura : 'nervaduras') : '';
+    // los diseños huecos guardados antes del 30/12 siguen como se hicieron; uno que todavía no es hueco lo trae prendido
+    $('tcTalonPlano').checked = t?.forma === 'cascaron' ? !!t.talonPlano : true; $('tcCorte').value = t?.corte === 'redondeado' ? 'redondeado' : 'diagonal';
     pintarTresCuartos(); }
   // mesa de trabajo e impresora del diseño (si la lista aún no llegó de la carpeta compartida, se elige al llegar)
   for (const [id, v] of [['mesaElegida', r.mesa], ['materialEva', r.materialEva], ['impresoraElegida', r.impresora], ['cintaElegida', r.cinta], ['materialResina', r.materialResina]]) { if (v) $(id).dataset.pedida = v; else delete $(id).dataset.pedida; }
@@ -4868,7 +5203,7 @@ function aplicarRecetaSinRed(r) {
   // correcciones como LutraCAD (2026-11-17); las recetas de antes no traen: 0
   { const c = r.correcciones ?? {}; $('corrArcoIzq').value = c.arcoMedial?.[0] ?? 0; $('corrArcoDer').value = c.arcoMedial?.[1] ?? 0;
     $('corrApiceIzq').value = c.moverApice?.[0] ?? 0; $('corrApiceDer').value = c.moverApice?.[1] ?? 0;
-    $('alzaIzq').value = c.alza?.[0] ?? 0; $('alzaDer').value = c.alza?.[1] ?? 0; $('alzaTipo').value = c.alzaTipo === 'completa' ? 'completa' : 'talon'; }
+    $('alzaIzq').value = c.alza?.[0] ?? 0; $('alzaDer').value = c.alza?.[1] ?? 0; $('alzaTipo').value = c.alza?.some(v => v > 0) && c.alzaTipo === 'completa' ? 'completa' : 'talon'; }   // el alza va solo en el talón (Ernesto, 29/12); la completa ya guardada se respeta
   for (const id of POR_PIE) ponerSeparado(id, false);
   for (const id of POR_PIE) ponerSeparado(id, Array.isArray(r.separados) ? r.separados.includes(id) : id in (r.der ?? {}));
   for (const [k, v] of Object.entries(r.der ?? {})) if (POR_PIE.includes(k)) $(k + 'Der').value = k === 'arcoPos' ? Math.round(v * 100) : v;
@@ -4877,7 +5212,7 @@ function aplicarRecetaSinRed(r) {
   elegidos = lista.filter(e => formas[e.id]).map(normalizarElemento);
   // recetas de antes no traen lo corregido del escaneo: el que está abierto queda como está
   if ('escaneoAjuste' in r) { for (const p of ['izq', 'der']) ponerCorreccion(p, r.escaneoAjuste?.[p] ?? null); pintarPanelObjeto(); } else escPedido.izq = escPedido.der = null;
-  ordenActual = r.orden ?? null; pintarOrden();
+  ordenActual = r.orden ?? null; indicadaPor = typeof r.indicadaPor === 'string' ? r.indicadaPor.slice(0, 60) : ''; pintarOrden();
   contornoActual = r.contorno?.puntos?.length > 20 ? r.contorno : null; pintarContorno();
   { const b = ['fiel', 'prolijo', 'muy'].find(v => v === r.muestraBorde) ?? ['fiel', 'prolijo', 'muy'].find(v => v === r.contorno?.borde) ?? 'prolijo';
     $('muestraBorde').value = b; ladoPedido = r.muestraLado === 'izq' || r.muestraLado === 'der' ? r.muestraLado : null; }
@@ -4899,6 +5234,7 @@ function aplicarRecetaSinRed(r) {
 }
 // Orden del doctor que vino con la receta (de app/orden.html): se muestra en Base y viaja en la receta exportada.
 let ordenActual = null;
+let indicadaPor = '';   // quién indicó la plantilla, para la ficha del médico (28/12/2026); vacío = el de la orden
 function pintarOrden() {
   const o = ordenActual;
   $('orden').hidden = !o;
@@ -4920,6 +5256,8 @@ function normalizarElemento(e) {
            juntos: e.juntos !== false,
            // agregado desde la indicación del doctor y todavía sin revisar su ubicación (2026-11-24)
            ...(e.revisar === true ? { revisar: true } : {}),
+           // color elegido a mano (16/12): sin esto se perdía al volver a abrir el diseño (28/12)
+           ...(colorPropio(e) ? { color: e.color } : {}),
            // caja propia de este diseño, por pie (2026-11-19); sin caja el elemento usa la forma de la biblioteca
            ...((c => (c.izq || c.der ? { caja: c } : {}))({ izq: cajaValida(e.caja?.izq), der: cajaValida(e.caja?.der) })) };
 }
@@ -4942,7 +5280,7 @@ async function leerCombinaciones(estricto = false) {
   for (const c of combinaciones) sel.add(new Option(`${c.nombre} (${cuentaCombo(c)})`, c.nombre));
   sel.value = combinaciones.some(c => c.nombre === elegida) ? elegida : '';
   // antes de guardar o borrar (estricto): si no se pudo leer la lista no se sigue, para no escribir encima de ella
-  if (estricto && falla) throw new Error('no se pudo leer la lista de combinaciones (' + falla.message + '); no se cambió nada');
+  if (estricto && falla) throw new Error('no se pudo leer la lista de grupos de elementos (' + falla.message + '); no se cambió nada');
 }
 async function escribirCombinaciones() {
   const r = await fetch('../biblioteca/combinaciones.json', { method: 'PUT', body: JSON.stringify({ combinaciones }, null, 2) });
@@ -4950,35 +5288,35 @@ async function escribirCombinaciones() {
 }
 $('aplicarCombo').addEventListener('click', () => {
   const c = combinaciones.find(x => x.nombre === $('combinacion').value);
-  if (!c) { mensaje('Elija una combinación de la lista.', false); return; }
+  if (!c) { mensaje('Elija un grupo de elementos de la lista.', false); return; }
   const conZonas = Array.isArray(c.zonas), hay = elegidos.length + (conZonas ? zonas.length : 0);
   if (hay && !confirm(`Se reemplazan ${conZonas ? 'los elementos, descargas y prótesis actuales' : `los ${elegidos.length} elementos actuales`} por "${c.nombre}". ¿Seguir?`)) return;
   elegidos = c.elementos.filter(e => formas[e.id]).map(normalizarElemento); activo = -1; abiertos.clear();
   if (conZonas) { let zs = []; try { zs = limpiarReceta({ elementos: [], zonas: c.zonas }).zonas; } catch { /* zonas rotas: no se ponen */ } zonas = zs; if (zonaElegida >= 0) elegirZona(-1); }
-  pintarElementos(); pedir(); mensaje(`Combinación "${c.nombre}" aplicada (se puede deshacer con Ctrl+Z).`);
+  pintarElementos(); pedir(); mensaje(`Grupo "${c.nombre}" puesto (se puede deshacer con Ctrl+Z).`);
 });
 $('guardarCombo').addEventListener('click', async () => {
-  if (!elegidos.length && !zonas.length) { mensaje('Agregue elementos, descargas o prótesis antes de guardar una combinación.', false); return; }
-  const nombre = (prompt('Nombre de la combinación (por ejemplo: pie plano estándar):') ?? '').trim();
+  if (!elegidos.length && !zonas.length) { mensaje('Agregue elementos, descargas o prótesis antes de guardar un grupo de elementos.', false); return; }
+  const nombre = (prompt('Nombre del grupo de elementos (por ejemplo: pie plano estándar):') ?? '').trim();
   if (!nombre) return;
   const existe = combinaciones.findIndex(c => c.nombre.toLowerCase() === nombre.toLowerCase());
-  if (existe >= 0 && !confirm(`Ya hay una combinación "${combinaciones[existe].nombre}". ¿Reemplazarla?`)) return;
-  const nueva = { nombre, elementos: JSON.parse(JSON.stringify(elegidos)), zonas: JSON.parse(JSON.stringify(zonas)), fecha: new Date().toISOString() };
+  if (existe >= 0 && !confirm(`Ya hay un grupo de elementos "${combinaciones[existe].nombre}". ¿Reemplazarlo?`)) return;
+  const nueva = { nombre, elementos: JSON.parse(JSON.stringify(elegidos)), zonas: JSON.parse(JSON.stringify(zonas)), largo: num('largo'), fecha: new Date().toISOString() };
   try {
     await leerCombinaciones(true);   // por si otra PC guardó una mientras tanto
     const i = combinaciones.findIndex(c => c.nombre.toLowerCase() === nombre.toLowerCase());
     if (i >= 0) combinaciones[i] = nueva; else combinaciones.push(nueva);
     combinaciones.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     await escribirCombinaciones(); await leerCombinaciones(); $('combinacion').value = nombre;
-    mensaje(`Combinación "${nombre}" guardada.`);
+    mensaje(`Grupo "${nombre}" guardado.`);
   } catch (err) { mensaje('Error: ' + err.message, false); }
 });
 $('borrarCombo').addEventListener('click', async () => {
   const nombre = $('combinacion').value; if (!nombre) return;
-  if (!confirm(`¿Borrar la combinación "${nombre}"? No se puede deshacer.`)) return;
+  if (!confirm(`¿Borrar el grupo de elementos "${nombre}"? No se puede deshacer.`)) return;
   try {
     await leerCombinaciones(true); combinaciones = combinaciones.filter(c => c.nombre !== nombre);
-    await escribirCombinaciones(); await leerCombinaciones(); mensaje(`Combinación "${nombre}" borrada.`);
+    await escribirCombinaciones(); await leerCombinaciones(); mensaje(`Grupo "${nombre}" borrado.`);
   } catch (err) { mensaje('Error: ' + err.message, false); }
 });
 leerCombinaciones();
@@ -5055,7 +5393,7 @@ function moverHistorial(paso) {
 // clic en un paso del panel: vuelve a ese punto (o rehace hasta él). Si había quedado de lado, entra como paso nuevo.
 function irAPaso(p) {
   if (giroVivo || !p) return;
-  if (lc) { mensaje('Primero termine la línea de corte (Listo o Esc).', false); return; }
+  if (lc) { mensaje('Primero termine de editar el contorno (Confirmar o Esc).', false); return; }
   if (cajaEl) cerrarCajaEl();
   volcarHistorial();
   const H = historial, n = H.pila.indexOf(p); if (n < 0 || n === H.pos) return;
@@ -5115,13 +5453,13 @@ zonaVisor.addEventListener('drop', async ev => {
     try {
       const r = JSON.parse(await json[0].text()), desconocidos = aplicarReceta(r);
       recetaConMedidas = r.largo != null;
-      mensaje(`Receta abierta: ${json[0].name}` + (desconocidos.length ? `. Elementos que no existen: ${desconocidos.join(', ')}` : ''), !desconocidos.length);
-    } catch (err) { mensaje('No se pudo abrir la receta: ' + err.message, false); }
+      mensaje(`Diseño abierto: ${json[0].name}` + (desconocidos.length ? `. Elementos que no existen: ${desconocidos.join(', ')}` : ''), !desconocidos.length);
+    } catch (err) { mensaje('No se pudo abrir el diseño: ' + err.message, false); }
   }
   // con receta y escaneo juntos, si la receta trae medidas mandan ellas y el escaneo solo se muestra; si es una
   // orden "según escaneo", las medidas salen del escaneo
   if (stl.length) await cargarEscaneos(stl, !recetaConMedidas);
-  if (otros.length && !stl.length && !json.length && !png.length) mensaje(`No se abre ${otros.map(f => f.name).join(', ')}: arrastre la carpeta del paciente, el STL del escaneo, la muestra (PDF o PNG) o una receta (.json).`, false);
+  if (otros.length && !stl.length && !json.length && !png.length) mensaje(`No se abre ${otros.map(f => f.name).join(', ')}: arrastre la carpeta del paciente, el STL del escaneo, la muestra (PDF o PNG) o un diseño guardado (.json).`, false);
 });
 
 // ---- Atajos de teclado ----

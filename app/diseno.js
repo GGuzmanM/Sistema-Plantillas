@@ -42,7 +42,6 @@ const SUB = {
   'Fresadora (EVA)': 'El bloque, la mesa y el material con que se arma el G-code.',
   'Impresión 3D': 'La impresora y el material; el STL se genera en 4. Exportar.',
   Revisión: 'Lo que conviene mirar antes de fabricar.',
-  'Ajustes de impresión (cinta)': 'Valen solo para el G-code que se exporte desde aquí.',
   Archivos: 'Los archivos del par, con el material y el calzado en el nombre.',
 };
 const ORDEN = ['base', 'diseno', 'produccion', 'exportar'];
@@ -120,6 +119,20 @@ const otraVez = () => { if (!pend) pend = requestAnimationFrame(() => { pend = 0
 new MutationObserver(otraVez).observe(aside, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
 new MutationObserver(otraVez).observe(nav, { subtree: true, attributes: true, attributeFilter: ['class'] });
 new MutationObserver(() => { if (!pend) pend = requestAnimationFrame(() => { pend = 0; pintarVaa(); }); }).observe(aside, { subtree: true, characterData: true, childList: true });
+
+// ---- "Ir" de la ventana "Revise antes de exportar" (30/12): abre el módulo y el submódulo donde está ese control y lo
+// resalta un momento. Devuelve false si el control no está en el panel (entonces app.js solo lo acerca a la vista).
+window.plantillasMostrar = el => {
+  let s = el?.closest('section'); while (s && s.parentElement !== aside) s = s.parentElement.closest('section'); if (!s) return false;
+  const mods = s.dataset.en.split(' '), m = mods.includes(modulo()) ? modulo() : mods.find(x => ORDEN.includes(x)); if (!m) return false;
+  if (m !== modulo()) nav.querySelector(`[data-modulo="${m}"]`)?.click();
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const j = delModulo(m).indexOf(s); if (j >= 0 && !todo) elegida[m] = j;
+    pintar(); el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.add('nd-resalta'); setTimeout(() => el.classList.remove('nd-resalta'), 1800);
+  }));
+  return true;
+};
 
 // ---- barra al lado de cada número (como la maqueta): mueve el número y avisa al programa igual que si se escribiera ----
 function ponerBarras(raiz = aside) {

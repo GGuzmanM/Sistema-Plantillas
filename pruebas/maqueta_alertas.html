@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Maquetas · Alerta de la indicación al exportar</title>
+<!-- Maquetas (30/12/2026): cómo avisarle al diseñador que el diseño no coincide con la indicación del doctor antes de
+     exportar. Datos inventados. Solo es para elegir el aspecto: no está conectado al programa. -->
+<style>
+  :root { --tinta:#1d1d1f; --suave:#6e6e73; --linea:#e5e5e7; --fondo:#f5f5f7; --panel:#fff; --azul:#0044AB; --azul-claro:#e8eefa;
+          --ambar:#b26b00; --aviso:#fff8eb; --aviso-borde:#ffd48a; --mal:#d70015; --mal-claro:#fdecee; --ok:#248a3d; --ok-claro:#eaf7ee; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; color:var(--tinta); background:var(--fondo); }
+  header { padding:14px 22px; background:var(--panel); border-bottom:1px solid var(--linea); display:flex; gap:18px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:16px; margin:0; }
+  .pestanas { display:flex; gap:6px; flex-wrap:wrap; }
+  .pestanas button { border:1px solid var(--linea); background:var(--panel); border-radius:8px; padding:7px 12px; cursor:pointer; font:inherit; }
+  .pestanas button.activo { background:var(--azul); color:#fff; border-color:var(--azul); }
+  .explica { color:var(--suave); font-size:13px; padding:10px 22px 0; max-width:1100px; }
+  /* pantalla del diseño (de fondo) */
+  .pantalla { display:grid; grid-template-columns:1fr 340px; gap:16px; padding:16px 22px; min-height:620px; }
+  .visor { background:linear-gradient(160deg,#dfe4ec,#c9d1de); border-radius:12px; position:relative; overflow:hidden; display:grid; place-items:center; }
+  .visor svg { width:58%; opacity:.75; }
+  .lado { background:var(--panel); border-radius:12px; border:1px solid var(--linea); padding:16px; display:flex; flex-direction:column; gap:12px; }
+  .lado h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--suave); margin:0; }
+  .fila { display:flex; justify-content:space-between; font-size:13px; border-bottom:1px solid var(--linea); padding:5px 0; }
+  .btn { border:0; border-radius:9px; padding:10px 14px; font:inherit; font-weight:600; cursor:pointer; }
+  .btn.prim { background:var(--azul); color:#fff; } .btn.sec { background:#ededf0; color:var(--tinta); }
+  .btn.peligro { background:var(--mal); color:#fff; } .btn.ambar { background:var(--ambar); color:#fff; }
+  .btn:disabled { opacity:.4; cursor:not-allowed; }
+  .acciones { display:grid; gap:8px; margin-top:auto; }
+  .barra { grid-column:1 / -1; background:var(--panel); border:1px solid var(--linea); border-radius:10px; padding:9px 14px; font-size:13px; color:var(--suave); }
+  /* fondo de las ventanas */
+  .velo { position:fixed; inset:0; background:rgba(20,24,33,.38); display:none; place-items:center; z-index:10; backdrop-filter:blur(2px); }
+  .velo.ver { display:grid; }
+  .ventana { background:var(--panel); border-radius:14px; width:min(560px,92vw); box-shadow:0 20px 60px rgba(0,0,0,.25); overflow:hidden; }
+  .ventana .pie { display:flex; gap:8px; justify-content:flex-end; padding:14px 20px; background:#fafafb; border-top:1px solid var(--linea); }
+  .ventana .cuerpo { padding:18px 20px; }
+  .ventana h3 { margin:0 0 4px; font-size:17px; }
+  .sub { color:var(--suave); font-size:13px; margin:0 0 12px; }
+  ul.dif { margin:0; padding:0; list-style:none; display:grid; gap:6px; }
+  ul.dif li { padding:8px 10px; border-radius:8px; background:var(--aviso); border:1px solid var(--aviso-borde); font-size:13px; }
+  .icono { width:38px; height:38px; border-radius:50%; display:grid; place-items:center; font-weight:800; font-size:20px; flex:none; }
+  /* A */
+  .A .cab { display:flex; gap:12px; align-items:flex-start; }
+  .A .icono { background:var(--aviso); color:var(--ambar); border:1px solid var(--aviso-borde); }
+  /* B */
+  .B { width:min(680px,94vw); }
+  .B .cab { background:var(--azul); color:#fff; padding:14px 20px; }
+  .B .cab h3 { color:#fff; } .B .cab .sub { color:#d6e0f5; margin:0; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; color:var(--suave); font-weight:600; font-size:12px; padding:6px 8px; border-bottom:1px solid var(--linea); }
+  td { padding:8px; border-bottom:1px solid var(--linea); vertical-align:middle; }
+  td.pide { color:var(--ok); font-weight:600; } td.tiene { color:var(--mal); font-weight:600; }
+  .ir { border:1px solid var(--linea); background:var(--panel); border-radius:7px; padding:4px 9px; cursor:pointer; font:inherit; font-size:12px; }
+  /* C */
+  .alerta-lado { display:none; border:1px solid var(--aviso-borde); background:var(--aviso); border-radius:10px; padding:12px; font-size:13px; }
+  .alerta-lado.ver { display:block; }
+  .alerta-lado b { color:var(--ambar); }
+  .alerta-lado ul { margin:8px 0; padding-left:18px; }
+  .alerta-lado label { display:flex; gap:8px; align-items:flex-start; margin:8px 0; }
+  .marca-boton { position:relative; }
+  .marca-boton .punto { position:absolute; top:-6px; right:-6px; background:var(--ambar); color:#fff; border-radius:999px; font-size:11px; padding:1px 7px; }
+  /* D */
+  .D { border-top:6px solid var(--mal); }
+  .D .icono { background:var(--mal-claro); color:var(--mal); }
+  .D ul.dif li { background:var(--mal-claro); border-color:#f5b5bd; }
+  .D textarea { width:100%; min-height:58px; border:1px solid var(--linea); border-radius:8px; padding:8px; font:inherit; resize:vertical; }
+  .D label { display:flex; gap:8px; align-items:flex-start; font-size:13px; margin-top:10px; }
+  /* aviso de abajo (toast) */
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#1d1d1f; color:#fff; padding:10px 16px; border-radius:10px; font-size:13px; display:none; z-index:20; }
+  .toast.ver { display:block; }
+  .etq { display:inline-block; font-size:11px; padding:1px 7px; border-radius:999px; background:var(--azul-claro); color:var(--azul); font-weight:600; margin-left:6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Alerta al exportar · maquetas</h1>
+  <div class="pestanas" id="pestanas">
+    <button data-op="A" class="activo">A · Aviso simple</button>
+    <button data-op="B">B · Doctor vs diseño</button>
+    <button data-op="C">C · En el panel</button>
+    <button data-op="D">D · Fuerte, con motivo</button>
+  </div>
+</header>
+<p class="explica" id="explica"></p>
+
+<div class="pantalla">
+  <div class="visor">
+    <svg viewBox="0 0 120 300"><path d="M60 8c28 0 42 30 40 70-2 34-14 50-14 90 0 40 18 60 14 92-4 26-22 34-40 34S24 286 20 260c-4-32 14-52 14-92 0-40-12-56-14-90C18 38 32 8 60 8z" fill="#fff" stroke="#9aa6b8" stroke-width="2"/></svg>
+  </div>
+  <aside class="lado">
+    <h2>4. Exportar <span class="etq">Paciente de Prueba</span></h2>
+    <div class="fila"><span>Indicación</span><span>Dr. Ejemplo · 30/12</span></div>
+    <div class="fila"><span>Material</span><span>EVA 35 shore</span></div>
+    <div class="fila"><span>Plantilla</span><span>3/4</span></div>
+    <div class="fila"><span>Talla</span><span>EU 41</span></div>
+    <div class="alerta-lado" id="alertaLado">
+      <b>⚠ No coincide con la indicación del doctor</b>
+      <ul id="listaLado"></ul>
+      <label><input type="checkbox" id="revisadoLado"> Lo revisé: exportar así igual</label>
+      <button class="btn sec" style="width:100%" onclick="avisar('Se mostraría la primera diferencia en el diseño.')">Ver en el diseño</button>
+    </div>
+    <div class="acciones">
+      <span class="marca-boton"><button class="btn prim" style="width:100%" id="exportar">Exportar STL</button><span class="punto" id="puntoC" hidden>4</span></span>
+      <button class="btn sec" id="gcode">Generar G-code de la fresadora</button>
+      <button class="btn sec" id="cola">Enviar a la cola de fresado</button>
+    </div>
+  </aside>
+  <div class="barra" id="barra">Listo para exportar.</div>
+</div>
+
+<!-- A: ventana simple -->
+<div class="velo" id="vA"><div class="ventana A">
+  <div class="cuerpo"><div class="cab"><div class="icono">!</div><div>
+    <h3>El diseño no coincide con la indicación del doctor</h3>
+    <p class="sub">Indicación del 30/12 · par Zapatilla. Puede exportar igual si el doctor aprobó el cambio.</p></div></div>
+    <ul class="dif" id="listaA"></ul></div>
+  <div class="pie"><button class="btn sec" data-cerrar>Volver a corregir</button><button class="btn ambar" data-exportar>Exportar igual</button></div>
+</div></div>
+
+<!-- B: tabla doctor vs diseño -->
+<div class="velo" id="vB"><div class="ventana B">
+  <div class="cab"><h3>Revise antes de exportar</h3><p class="sub">Lo que pide la ficha anagráfica y lo que tiene el diseño</p></div>
+  <div class="cuerpo"><table><thead><tr><th>Qué</th><th>Pide el doctor</th><th>Tiene el diseño</th><th></th></tr></thead><tbody id="tablaB"></tbody></table></div>
+  <div class="pie"><button class="btn sec" data-cerrar>Volver a corregir</button><button class="btn ambar" data-exportar>Exportar igual</button></div>
+</div></div>
+
+<!-- D: fuerte con motivo -->
+<div class="velo" id="vD"><div class="ventana D">
+  <div class="cuerpo"><div style="display:flex;gap:12px;align-items:flex-start"><div class="icono">✕</div><div>
+    <h3>Atención: no es lo que recetó el doctor</h3>
+    <p class="sub">Si exporta así, la plantilla saldrá distinta a la indicación. Queda anotado en el diseño con su usuario.</p></div></div>
+    <ul class="dif" id="listaD"></ul>
+    <label style="display:block;margin-top:12px">Motivo (opcional)<textarea id="motivoD" placeholder="p. ej. el doctor lo cambió por teléfono"></textarea></label>
+    <label><input type="checkbox" id="confirmoD"> Confirmo que el cambio está aprobado</label></div>
+  <div class="pie"><button class="btn sec" data-cerrar>Volver a corregir</button><button class="btn peligro" data-exportar id="exportarD" disabled>Exportar igual</button></div>
+</div></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const DIF = [
+  { que: 'Barra metatarsal · der.', pide: '4 mm', tiene: '3 mm', texto: 'Barra metatarsal der.: 3 mm en vez de 4 mm' },
+  { que: 'Descarga de apófisis · izq.', pide: 'Sí', tiene: 'No está', texto: 'Falta la descarga de apófisis izq.' },
+  { que: 'Material', pide: 'Relax', tiene: 'EVA 35 shore', texto: 'Material: pide Relax (tiene EVA 35 shore)' },
+  { que: 'Plantilla', pide: 'Completa', tiene: '3/4', texto: 'Pide plantilla completa y el diseño es 3/4' },
+];
+const EXPLICA = {
+  A: 'A · Una ventana chica en el centro con la lista de diferencias. Dos botones: "Volver a corregir" o "Exportar igual". Es la más rápida para el diseñador.',
+  B: 'B · Ventana con una tabla: lo que pide el doctor (verde) al lado de lo que tiene el diseño (rojo), y un botón "Ir" en cada fila que lleva al elemento en el diseño.',
+  C: 'C · Sin ventana: el aviso aparece en el panel de Exportar, encima de los botones, y queda a la vista mientras no coincida. Para exportar hay que marcar "Lo revisé".',
+  D: 'D · Ventana roja, más fuerte: hay que marcar "Confirmo que el cambio está aprobado" para que se habilite "Exportar igual", y se puede escribir el motivo (queda en el diseño).',
+};
+let op = 'A';
+const $ = id => document.getElementById(id);
+$('listaA').innerHTML = DIF.map(d => `<li>${d.texto}</li>`).join('');
+$('listaD').innerHTML = DIF.map(d => `<li>${d.texto}</li>`).join('');
+$('listaLado').innerHTML = DIF.map(d => `<li>${d.texto}</li>`).join('');
+$('tablaB').innerHTML = DIF.map(d => `<tr><td>${d.que}</td><td class="pide">${d.pide}</td><td class="tiene">${d.tiene}</td><td><button class="ir" onclick="avisar('Se iría a: ${d.que}')">Ir</button></td></tr>`).join('');
+function avisar(t) { const e = $('toast'); e.textContent = t; e.classList.add('ver'); clearTimeout(avisar.t); avisar.t = setTimeout(() => e.classList.remove('ver'), 2200); }
+function ponerOpcion(o) {
+  op = o; document.querySelectorAll('#pestanas button').forEach(b => b.classList.toggle('activo', b.dataset.op === o));
+  $('explica').textContent = EXPLICA[o] + ' Pruebe con los botones de exportar de la derecha.';
+  document.querySelectorAll('.velo').forEach(v => v.classList.remove('ver'));
+  $('alertaLado').classList.toggle('ver', o === 'C'); $('puntoC').hidden = o !== 'C';
+  $('revisadoLado').checked = false; $('barra').textContent = o === 'C' ? '⚠ El diseño no coincide con la indicación del doctor: revise el panel de Exportar.' : 'Listo para exportar.';
+}
+document.querySelectorAll('#pestanas button').forEach(b => b.onclick = () => ponerOpcion(b.dataset.op));
+const exportado = que => { document.querySelectorAll('.velo').forEach(v => v.classList.remove('ver')); $('barra').textContent = `${que}: exportado igual. Quedó anotado en el diseño que no coincidía con la indicación.`; avisar('Exportado (maqueta)'); };
+let accion = '';
+['exportar', 'gcode', 'cola'].forEach(id => $(id).onclick = () => {
+  accion = $(id).textContent;
+  if (op === 'C') { if (!$('revisadoLado').checked) { $('barra').textContent = 'No se exportó: marque "Lo revisé" en el aviso o corrija el diseño.'; $('alertaLado').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], 260); return; } exportado(accion); return; }
+  if (op === 'D') { $('confirmoD').checked = false; $('exportarD').disabled = true; $('motivoD').value = ''; }
+  $('v' + op).classList.add('ver');
+});
+document.querySelectorAll('[data-cerrar]').forEach(b => b.onclick = () => { b.closest('.velo').classList.remove('ver'); $('barra').textContent = 'No se exportó: el diseño no coincide con la indicación del doctor.'; });
+document.querySelectorAll('[data-exportar]').forEach(b => b.onclick = () => exportado(accion));
+$('confirmoD').onchange = () => $('exportarD').disabled = !$('confirmoD').checked;
+ponerOpcion('A');
+</script>
+</body>
+</html>

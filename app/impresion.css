@@ -77,12 +77,26 @@
 #inicio .imp-tit { left: 14px; top: 10px; font-size: 12px; color: #62676e; }
 #inicio .imp-leyenda { left: 14px; bottom: calc(var(--imp-cola) + 86px); padding: 10px 14px; border-radius: 14px; font-size: 12.5px; line-height: 1.6; }
 #inicio .imp-barraCapa { left: 14px; right: calc(var(--imp-panel) + 42px); bottom: calc(var(--imp-cola) + 28px); padding: 6px 8px 6px 6px; gap: 10px; border-radius: 99px; font-size: 13.5px; }
-#inicio .imp-barraCapa input[type=range] { accent-color: var(--ia-azul); }
+/* la barra va dividida por plantilla (28/12, "Máquina en marcha") */
+#inicio .imp-linea { position: relative; flex: 1; min-width: 70px; height: 34px; }
+#inicio .imp-linea > div { position: absolute; top: 14px; height: 6px; border-radius: 9px; background: #cfd9e8; overflow: hidden; }
+#inicio .imp-linea i { display: block; height: 100%; width: 0; background: var(--ia-azul); }
+#inicio .imp-linea input[type=range] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; appearance: none; background: none; cursor: pointer; }
+#inicio .imp-linea input::-webkit-slider-runnable-track { background: none; }
+#inicio .imp-linea input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 5px solid var(--ia-azul); box-shadow: 0 1px 5px rgba(0,30,90,.3); }
+#inicio .imp-linea input::-moz-range-thumb { width: 8px; height: 8px; border-radius: 50%; background: #fff; border: 5px solid var(--ia-azul); }
+#inicio .imp-linea input:focus-visible { outline: 2px solid var(--ia-azul); outline-offset: 0; border-radius: 9px; }
+#inicio .imp-barraCapa button.si, #inicio .imp-barraCapa button.si:hover { background: var(--ia-azul); color: #fff; }
+/* nombre y avance de cada plantilla, sobre el 3D */
+#inicio #impRotulos { overflow: hidden; }
+#inicio .imp-rot { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 7px; padding: 4px 12px 4px 9px; border-radius: 99px; background: #fff; color: #202327; font-size: 12.5px; font-weight: 600; white-space: nowrap; box-shadow: 0 3px 12px rgba(16,40,90,.16); opacity: 0; transition: opacity .2s; }
+#inicio .imp-rot.ve { opacity: 1; } #inicio .imp-rot em { font-style: normal; font-weight: 500; color: #62676e; font-variant-numeric: tabular-nums; } #inicio .imp-rot em:empty { display: none; }
+#inicio .imp-rot svg { width: 14px; height: 14px; flex: none; } #inicio .imp-rot circle { fill: none; stroke-width: 3; stroke: #d5deeb; } #inicio .imp-rot circle + circle { stroke: var(--ia-azul); } #inicio .imp-rot.lista circle + circle { stroke: #1d8f56; }
 #inicio .imp-barraCapa button { height: 34px; padding: 0 14px; border: 0; border-radius: 99px; background: var(--ia-gris); color: #202327; font-weight: 600; font-size: 13px; box-shadow: none; }
 #inicio .imp-barraCapa button:hover { background: #e2e2df; }
 #inicio .imp-barraCapa #impPlay { width: 34px; padding: 0; background: var(--ia-azul); color: #fff; }
 #inicio .imp-barraCapa #impPlay:hover { background: #00398f; }
-#inicio .imp-capaTxt { color: #62676e; }
+#inicio .imp-capaTxt { color: #62676e; font-variant-numeric: tabular-nums; } #inicio .imp-capaTxt b { color: #202327; font-weight: 700; }
 
 /* abajo: la cola como tarjetas */
 #inicio .imp-cola { left: 14px; right: 14px; bottom: 14px; padding: 10px; gap: 10px; border-radius: 20px; }
@@ -120,6 +134,18 @@
 #inicio .fuse .al-nota { color: #62676e; font-size: 12.5px; }
 #inicio .fuse .fr-visor { border: 0; border-radius: 26px; background: radial-gradient(ellipse at 40% 35%, #f3f7fd, var(--ia-tinte) 70%); }
 #inicio .fuse .fr-ayuda { left: 18px; bottom: 14px; background: rgba(255,255,255,.9); border-radius: 99px; padding: 5px 12px; color: #62676e; font-size: 12px; }
+/* ver cómo se imprime (28/12, "Desempolvado") */
+#inicio .fuse #fuAnim { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; } #inicio .fuse .fr-visor [hidden] { display: none; }
+#inicio .fuse .fu-anim > :is(.fu-herr, .fu-pieza, .fu-capas, .fu-play, .fr-cubo, .fr-ayuda, #fuLienzo) { visibility: hidden; }
+#inicio .fuse .fu-play { position: absolute; right: 134px; top: 14px; height: 38px; padding: 0 20px; border: 0; border-radius: 99px; background: var(--ia-azul); color: #fff; font: 700 14px "Archivo", sans-serif; box-shadow: 0 4px 16px rgba(0,40,110,.22); cursor: pointer; white-space: nowrap; }
+#inicio .fuse .fu-play:hover:not(:disabled) { background: #003a92; } #inicio .fuse .fu-play:disabled { opacity: .45; cursor: default; }
+#inicio .fuse :is(.fu-ver, .fu-barra) { position: absolute; left: 14px; display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 99px; background: rgba(255,255,255,.96); box-shadow: 0 2px 10px rgba(16,40,90,.08); color: #62676e; font-size: 13px; }
+#inicio .fuse .fu-ver { top: 14px; } #inicio .fuse .fu-barra { right: 14px; bottom: 14px; gap: 12px; } #inicio .fuse .fu-barra span { font-variant-numeric: tabular-nums; white-space: nowrap; } #inicio .fuse .fu-barra b { color: #202327; }
+#inicio .fuse :is(.fu-ver, .fu-barra) button { height: 32px; padding: 0 13px; border: 0; border-radius: 99px; background: var(--ia-gris); box-shadow: none; color: #202327; font: 600 13px "Archivo", sans-serif; white-space: nowrap; cursor: pointer; }
+#inicio .fuse :is(.fu-ver, .fu-barra) button:hover { background: #e2e2df; } #inicio .fuse :is(.fu-ver, .fu-barra) button[aria-pressed=true], #inicio .fuse .fu-barra #fuPlay { background: var(--ia-azul); color: #fff; }
+#inicio .fuse .fu-barra #fuPlay { width: 38px; height: 38px; padding: 0; flex: none; } #inicio .fuse .fu-anim .fu-seccion { right: 14px; bottom: 78px; width: 176px; }
+#inicio .fuse .fu-rotulos { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#inicio .fuse .fu-rot { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 7px; padding: 4px 12px 4px 9px; border-radius: 99px; background: #fff; color: #202327; font-size: 12.5px; font-weight: 600; white-space: nowrap; box-shadow: 0 3px 12px rgba(16,40,90,.16); opacity: 0; transition: opacity .3s; } #inicio .fuse .fu-rot.ve { opacity: 1; } #inicio .fuse .fu-rot i { width: 9px; height: 9px; border-radius: 50%; }
 #inicio .fuse .fr-opciones { background: var(--ia-azul); color: #fff; border: 0; border-radius: 22px; padding: 18px 20px; box-shadow: 0 10px 30px rgba(0,40,110,.18); }
 #inicio .fuse .fr-opciones .fr-tit { color: #fff; font-size: 14px; font-weight: 700; margin: 14px 0 6px; }
 #inicio .fuse .fr-opciones .fr-tit:first-child { font-size: 14px; margin-top: 0; }
@@ -207,10 +233,14 @@
   #inicio .imp-escena { --imp-cola: 92px; --imp-panel: 340px; }
   #inicio .imp-ajustes { padding: 11px 16px 10px; } #inicio .imp-ajustes h3 { font-size: 16px; margin-bottom: 6px; }
   #inicio .imp-maquina { gap: 3px; margin-bottom: 3px; font-size: 11px; } #inicio .imp-maquina select { height: 28px; font-size: 13px; }
-  #inicio .imp-campo { min-height: 25px; padding: 0; font-size: 13px; }
-  #inicio .imp-ajustes .imp-campo input, #inicio .imp-ajustes .imp-campo select { height: 23px; font-size: 13px; }
+  #inicio .imp-campo { min-height: 22px; padding: 0; font-size: 13px; }
+  #inicio .imp-ajustes .imp-campo input, #inicio .imp-ajustes .imp-campo select { height: 20px; font-size: 13px; padding-top: 0; padding-bottom: 0; }
   #inicio .imp-ajustes .imp-nota { margin-top: 4px; font-size: 11.5px; line-height: 1.3; } #inicio .imp-ajustes hr { margin: 6px 0; }
   #inicio .imp-resumen { gap: 5px; } #inicio .imp-resumen div { padding: 3px 10px; font-size: 11px; line-height: 1.2; } #inicio .imp-resumen div b { font-size: 13px; }
-  #inicio .imp-acciones { gap: 6px; padding-top: 7px; } #inicio .imp-acciones button { height: 30px; font-size: 13px; } #inicio .imp-acciones button.primario { height: 34px; font-size: 14px; }
+  #inicio .imp-acciones { gap: 5px; padding-top: 5px; } #inicio .imp-acciones button { height: 28px; font-size: 13px; } #inicio .imp-acciones button.primario { height: 34px; font-size: 14px; }
   #inicio .imp-columna .imp-capaBox { height: 110px; width: min(260px, 26vw); }
 }
+/* Fuse · Preparar: piezas de la cola o prueba con 3/4 (2026-12-28) */
+#inicio .fu-origen { display: flex; gap: 2px; margin: 0 0 10px; padding: 3px; border-radius: 999px; background: #eeeeec; }
+#inicio .fu-origen button { flex: 1; width: auto; min-width: 0; margin: 0; padding: 7px 10px; border: 0; border-radius: 999px; background: none; color: #1d1f23; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+#inicio .fu-origen button[aria-pressed="true"] { background: #fff; color: #0044AB; box-shadow: 0 1px 3px rgba(0, 0, 0, .14); }

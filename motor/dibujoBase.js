@@ -139,7 +139,7 @@ export function baseConDibujo(g, { paso = 0.15, plano = false } = {}) {
   }
   const idx = Uint32Array.from([...troceado(fijos), ...troceado(T)].flat()), N = x.length, zb1 = Float32Array.from(zb), marca = new Float32Array(N).fill(-9), quien = new Int8Array(N).fill(-1);
   for (let q = 0; q < N; q++) { const r = mover(P, x[q], y[q], zt[q], zb[q], Math.min(Math.max((dc[q] - 0.4) / 0.6, 0), 1), plano); if (r.h) zb1[q] = zb[q] + r.h; marca[q] = r.marca; quien[q] = r.quien; }
-  return { x: Float32Array.from(x), y: Float32Array.from(y), zb0: Float32Array.from(zb), zb: zb1, marca, quien, idx };
+  return { x: Float32Array.from(x), y: Float32Array.from(y), zb0: Float32Array.from(zb), zt: Float32Array.from(zt), zb: zb1, marca, quien, idx };
 }
 const troceado = a => { const R = []; for (let i = 0; i < a.length; i += 50000) R.push(a.slice(i, i + 50000)); return R; };
 

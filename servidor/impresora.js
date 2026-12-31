@@ -244,11 +244,24 @@ export function crearImpresora(env) {
     },
     permisoDe: nombre => ORDENES[nombre]?.permiso ?? null,
     alEvento: f => { alEvento = f; },
+    // tiempo real de cada impresión, como lo da Layerloop al exportar (descuenta esperas que historyList no trae):
+    // segundo en que empezó → segundos (2026-12-29)
+    async tiemposReales() {
+      const r = await fetch(`${BASE}/printer/export/${encodeURIComponent(SLUG)}?a=history_entries&all=0`, { headers: cabeza, signal: AbortSignal.timeout(20e3) });
+      if (!r.ok) throw new Error(`Repetier respondió ${r.status}`);
+      const m = new Map();
+      for (const l of (await r.text()).split(/\r?\n/)) {
+        const c = l.split('\t'), f = c[0].match(/^(\d+)-(\d+)-(\d+) (\d+):(\d+):(\d+)$/), t = c[4]?.match(/^(\d+):(\d+):(\d+)$/);
+        if (f && t) m.set(Date.UTC(+f[1], f[2] - 1, +f[3], +f[4], +f[5], +f[6]) / 1000, +t[1] * 3600 + +t[2] * 60 + +t[3]);
+      }
+      return m;
+    },
     // historial de Repetier (más nuevo primero) y resumen por mes del año
     async historial(desde = 0, cuantos = 50) {
       const h = await leer('historyList', { start: Math.max(0, desde | 0), limit: Math.min(200, Math.max(1, cuantos | 0)), slug: SLUG, uuid: '', allPrinter: false, page: 0 });
       return (h?.list ?? []).map(e => ({ id: num(e.id), archivo: String(e.filename ?? ''), inicio: num(e.startTime) * 1000, fin: num(e.endTime) * 1000,
-        estado: e.status === 1 ? 'terminada' : e.status === 2 ? 'cancelada' : 'otra', filamento: num(e.filament), calculado: num(e.computedTime), usuarioRepetier: String(e.username ?? '') }));
+        estado: e.status === 1 ? 'terminada' : e.status === 2 ? 'cancelada' : 'otra', filamento: num(e.filament), calculado: num(e.computedTime), usuarioRepetier: String(e.username ?? ''),
+        impresora: String(e.printerName ?? ''), costo: num(e.costs), notas: String(e.notes ?? '') }));
     },
     async resumen(anio) { const r = await leer('historySummary', { year: anio, slug: SLUG, allPrinter: false }); return (r?.list ?? []).map(m => ({ mes: m.month, impresiones: m.num, terminadas: m.finished, canceladas: m.aborted, filamento: num(m.filament), segundos: num(m.real) })); },
     // horas de impresión acumuladas (todos los años que tenga Repetier), guardadas 10 min. Si no contesta da error (auditoría

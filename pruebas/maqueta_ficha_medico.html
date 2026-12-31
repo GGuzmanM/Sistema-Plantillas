@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Maqueta · Ficha de la plantilla para el paciente y su médico</title>
+<style>
+@font-face { font-family:Archivo; font-weight:400 900; src:url(../app/fuentes/archivo-latin.woff2) format('woff2'); }
+@page { size:A4 landscape; margin:0; }
+* { box-sizing:border-box; margin:0; } html { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+body { font:3.35mm/1.35 Archivo,"Segoe UI",sans-serif; color:#202327; background:#d9dce1; }
+.barra { display:flex; gap:16px; align-items:center; padding:12px 20px; background:#fff; font-size:15px; } .barra button { font:600 15px Archivo,sans-serif; background:#0044ab; color:#fff; border:0; border-radius:99px; padding:10px 20px; cursor:pointer; margin-left:auto; }
+.hoja { width:297mm; height:210mm; margin:18px auto; background:#fff; padding:9mm 11mm 7mm; display:grid; grid-template-rows:auto auto 1fr auto; gap:5mm; overflow:hidden; }
+header { display:flex; align-items:flex-end; justify-content:space-between; } .marca { font-weight:900; font-size:7mm; letter-spacing:-.04em; color:#0044ab; line-height:1; }
+h1 { font-size:6mm; font-weight:800; letter-spacing:-.02em; line-height:1.1; } header p { color:#5b6067; }
+.datos { display:grid; grid-template-columns:1.6fr .8fr 1.5fr 1.5fr .9fr; background:#eef3fb; border-radius:2.5mm; padding:3mm 4mm; gap:5mm; } .datos dt { color:#5b6067; font-size:2.9mm; } .datos dd { font-weight:700; margin:0; font-size:3.7mm; }
+.cuerpo { display:grid; grid-template-columns:116mm 1fr; gap:9mm; min-height:0; }
+.plano { display:grid; grid-template-rows:auto auto 1fr; justify-items:center; }
+.pies { display:grid; grid-template-columns:1fr 1fr; width:88mm; text-align:center; font-weight:800; font-size:4mm; margin-bottom:1.5mm; }
+.arr { position:relative; width:84mm; } .arr img { width:100%; display:block; }
+.n { display:inline-grid; place-items:center; width:6mm; height:6mm; border-radius:50%; color:#fff; font-weight:800; font-size:3.5mm; line-height:1; flex:none; } .c1 { background:#a9560a; } .c2 { background:#0a6e53; } .c3 { background:#0058c4; }
+.arr .n { position:absolute; transform:translate(-50%,-50%); border:.5mm solid #fff; width:7mm; height:7mm; }
+.lat { position:absolute; top:47%; font-size:2.9mm; color:#5b6067; } 
+.pers { display:grid; grid-template-columns:1fr 1fr; gap:7mm; width:100%; align-self:end; } .per figcaption { font-size:2.9mm; color:#5b6067; margin-bottom:6mm; } .pf { position:relative; border-bottom:.3mm solid #202327; } .pf img { width:100%; display:block; }
+.cota { position:absolute; bottom:0; height:100%; border-left:.35mm solid #0044ab; } .cota span { position:absolute; bottom:calc(100% + .5mm); left:-.35mm; white-space:nowrap; font:700 2.9mm Archivo; color:#0044ab; } .cota:last-child span { left:-4mm; bottom:calc(100% + 1.8mm); } .per:last-child .cota span { left:auto; right:0; } .per:last-child .cota:last-child span { right:-4mm; }
+.info { display:grid; align-content:space-between; gap:3mm; } h2 { font-size:4.3mm; font-weight:800; }
+table { width:100%; border-collapse:collapse; } th { text-align:right; font-size:2.9mm; color:#5b6067; font-weight:600; padding:0 0 1mm 3mm; } td { border-top:.25mm solid #d6d9de; padding:2.1mm 0; vertical-align:top; } td:first-child { width:9mm; } td strong { font-size:3.7mm; } td p { color:#43484f; max-width:88mm; }
+.mm { text-align:right; font-weight:800; font-size:4.4mm; white-space:nowrap; padding-left:3mm; width:22mm; font-variant-numeric:tabular-nums; } .mm small { font-size:2.9mm; font-weight:600; } .no { font-size:3mm; font-weight:500; color:#5b6067; }
+.med td { padding:1.3mm 0; } .med td:first-child { width:auto; } .med .mm { font-size:3.6mm; } .med span:not(.no) { color:#5b6067; }
+.obs { border:.3mm solid #b9bec6; border-radius:2.5mm; padding:2.5mm 3.5mm; height:25mm; } .obs p { color:#5b6067; font-size:2.9mm; }
+footer { display:flex; justify-content:space-between; gap:10mm; border-top:.3mm solid #d6d9de; padding-top:2.5mm; font-size:2.9mm; color:#5b6067; }
+@media print { body { background:#fff; } .barra { display:none; } .hoja { margin:0; } }
+</style></head><body>
+<div class="barra"><span><b>Maqueta</b> con un paciente inventado. Los colores y las vistas salen del diseño real del programa.</span><button onclick="print()">Imprimir o guardar PDF</button></div>
+<div class="hoja">
+<header><div><h1>Ficha de la plantilla ortopédica</h1><p>Para el paciente y su médico tratante</p></div><div class="marca">limablue</div></header>
+<dl class="datos"><div><dt>Paciente</dt><dd>Paciente de ejemplo</dd></div><div><dt>Fecha</dt><dd>28/12/2026</dd></div><div><dt>Indicada por</dt><dd>Dr. de ejemplo</dd></div><div><dt>Plantilla</dt><dd>EVA a medida, largo completo</dd></div><div><dt>Calzado</dt><dd>Deportivas</dd></div></dl>
+<div class="cuerpo">
+<section class="plano"><div class="pies"><span>Izquierdo</span><span>Derecho</span></div>
+<div class="arr"><img src="ficha_medico/arriba.png" alt="Las dos plantillas vistas desde arriba, con sus elementos en color"><b class="n c1" style="left:19.0%;top:77.6%">1</b><b class="n c2" style="left:22.3%;top:37.5%">2</b><b class="n c3" style="left:34.9%;top:22.9%">3</b><b class="n c1" style="left:81.0%;top:77.6%">1</b><b class="n c2" style="left:77.7%;top:37.6%">2</b><span class="lat" style="right:calc(100% + 1.5mm)">Externo</span><span class="lat" style="left:50%;transform:translateX(-50%);top:58%;writing-mode:vertical-rl">Interno</span><span class="lat" style="left:calc(100% + 1.5mm)">Externo</span></div>
+<div class="pers"><figure class="per"><figcaption>Izquierdo, lado interno</figcaption><div class="pf"><img src="ficha_medico/izq_dentro.png" alt="Pie Izquierdo, lado interno, visto por el lado del arco"><i class="cota" style="left:40%"><span>Arco 20 mm</span></i><i class="cota" style="left:8%;height:45%"><span>Copa 10 mm</span></i></div></figure><figure class="per"><figcaption>Derecho, lado interno</figcaption><div class="pf"><img src="ficha_medico/der_dentro.png" alt="Pie Derecho, lado interno, visto por el lado del arco"><i class="cota" style="left:60%"><span>Arco 20 mm</span></i><i class="cota" style="left:92%;height:45%"><span>Copa 10 mm</span></i></div></figure></div></section>
+<section class="info">
+<div><h2>Qué lleva la plantilla</h2><table><tr><th></th><th></th><th>Izquierdo</th><th>Derecho</th></tr>
+<tr><td><b class="n c1">1</b></td><td><strong>Cuña externa de retropié</strong><p>Eleva el borde externo del talón. Favorece la eversión (valgo) del retropié.</p></td><td class="mm">4<small> mm</small></td><td class="mm">4<small> mm</small></td></tr>
+<tr><td><b class="n c2">2</b></td><td><strong>Oliva metatarsal</strong><p>Relieve por detrás de las cabezas metatarsales. Reparte la carga del antepié.</p></td><td class="mm">3<small> mm</small></td><td class="mm">3<small> mm</small></td></tr>
+<tr><td><b class="n c3">3</b></td><td><strong>Descarga del 1.er metatarsiano</strong><p>Zona rebajada bajo la cabeza del metatarsiano. Reduce la presión en ese punto.</p></td><td class="mm">2<small> mm</small></td><td class="mm"><span class="no">no lleva</span></td></tr></table></div>
+<div><h2>Medidas</h2><table class="med"><tr><th></th><th>Izquierdo</th><th>Derecho</th></tr>
+<tr><td>Altura del arco interno</td><td class="mm">20<small> mm</small></td><td class="mm">20<small> mm</small></td></tr>
+<tr><td>Copa del talón <span>(altura del borde, sin la cuña)</span></td><td class="mm">10<small> mm</small></td><td class="mm">10<small> mm</small></td></tr>
+<tr><td>Alza <span>(compensación de altura)</span></td><td class="mm"><span class="no">no lleva</span></td><td class="mm"><span class="no">no lleva</span></td></tr>
+<tr><td>Espesor en el antepié</td><td class="mm">2<small> mm</small></td><td class="mm">2<small> mm</small></td></tr>
+<tr><td>Largo</td><td class="mm">255<small> mm</small></td><td class="mm">255<small> mm</small></td></tr></table></div>
+<div class="obs"><h2>Observaciones del médico</h2><p>Espacio para anotar cambios o indicaciones</p></div>
+</section></div>
+<footer><span>Esta ficha describe cómo está hecha la plantilla. No es un diagnóstico ni reemplaza la evaluación médica.</span><span>Lima Blue · [teléfono] · [dirección]</span></footer>
+</div></body></html>

@@ -32,6 +32,9 @@
       "pieza": { "planta": "campana", "frente": 0.72, "largo": 0.22, "ancho": 0.66, "centro": 0.5, "pico": 0.6,
                  "cola": 1.6, "caida": 2.2, "boveda": 3, "hombro": 0.79, "cupula": 0.26, "concavo": 0.1, "angosta": 0.07, "giro": 0 }
     },
+    { "id": "barra_borde", "categoria": "Barras y olivas", "nombre": "Barra metatarsal de borde a borde", "altura": 3, "suavizado": 3,
+      "largo": { "tipo": "banda", "desde": 0.526, "hasta": 0.719, "bajaFrente": 0.077, "bajaAtras": 0.026, "pico": 0.6, "cola": 1.6, "caida": 2.2 },
+      "ancho": { "tipo": "plano", "borde": 0 } },
     {
       "id": "arco_lateral", "categoria": "Arcos", "nombre": "Arco lateral", "altura": 3, "suavizado": 5,
       "largo": { "tipo": "arco", "desde": 0.25, "hasta": 0.6, "pico": 0.5, "punta": 0.7, "subida": 2 },

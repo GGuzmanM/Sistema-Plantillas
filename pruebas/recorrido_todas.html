@@ -1,0 +1,9 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>Prueba · Férulas, todas las zonas</title>
+<!-- Recorre las cinco zonas a la vez con recorrido_ferulas.js. ?lesion = con una lesión marcada -->
+<body style="font:14px/1.5 sans-serif"><pre id="r" style="white-space:pre-wrap"></pre><script type="module">
+const les = location.search.includes('lesion'), r = document.getElementById('r'); window.listo = 0; window.res = {};
+for (const z of ['rostro', 'pierna', 'pie', 'antebrazo', 'mano']) {
+  const f = document.createElement('iframe'); f.src = 'prueba_ferulas.html?inventado&zona=' + z; f.style = 'width:1100px;height:800px;border:0'; document.body.append(f);
+  f.onload = async () => { const w = f.contentWindow, e = []; w.addEventListener('error', x => e.push(x.message)); let o; try { while (!w.fer) await new Promise(q => setTimeout(q, 50)); const s = f.contentDocument.createElement('script'); s.type = 'module'; s.textContent = `import { recorrer } from './recorrido_ferulas.js'; window.fin = recorrer({ lesion: ${les} }).catch(e => ({ mal: [e.stack] }));`; f.contentDocument.body.append(s); while (!w.fin) await new Promise(q => setTimeout(q, 50)); o = await w.fin; } catch (x) { o = { mal: [x.stack] }; } res[z] = { ...o, errores: e }; listo++; r.textContent += z + ' ' + JSON.stringify(res[z], null, 1) + '\n'; w.onbeforeunload = null; };
+}
+</script></body></html>

@@ -69,6 +69,9 @@ function camposDe(def) {
   if (L.tipo === 'arco') r.push(pct('largo.desde', 'Empieza en (% desde el talón)', 0, 80), pct('largo.hasta', 'Termina en (% desde el talón)', 20, 100),
                                 pct('largo.pico', 'Parte más ancha (% del tramo)', 15, 85), num('largo.punta', 'Puntas (más = más finas)', 0.2, 2, 0.1),
                                 num('largo.subida', 'Alto a lo largo (más = solo alto en el medio)', 0, 4, 0.1));
+  if (L.tipo === 'banda') r.push(pct('largo.desde', 'Atrás, al centro (% desde el talón)', 20, 80), pct('largo.hasta', 'Adelante, al centro (% desde el talón)', 40, 95),
+                                 pct('largo.bajaFrente', 'Cuánto baja adelante hacia los bordes (%)', 0, 20), pct('largo.bajaAtras', 'Cuánto baja atrás hacia los bordes (%)', 0, 15),
+                                 pct('largo.pico', 'Parte más alta (% desde atrás)', 20, 90));
   if (L.tipo === 'talon' || L.tipo === 'frente') r.push(pct('largo.diagonal', 'Borde en diagonal (% del largo, 0 = recto)', 0, 30));
   if (L.tipo === 'rampa') r.push(pct('largo.desde', 'Desde (% desde el talón)', 20, 90), pct('largo.pico', 'Más alta en (% desde el talón)', 25, 95), pct('largo.hasta', 'Hasta (% desde el talón)', 30, 100));
   return r;
@@ -219,7 +222,7 @@ export function pintarBiblioteca(cuerpo, ctx) {
           <label>Radio al mover el contorno (mm) <input type="number" id="eh-radio" min="10" max="120" step="5" value="45"></label>
           <button id="eh-deshacer" disabled>↶ Deshacer el último cambio</button>
           <p class="bib-nota">Haga clic en la plantilla y elija qué editar; los puntos aparecen sobre la misma plantilla 3D (solo los del lado que se ve):<br>
-            <b>✂ Editar línea de corte</b>: puntos azules en el borde; arrástrelos para mover el contorno, que se mueve suave alrededor (más radio = tramo más largo).<br>
+            <b>✂ Editar el contorno</b>: puntos azules en el borde; arrástrelos para moverlo; se mueve suave alrededor (más radio = tramo más largo).<br>
             <b>✎ Editar alturas</b>: rojos (lado interno, arco) y amarillos (borde externo, copa); arrástrelos hacia arriba o abajo para subir o bajar la plantilla en ese tramo.<br>
             <b>Varios puntos a la vez</b>: Ctrl + clic en cada punto, o Ctrl + arrastrar para encerrarlos en un recuadro (también con el botón <b>Elegir varios</b>). Después arrastre cualquiera de los elegidos y se mueven todos.</p>
           <p class="bib-nota" id="eh-medidas"></p>
@@ -333,10 +336,10 @@ export function pintarBiblioteca(cuerpo, ctx) {
     function pintarBarra() {
       barra.hidden = !(seleccionada || conPuntos);
       barra.innerHTML = conPuntos === 'corte'
-        ? '<span>Editando la línea de corte: arrastre los puntos azules</span>' + botonesVarios() + '<button class="primario" id="eh-fin">Terminar</button>'
+        ? '<span>Editando el contorno: arrastre los puntos azules</span>' + botonesVarios() + '<button class="primario" id="eh-fin">Terminar</button>'
         : conPuntos === 'alturas'
         ? '<span>Editando alturas: rojos = lado interno (arco) · amarillos = borde externo (copa)</span>' + botonesVarios() + '<button class="primario" id="eh-fin">Terminar</button>'
-        : '<span>Plantilla seleccionada</span><button class="primario" id="eh-corte">✂ Editar línea de corte</button><button class="primario" id="eh-puntos">✎ Editar alturas</button>';
+        : '<span>Plantilla seleccionada</span><button class="primario" id="eh-corte">✂ Editar el contorno</button><button class="primario" id="eh-puntos">✎ Editar alturas</button>';
       const b1 = $c('#eh-puntos'), b2 = $c('#eh-fin'), b3 = $c('#eh-corte');
       if (b1) b1.onclick = () => editar('alturas');
       if (b3) b3.onclick = () => editar('corte');
@@ -559,7 +562,7 @@ export function pintarBiblioteca(cuerpo, ctx) {
           <p class="bib-nota"><b>${esc(m.nombre)}</b><br>Largo ${n1(m.a.largo)} mm · antepié ${n1(m.a.ancho)} mm · talón ${n1(m.a.anchoTalon)} mm</p>
           ${avisos ? `<p class="bib-nota nh-estado mal">${esc(avisos)}</p>` : ''}
           <label>Pie de la muestra <select id="nhLado"><option value="izq">Izquierdo</option><option value="der">Derecho</option></select></label>
-          <label>Borde <select id="nhBorde" title="Prolijo quita los defectos del trazo sin cambiar la forma"><option value="fiel">Fiel al trazo</option><option value="prolijo" selected>Prolijo</option><option value="muy">Muy prolijo</option></select></label>
+          <label>Borde <select id="nhBorde" title="Limpio quita los defectos del trazo sin cambiar la forma"><option value="fiel">Tal cual</option><option value="prolijo" selected>Limpio</option><option value="muy">Muy limpio</option></select></label>
           <label>Copa, arco y tipo de <select id="nhRelieve" title="La muestra solo da el contorno: el relieve sale de esta horma">${hs.map(h => `<option value="${esc(h.id)}">${esc(h.nombre)}</option>`).join('')}</select></label>
           <p class="bib-nota nh-estado mal" id="nhError" hidden></p></div></div>
       <div class="nh-pie"><button class="primario" id="nhSeguir">Seguir</button><button id="nhOtra">Volver</button><button id="cerrarBase">Cancelar</button></div></div>`;
@@ -628,9 +631,9 @@ export function pintarBiblioteca(cuerpo, ctx) {
         </div>
         <div class="editor-vista"><canvas id="ed-mini" width="300" height="420" aria-label="Vista de arriba para la caja"></canvas>
           <span id="ed-ayuda-vista">Vista de arriba (pie izquierdo, 240 mm)</span>
-          <div class="ed-caja-herr" id="ed-caja-herr" role="group" aria-label="Herramienta de la caja" hidden>
+          <div class="ed-caja-herr" id="ed-caja-herr" role="group" aria-label="Herramienta para deformar" hidden>
             <button data-herr="mover" class="activo">Mover</button><button data-herr="girar">Girar</button><button data-herr="escala1">Escala 1D</button><button data-herr="escala2">Escala 2D</button></div>
-          <div class="ed-caja-botones"><button id="ed-caja" aria-pressed="false">Editar forma con la caja</button><button id="ed-caja-reset" ${def.caja ? '' : 'hidden'}>Restablecer forma</button></div></div>
+          <div class="ed-caja-botones"><button id="ed-caja" aria-pressed="false">Deformar</button><button id="ed-caja-reset" ${def.caja ? '' : 'hidden'}>Restablecer forma</button></div></div>
       </div>
     </div>`;
     // 3D: se rehace junto con la vista de arriba (cada cambio de un campo o de la caja)
@@ -784,9 +787,9 @@ export function pintarBiblioteca(cuerpo, ctx) {
       const c = capa.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
       const modo = conCaja ? modo3D() : null;
       caja.querySelector('#ed-ayuda-3d').textContent = !conCaja ? 'Arrastrar: mover · Clic derecho + arrastrar: girar · Rueda: acercar'
-        : modo === 'arriba' ? 'Caja: arrastre los puntos para dar forma (Shift suma, arrastrar en vacío elige varios) · Clic derecho: girar la vista'
-        : modo === 'costado' ? 'Caja de costado: suba o baje los puntos de arriba para cambiar el alto (Shift suma) · Clic derecho: girar la vista'
-        : 'Para usar la caja en el 3D, mire desde Arriba o de costado (Interno / Externo)';
+        : modo === 'arriba' ? 'Deformar: arrastre los puntos para dar forma (Shift suma, arrastrar en vacío elige varios) · Clic derecho: girar la vista'
+        : modo === 'costado' ? 'Deformar de costado: suba o baje los puntos de arriba para cambiar el alto (Shift suma) · Clic derecho: girar la vista'
+        : 'Para deformar en el 3D, mire desde Arriba o de costado (Interno / Externo)';
       if (modo === 'arriba' && def.caja) { const m = mapa3D(); if (m) pintarGrilla(c, m, rect?.en === '3d' ? rect : null); }
       if (modo === 'costado' && def.perfil) {
         const P = puntosPerfil(), ok = P.filter(Boolean);

@@ -371,6 +371,8 @@ aside section h3.subtitulo.separado { margin-top: 16px; padding-top: 12px; borde
 .st-cuadros button.activo { background: var(--marca, #1838d9); border-color: var(--marca, #1838d9); color: #fff; font-weight: 600; }
 /* dibujo SVG en la base (2026-12-21) */
 #agregarDibujo { margin-top: 8px; }
+[data-texto-talon] { margin-top: 8px; } #filaTcTalon { margin-top: 8px; } #cajaTresCuartos .co-titulo { white-space: nowrap; }
+#panelDibujo { max-height: calc(100% - 202px); overflow-y: auto; } #panelDibujo .pp-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; } #panelDibujo #pdFilaTexto { align-items: flex-start; } #panelDibujo textarea { flex: 1; min-width: 0; font: inherit; font-weight: 700; resize: vertical; padding: 6px 8px; border: 1px solid #c5cbd6; border-radius: 6px; }
 .lista-dibujos { display: grid; gap: 6px; margin-top: 8px; }
 .lista-dibujos button { display: grid; gap: 1px; height: auto; padding: 8px 12px; text-align: left; }
 .lista-dibujos button b, .lista-dibujos button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

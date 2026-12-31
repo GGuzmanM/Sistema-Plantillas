@@ -620,7 +620,7 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
         try { await dir.removeEntry(p.carpeta); } catch (e) { alert('No se pudo quitar (¿tiene otros archivos?): ' + e.message); }
         return pintar();
       }
-      if (!confirm(`¿Eliminar al paciente "${p.nombre}" con ${n === 1 ? 'su diseño' : `sus ${n} diseños`}?\n\nSe mueve a la carpeta "Papelera" de la carpeta compartida, con sus STL, hojas y recetas. De ahí se puede recuperar.`)) return;
+      if (!confirm(`¿Eliminar al paciente "${p.nombre}" con ${n === 1 ? 'su diseño' : `sus ${n} diseños`}?\n\nSe mueve a la carpeta "Papelera" de la carpeta compartida, con sus STL, hojas y archivos del diseño. De ahí se puede recuperar.`)) return;
       b.disabled = true; b.textContent = 'Eliminando…';
       try { await eliminarPaciente(disenador, p); mensaje(`Paciente ${p.nombre} movido a la Papelera (${n === 1 ? '1 diseño' : n + ' diseños'}).`); }
       catch (e) { alert('No se pudo eliminar todo el paciente: ' + e.message + '\n\nLo que ya se movió está en la Papelera.'); }
@@ -718,7 +718,7 @@ export function crearInicio({ aplicarReceta, recetaNueva, mensaje, alAbrir, bibl
     cuerpo.querySelectorAll('[data-eliminar]').forEach(b => b.onclick = async () => {
       const i = +b.dataset.eliminar, d = pac.disenos[i];
       if (!puedeEliminarDiseno(d)) { alert('Este diseño solo lo puede eliminar quien lo creó o el administrador.'); return; }
-      if (!confirm(`¿Eliminar el diseño ${i + 1} de "${pac.nombre}" (creado ${fechaCorta(d.datos.creado)})?\n\nSe mueve a la carpeta "Papelera" de la carpeta compartida, con su STL, hoja y receta. De ahí se puede recuperar.`)) return;
+      if (!confirm(`¿Eliminar el diseño ${i + 1} de "${pac.nombre}" (creado ${fechaCorta(d.datos.creado)})?\n\nSe mueve a la carpeta "Papelera" de la carpeta compartida, con su STL, hoja y archivo del diseño. De ahí se puede recuperar.`)) return;
       b.disabled = true;
       try { await eliminarProyecto(disenador, d.ruta); mensaje(`Diseño ${i + 1} de ${pac.nombre} movido a la Papelera.`); }
       catch (e) { alert('No se pudo eliminar: ' + e.message); }

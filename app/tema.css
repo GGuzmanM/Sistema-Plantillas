@@ -372,11 +372,40 @@ table.proyectos tbody tr:hover td, table.proyectos tbody tr:hover { background: 
 .ventana-par::backdrop { background: rgba(10,16,40,.35); }
 .ventana-par h3 { margin: 0 0 4px; font-size: 17px; }
 .ventana-par p { margin: 0 0 12px; color: var(--suave); font-size: 13px; }
-.ventana-par [data-par] { display: grid; gap: 2px; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--linea); border-radius: 10px; background: #fff; cursor: pointer; font: inherit; }
+/* 29/12: alto según el texto (los botones del programa miden 36 px fijos y el detalle del par se salía) */
+.ventana-par [data-par] { height: auto; min-height: 36px; display: grid; gap: 2px; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 8px; border: 1px solid var(--linea); border-radius: 10px; background: #fff; cursor: pointer; font: inherit; }
 .ventana-par [data-par]:hover { border-color: #0062cc; background: #f4f8ff; }
 .ventana-par [data-par] span { color: var(--suave); font-size: 12.5px; }
+/* lo que se pregunta antes de la ficha del médico (28/12/2026) */
+.ventana-ficha { max-width: 760px; }
+.vf-doctor { display: grid; gap: 4px; font-weight: 600; margin: 12px 0 16px; }
+.ventana-ficha input, .ventana-ficha select { font: inherit; font-weight: 400; width: 100%; height: 38px; padding: 0 10px; border: 1px solid #9aa1ab; border-radius: 8px; background: #fff; color: #202327; }
+.vf-zonas { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: start; }
+.vf-zonas .arr { position: relative; } .vf-zonas .arr img { width: 100%; display: block; }
+.vf-zonas .n { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; color: #fff; font-size: 13px; line-height: 1; }
+.vf-fila { display: grid; gap: 4px; margin-bottom: 14px; }
+.vf-pie { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; } .vf-pie button { font: inherit; font-weight: 600; height: 40px; padding: 0 20px; border-radius: 99px; border: 1px solid var(--linea); background: #fff; color: #202327; cursor: pointer; } .vf-pie .primario { background: #0044ab; border-color: #0044ab; color: #fff; }
+@media (max-width: 640px) { .vf-zonas { grid-template-columns: 1fr; } }
 .ventana-par-pie { display: flex; justify-content: flex-end; }
-.ventana-par-pie [data-par] { width: auto; display: inline-block; }
+.ventana-par-pie [data-par] { width: auto; display: inline-block; height: 36px; }
+/* 30/12: "Revise antes de exportar" (maqueta B): lo que pide el doctor (verde) y lo que tiene el diseño (rojo) */
+.ventana-indicacion { border: 0; border-radius: 14px; padding: 0; width: min(680px, calc(100% - 32px)); box-shadow: 0 20px 60px rgba(0,0,0,.25); overflow: hidden; }
+.ventana-indicacion::backdrop { background: rgba(10,16,40,.38); }
+.ventana-indicacion .vi-cab { background: #0044AB; color: #fff; padding: 14px 20px; }
+.ventana-indicacion .vi-cab h3 { margin: 0 0 2px; font-size: 17px; color: #fff; }
+.ventana-indicacion .vi-cab p { margin: 0; color: #d6e0f5; font-size: 13px; }
+.ventana-indicacion .vi-cuerpo { padding: 14px 20px 6px; max-height: 60vh; overflow: auto; }
+.ventana-indicacion table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ventana-indicacion th { text-align: left; color: var(--suave); font-weight: 600; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--linea); }
+.ventana-indicacion td { padding: 8px; border-bottom: 1px solid var(--linea); vertical-align: middle; }
+.ventana-indicacion .vi-pide { color: #248a3d; font-weight: 600; }
+.ventana-indicacion .vi-tiene { color: #d70015; font-weight: 600; }
+.ventana-indicacion [data-vi-ir] { height: auto; padding: 4px 10px; border: 1px solid var(--linea); background: #fff; border-radius: 7px; font: inherit; font-size: 12px; cursor: pointer; }
+.ventana-indicacion .vi-nota { color: var(--suave); font-size: 12.5px; margin: 10px 0 6px; }
+.ventana-indicacion .vi-pie { display: flex; gap: 8px; justify-content: flex-end; padding: 12px 20px; background: #fafafb; border-top: 1px solid var(--linea); }
+.ventana-indicacion .vi-pie button { height: 38px; padding: 0 16px; border: 0; border-radius: 9px; font: inherit; font-weight: 600; cursor: pointer; background: #ededf0; color: var(--tinta); }
+.ventana-indicacion .vi-pie .vi-igual { background: #b26b00; color: #fff; }
+.nd-resalta { outline: 3px solid #b26b00 !important; outline-offset: 2px; border-radius: 8px; transition: outline-color .3s; }
 .pe-caja-cuenta { margin: 2px 0 6px; font-size: 12px; color: #0a6b24; font-weight: 600; } .pe-caja-cuenta:empty { display: none; }
 /* Corregir el escaneo (2026-12-01): inclinar y borrar */
 .modos-corte.po-modos { grid-template-columns: repeat(3, 1fr); }

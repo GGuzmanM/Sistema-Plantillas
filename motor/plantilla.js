@@ -1,4 +1,5 @@
 import { baseConDibujo } from './dibujoBase.js';
+import { TEXTURAS, TEXTURAS_HUECAS, olas, relieveYY, huecosDeTextura, huecosDe, campoHuecos, solidoCalado } from './texturas.js';
 // Motor de geometría de plantillas. No tiene pantalla: recibe una horma y los valores del diseño,
 // y devuelve la malla, las medidas y el STL. Unidades en mm. Talón en Y = 0, dedos hacia +Y, base en Z = 0.
 //
@@ -525,6 +526,14 @@ export function prepararElemento(def) {
       if (dv >= alcance) return 0;
       return degradado(dv / alcance) * w ** (L.subida ?? 0.5);
     }
+    // Barra de borde a borde (28/12/2026, marcada por Ernesto sobre el dibujo): cruza todo el ancho. Adelante tiene la
+    // cima al centro (`hasta`) y baja `bajaFrente` hacia los bordes; atrás es una curva suave (`desde`, `bajaAtras`).
+    // Alto: sube desde atrás hasta `pico` y cae redondeado al frente, como la otra barra.
+    if (L?.tipo === 'banda') {
+      const c = Math.cos(Math.PI * Math.min(Math.max(v, 0), 1)) ** 2, ini = L.desde - (L.bajaAtras ?? 0) * (2 * v - 1) ** 2;
+      const s = (u - ini) / (L.hasta - (L.bajaFrente ?? 0) * c - ini), tp = L.pico ?? 0.6; if (s <= 0 || s >= 1) return 0;
+      return s < tp ? 1 - (1 - s / tp) ** (L.cola ?? 1.6) : 1 - ((s - tp) / (1 - tp)) ** (L.caida ?? 2.2);
+    }
     let fa = 0, fl = 0;
     if (A.tipo === 'cuna') fa = A.perfil === 'degradado' ? degradado(desdeBorde(v)) : (() => { const r = desdeBorde(v); return r >= 1 ? 0 : 1 - s5(r); })();
     else if (A.tipo === 'plano') fa = A.borde > 0 ? s5(v / A.borde) * s5((1 - v) / A.borde) : 1;
@@ -545,8 +554,12 @@ export function prepararElemento(def) {
     }
     else if (L.tipo === 'talon') {
       // pareja desde la punta del talón; el frente baja en rampa y es más largo junto al borde de la cuña
-      const fin = L.hasta - (L.diagonal ?? 0) * Math.min(desdeBorde(v), 1);
-      fl = u >= fin ? 0 : u <= fin - L.rampa ? 1 : s5((fin - u) / L.rampa);
+      // Cuña externa (Ernesto, 2026-12-28, línea roja sobre la vista de costado): la cuña se apagaba del 31 al 41 % del
+      // largo y la copa seguía bajando hasta el 55 %; eran dos bajadas seguidas y el borde de afuera hacía una hondonada.
+      // Junto al borde la cuña baja a la par de la copa (del 27 al 60 %); hacia adentro termina donde antes.
+      const r = Math.min(Math.max(desdeBorde(v), 0), 1), par = A.lado === 'externo' && !def.absorbeArco ? 1 - r : 0;
+      const fin = L.hasta - (L.diagonal ?? 0) * r + 0.19 * par, ramp = L.rampa + 0.23 * par;
+      fl = u >= fin ? 0 : u <= fin - ramp ? 1 : s5((fin - u) / ramp);
     }
     let total = fa * fl;
     // puente: una franja angosta por el mismo borde que lleva la cuña hacia atrás hasta unirse con la copa,
@@ -670,7 +683,7 @@ export function bordeExterno(x, y, z, nr, ext) {
 export function generar(h, p) {
   // con zonas dibujadas (2026-11-22) la malla lleva más anillos: a lo ancho, en el medio de la plantilla, los anillos
   // quedan a ~1,8 mm y la pared de una descarga angosta salía en escalones (foto de Ernesto)
-  const ny = p.lados ?? 300, na = p.arcos ?? 72, nr = p.anillos ?? (p.zonas?.length ? 80 : p.tresCuartos?.nervaduras && p.tresCuartos?.forma === 'cascaron' ? 110 : 44), canto = p.canto ?? 1.2;
+  const ny = p.lados ?? 300, na = p.arcos ?? 72, nr = p.anillos ?? (['olas', 'yy'].includes(p.tresCuartos?.textura) && p.tresCuartos.nervaduras && p.tresCuartos.forma === 'cascaron' ? 150 : p.zonas?.length ? 80 : p.tresCuartos?.nervaduras && p.tresCuartos?.forma === 'cascaron' ? 110 : 44), canto = p.canto ?? 1.2;
   const sL = p.largo / h.largo, sW = p.ancho ? p.ancho / h.ancho : sL, W = h.ancho * sW;
   const L = h.largo, C = h.cont;
   // por capas si la horma las trae (todas las de la biblioteca); curvaAlturas queda para hormas sin capas
@@ -710,6 +723,10 @@ export function generar(h, p) {
     // nervaduras (2026-12-10, como las 3/4 de PA11): solo con cascarón. Ranuras por debajo, de lado a lado, cada
     // `paso` mm: el espesor va de `nervadura` a `ranura` mm; la cara de arriba no cambia
     nervaduras: p.tresCuartos.forma === 'cascaron' && !!p.tresCuartos.nervaduras,
+    // qué lleva en esa zona (30/12, motor/texturas.js); sin nombre = las nervaduras de siempre
+    textura: Object.hasOwn(TEXTURAS, p.tresCuartos.textura) ? p.tresCuartos.textura : 'nervaduras',
+    // talón plano (2026-12-30, Ernesto con la Motion real): solo con cascarón; debajo del talón apoya plana en el piso
+    talonPlano: p.tresCuartos.forma === 'cascaron' && !!p.tresCuartos.talonPlano,
     paso: lim(p.tresCuartos.paso, 3, 12, 5.5), nervadura: lim(p.tresCuartos.nervadura, 1, 8, 3.2), ranura: lim(p.tresCuartos.ranura, 0.8, 4, 1.5) } : null;
   if (tc) Object.assign(tc, tc.corte === 'redondeado' ? { radioExterno: 22, radioInterno: 16, curva: 0.14 }
     // esquinas como en LutraCAD: la externa bien redondeada, la interna con un radio chico; el corte apenas abombado
@@ -1099,11 +1116,17 @@ export function generar(h, p) {
   }
   // 2d) Alza (Ernesto, 2026-11-19): p.alza mm que sube toda la cara de arriba (talón, copa y arco juntos, sin cambiar
   // su forma). En EVA la base queda plana; en resina la base curva acompaña y el canto sigue fino.
-  // p.alzaTipo 'talon' (talonera: entera hasta el 30 % del largo y baja suave a 0 en el 60 %, antes de las cabezas
+  // p.alzaTipo 'talon' (talonera: entera hasta la cima del arco y baja suave a 0 en el 60 %, antes de las cabezas
   // de los metatarsianos) o 'completa' (pareja del talón a la punta).
   const alza = p.alza > 0 ? p.alza : 0;
-  const alzaEn = !alza ? () => 0 : p.alzaTipo === 'completa' ? () => alza : u => alza * (1 - suave((u - 0.3) / 0.3));
+  // 2026-12-29: empieza a bajar después de la cima del arco (antes, en el 30 %, la corría de 4 a 9 mm hacia el talón)
+  let iniAlza = 0.3;
+  if (alza && p.alzaTipo !== 'completa') { let m = 0; for (let q = 0; q < z.length; q++) { const u = cy[Math.floor(q / nr)] + rk[q % nr] * (ey[Math.floor(q / nr)] - cy[Math.floor(q / nr)]); if (u > 0.25 * L && u < 0.45 * L && z[q] > m) { m = z[q]; iniAlza = Math.min(Math.max(u / L + 0.005, 0.3), 0.45); } } }
+  const finAlza = Math.max(0.6, iniAlza + 0.2);
+  const alzaEn = !alza ? () => 0 : p.alzaTipo === 'completa' ? () => alza : u => alza * (1 - suave((u - iniAlza) / (finAlza - iniAlza)));
   // 3) cara de abajo y elementos
+  // subeCuna[q] = cuánto sube la cuña de antepié (relleno) en ese punto; se usa después del bucle (3a2)
+  let subeCuna = null;
   for (let i = 0; i < ns; i++) {
     const s = sFrac(i);
     // donde la base sube (copa y arco), en los últimos mm la cara de abajo llega hasta el canto: queda un borde
@@ -1206,8 +1229,11 @@ export function generar(h, p) {
           if (e.descarga) hunde += a; else if (e.relleno) relleno += a; else suma += a;
         }
         // la zona de suavizado es como mucho la altura del relleno: así en el antepié plano sube exactamente su
-        // altura y en el contorno del elemento arranca en cero, sin escalón
-        if (relleno > 0) suma += rampaSuave(p.antepie + dzA + relleno - z[q], Math.min(1, relleno));
+        // altura y en el contorno del elemento arranca en cero, sin escalón. 2026-12-28 (Ernesto: en la impresa se veía
+        // una línea donde la loma del costado del mediopié se juntaba con la cuña de antepié): hasta 3 mm de alto en vez
+        // de 1, así la unión es una curva larga (~20 mm en vez de ~8) y no un quiebre
+        const subeRelleno = relleno > 0 ? rampaSuave(p.antepie + dzA + relleno - z[q], Math.min(3, relleno)) : 0;
+        suma += subeRelleno;
         let zt = z[q] + suma;
         // descargas: bajan la cara de arriba; el piso (cara de abajo + espesor mínimo) se toca con un mínimo suave,
         // sin arista. Donde la plantilla ya es más fina que ese piso, no baja.
@@ -1221,15 +1247,64 @@ export function generar(h, p) {
         // como una pared del alto de la cuña con una raya donde terminaba la base (Ernesto, 2026-12-02, cuña interna
         // de retropié). En los últimos 6 mm hacia el borde la cara de abajo sube con el elemento, así el canto sigue
         // fino y redondeado como sin elemento; más adentro la base no cambia y la cuña conserva toda su altura.
-        if (p.acabado && k < nr - 1 && he[q] > 0) {
+        // Las cuñas de antepié (relleno) no: en la impresa la cara de abajo seguía a la cuña hacia el borde y de costado
+        // la cuña salía curva, como una loma; van rectas, con la base plana como en EVA (Ernesto, 2026-12-28)
+        const subeBorde = he[q] - subeRelleno;
+        if (p.acabado && subeRelleno > 0 && k < nr - 1) (subeCuna ??= new Float32Array(ns * nr))[q] = subeRelleno;
+        if (p.acabado && k < nr - 1 && subeBorde > 0) {
           // (cx, cy) es el borde y (ex, ey) la espina: rk = 0 en el borde
           const dist = rk[k] * Math.hypot((ex[i] - cx[i]) * sW, (ey[i] - cy[i]) * sL), f = 1 - suave(dist / 6);
           if (f > 0) {
-            const a2 = zb[q] + f * he[q], b2 = z[q] - canto, r = 0.35;
+            const a2 = zb[q] + f * subeBorde, b2 = z[q] - canto, r = 0.35;
             zb[q] = Math.max(zb[q], -r * Math.log(Math.exp(-(a2 - b2) / r) + 1) + b2);
           }
         }
         if (uvFila) { uvFila[2 * q] = u; uvFila[2 * q + 1] = v; }
+      }
+    }
+  }
+  // 3a2) Unión de la cuña de antepié con la base curva (Ernesto, 2026-12-28, segunda captura). Con la base plana bajo la
+  // cuña, en el mediopié la pared del costado pasaba de 1,2 mm (base curva) a 5 mm (cuña) y su borde de abajo subía en
+  // diagonal del piso al canto: se veía como una línea. Ahora, mientras la cuña va subiendo, la cara de abajo la acompaña
+  // en los últimos 6 mm del borde (el canto sigue fino, como con las demás cuñas); recién donde la cuña llega a su altura
+  // la pared crece, de a poco, y en el antepié plano la cuña sigue recta con la base plana. El peso de cada fila sale de
+  // cuánto subió ya la cuña en su borde (hasta el 60 % de su altura acompaña entera; al 100 %, nada), suavizado a lo largo del
+  // contorno (gaussiana de 15 mm); después del 80 % del largo nunca acompaña (la punta queda recta).
+  if (subeCuna) {
+    let tope = 0;
+    const enBorde = new Float32Array(ns);
+    for (let i = 0; i < ns; i++) {
+      const largo = Math.hypot((ex[i] - cx[i]) * sW, (ey[i] - cy[i]) * sL);
+      for (let k = 0; k < nr - 1 && rk[k] * largo < 6; k++) enBorde[i] = Math.max(enBorde[i], subeCuna[i * nr + k]);
+      tope = Math.max(tope, enBorde[i]);
+    }
+    const PX = i => cx[i] * sW, PY = i => cy[i] * sL, sigma = 15, peso0 = new Float32Array(ns), pesoF = new Float32Array(ns);
+    for (let i = 0; i < ns; i++) {
+      const avance = tope > 0 ? enBorde[i] / tope : 1;
+      peso0[i] = enBorde[i] > 0 ? (1 - suave((avance - 0.6) / 0.4)) * (1 - suave((cy[i] / L - 0.65) / 0.15)) : 0;
+    }
+    for (let i = 0; i < ns; i++) {
+      let suma = peso0[i], w0 = 1;
+      for (const paso of [1, -1]) {
+        let d = 0;
+        for (let n = 1; n < ns / 2; n++) {
+          const a = (i + paso * (n - 1) + ns) % ns, b = (i + paso * n + ns) % ns;
+          d += Math.hypot(PX(b) - PX(a), PY(b) - PY(a));
+          if (d > 3 * sigma) break;
+          const w = Math.exp(-(d * d) / (2 * sigma * sigma)); suma += w * peso0[b]; w0 += w;
+        }
+      }
+      pesoF[i] = suma / w0;
+    }
+    for (let i = 0; i < ns; i++) {
+      if (pesoF[i] < 1e-3) continue;
+      const largo = Math.hypot((ex[i] - cx[i]) * sW, (ey[i] - cy[i]) * sL);
+      for (let k = 0; k < nr - 1; k++) {
+        const q = i * nr + k, f = 1 - suave((rk[k] * largo) / 6);
+        if (f <= 0) break;
+        if (!(subeCuna[q] > 0)) continue;
+        const a2 = zb[q] + f * pesoF[i] * subeCuna[q], b2 = z[q] - canto, r = 0.35;
+        zb[q] = Math.max(zb[q], -r * Math.log(Math.exp(-(a2 - b2) / r) + 1) + b2);
       }
     }
   }
@@ -1319,6 +1394,9 @@ export function generar(h, p) {
       // de al lado si es más alta). De afuera hacia adentro llega hasta ovalo.ancho / 2 mm.
       const ext = p.lado === 'der' ? 1 : -1, cy = P.reduce((s, v) => s + v[1], 0) / nP, medio = zn.ovalo.largo / 2, anc = Math.max(zn.ovalo.ancho / 2, 2);
       const s5 = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (6 * t - 15) + 10)), sube = Math.max(zn.borde ?? 20, 2);
+      // subida a la copa (28/12, Ernesto la dibujó): empieza donde termina el óvalo, sin tramo plano, sube pronto y llega
+      // tendida a la copa. La S pareja de antes quedaba plana y después trepaba de golpe
+      const desde = 0.85 * medio, sigue = t => { if (t <= 0) return 0; if (t >= 1) return 1; const u = (t * t * 1.12) / (t + 0.12); return 1 - (1 - u) ** 2.2; };
       // los elementos de encima se miden aparte: en la descarga se van, adelante y atrás quedan como estaban
       const el = new Float32Array(y.length); for (const e of elementos) if (e.aporte) for (let q = 0; q < y.length; q++) el[q] += e.aporte[q];
       const base = z0.map((v, q) => v - el[q]), fila = bordeExterno(x, y, base, nr, ext);
@@ -1330,7 +1408,7 @@ export function generar(h, p) {
         // zn.hueco (21/12, Ernesto): dentro del óvalo baja esos mm más, con entrada suave desde su contorno; el espesor
         // mínimo (1 mm) lo cuida el piso de las descargas
         const hoyo = zn.hueco > 0 ? zn.hueco * s5((1 - Math.hypot(d / anc, v / medio)) / 0.55) : 0;
-        const w = (1 - s5((-v - medio) / sube)) * (1 - s5((d / anc - 0.6) / 0.4)); if (w <= 0 && hoyo <= 0) continue;
+        const w = (1 - sigue((-v - desde) / (medio + sube - desde))) * (1 - s5((d / anc - 0.6) / 0.4)); if (w <= 0 && hoyo <= 0) continue;
         const tope = F + s5((v - medio) / 15) * Math.max(f.adentro + 0.5 - F, 0);
         const h = Math.max(K - Math.abs(base[q] - tope), 0) / K, baja = base[q] - (Math.min(base[q], tope) - h * h * K / 4);   // unión sin quiebre
         const quita = w * (baja + el[q] * s5((v + medio + sube) / sube) * (1 - s5((v - medio) / 15))) + hoyo;
@@ -1430,6 +1508,25 @@ export function generar(h, p) {
     for (let q = 0; q < zb.length; q++) { const c = x[q] + ',' + y[q] + ',' + z[q]; const gq = grupos.get(c); if (gq) gq.push(q); else grupos.set(c, [q]); }
     for (const gq of grupos.values()) if (gq.length > 1) { let m = 0; for (const q of gq) m += zb[q]; m /= gq.length; for (const q of gq) zb[q] = m; }
   }
+  // 5b) Talón plano de la 3/4 hueca (Ernesto, 2026-12-30, como la Motion que ya se imprimía): por debajo el talón llega al
+  // piso en casi todo el ancho y queda lugar para el texto; hacia el borde sube en curva en ~9 mm hasta el canto de siempre
+  // y hacia el arco vuelve al hueco en el 7 % del largo, un poco antes del lado de adentro (en diagonal). La cara de arriba
+  // no cambia y nunca queda más delgada. talonW[q] = cuánto es plano (1 = apoya), para que ahí no haya nervaduras.
+  let talonW = null;
+  if (tc?.talonPlano) {
+    const Lt = L * sL, s5 = u => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * u * (u * (6 * u - 15) + 10));
+    talonW = new Float32Array(y.length);
+    for (let i = 0; i < ns; i++) for (let k = 1; k < nr; k++) {
+      const q = i * nr + k, q0 = i * nr, d = Math.hypot(x[q] - x[q0], y[q] - y[q0]), X = espejo ? -x[q] : x[q];
+      const afuera = Math.min(Math.max(0.5 - X / (0.24 * Lt), 0), 1);
+      const yf = 1 - s5((y[q] - (0.23 + 0.05 * afuera) * Lt) / (0.07 * Lt));
+      if (yf <= 0) continue;
+      talonW[q] = yf; zb[q] *= 1 - yf * s5((d - 0.5) / 9);
+    }
+    const grupos = new Map();   // puntos repetidos de la malla (espina, abanicos): la misma cara de abajo
+    for (let q = 0; q < zb.length; q++) { const c = x[q] + ',' + y[q] + ',' + z[q]; const gq = grupos.get(c); if (gq) gq.push(q); else grupos.set(c, [q]); }
+    for (const gq of grupos.values()) if (gq.length > 1) { let m = Infinity; for (const q of gq) m = Math.min(m, zb[q]); for (const q of gq) zb[q] = m; }
+  }
   // 6) Frente delgado de la 3/4 (como LutraCAD, 2026-12-10): en los últimos tc.mezcla mm antes del corte el espesor
   // (cara de arriba sobre la de abajo) baja con una curva sin quiebre hasta tc.grosor en el corte. Va al final, así
   // baja también lo que llegue al frente (alza, barra, cuña, zonas): no queda escalón bajo el pie. En EVA la base
@@ -1462,16 +1559,33 @@ export function generar(h, p) {
   // ola (coseno), como en el STL: 3,2 / 1,5 mm cada 5,5 mm. Desde el 25 % del largo de la talla hasta el corte, y en
   // todo el ancho menos 3–8 mm junto al borde (el canto no cambia). Va después del frente delgado y solo toca la cara
   // de abajo: donde el frente ya dejó la plantilla más delgada que la ranura, no se nota.
+  // Las otras texturas (30/12) usan esta misma zona y estos espesores: 'olas' cambia la forma de la línea; las huecas
+  // dejan la lista de huecos en g.huecos ('yy' lleva además relieve alrededor de cada uno).
+  let nervW = null, huecos = null;   // nervW: cuánto hay de nervadura en cada punto (0 a 1): la zona que ocupan
   if (tc?.nervaduras && dC) {
+    nervW = new Float32Array(y.length);
     const P = tc.paso, Tg = Math.max(Math.min(tc.ranura, tc.espesor), Math.min(1.2, canto)), Tc = Math.max(tc.nervadura, tc.espesor);
-    const y0 = 0.25 * L * sL, s3 = u => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+    // en curva como el corte del frente (Ernesto, 2026-12-30: "deberían ir más curvas, siguiendo la forma de la plantilla"):
+    // del lado de adentro van casi rectas y hacia afuera bajan cada vez más, tanto como baja el corte (mínimo 12 mm)
+    let xa = Infinity, xb = -Infinity;
+    for (let i = 0; i < ns; i++) { const q = i * nr, X = espejo ? -x[q] : x[q]; if (y[q] > 0.3 * L * sL) { xa = Math.min(xa, X); xb = Math.max(xb, X); } }
+    const cae = Math.min(Math.max((tc.interno - tc.externo) * L * sL, 12), 30);
+    const curva = q => { const u = Math.min(Math.max(((espejo ? -x[q] : x[q]) - xa) / (xb - xa), 0), 1); return cae * (1 - u) ** 2; };
+    const y0 = 0.25 * L * sL + cae / 2, s3 = u => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+    const xm = (xa + xb) / 2, yo = new Float32Array(y.length);
     for (let i = 0; i < ns; i++) for (let k = 1; k < nr; k++) {
       const q = i * nr + k, q0 = i * nr, d = Math.hypot(x[q] - x[q0], y[q] - y[q0]);
       // 16/12 (Ernesto): las nervaduras en todo el ancho y hasta el frente: antes dejaban 3–8 mm sin tocar junto al borde
       // y al corte; ahora ~1–3 mm del borde y 2–6 mm del corte (el canto y el filo siguen igual)
-      const w = s3((y[q] - y0) / P) * s3((d - 1) / 2) * s3((dC[q] - 2) / 4);   // el filo del corte sigue en su grosor
-      if (w <= 0) continue;
-      const c = 0.5 + 0.5 * Math.cos((2 * Math.PI * (y[q] - y0)) / P);   // 1 = nervadura, 0 = ranura
+      const yc = y[q] + curva(q) - y0;   // a lo largo de la plantilla, medido sobre la curva
+      const w = s3(yc / P) * s3((d - 1) / 2) * s3((dC[q] - 2) / 4) * (1 - (talonW?.[q] ?? 0));   // el filo del corte sigue en su grosor
+      if (w > 0) { nervW[q] = w; yo[q] = yc; }
+    }
+    if (TEXTURAS_HUECAS.includes(tc.textura)) huecos = huecosDeTextura(tc.textura, x, y, nervW, espejo);
+    const lejosDe = tc.textura === 'yy' ? campoHuecos(huecos, 4) : null;
+    if (!huecos || lejosDe) for (let q = 0; q < y.length; q++) {
+      const w = nervW[q]; if (w <= 0) continue;
+      const c = lejosDe ? relieveYY(lejosDe(x[q], y[q])) : tc.textura === 'olas' ? olas(espejo ? -x[q] : x[q], y[q], xm, 5) : 0.5 + 0.5 * Math.cos((2 * Math.PI * yo[q]) / P);   // 1 = nervadura, 0 = ranura
       // 16/12 (Ernesto): donde la plantilla va baja (lado externo, apoyado en el piso) la nervadura de 3,2 mm pasaba el
       // piso y se cortaba plana: quedaban franjas planas con ranuras finas. Ahí la nervadura llega justo al piso en su
       // cresta y la ranura se achica en proporción (en el frente delgado nunca más fina que su grosor, 0,9 mm): la ola sigue
@@ -1485,6 +1599,28 @@ export function generar(h, p) {
     const grupos = new Map();   // puntos repetidos de la malla (espina, abanicos): la misma cara de abajo
     for (let q = 0; q < zb.length; q++) { const c = x[q] + ',' + y[q] + ',' + z[q]; const gq = grupos.get(c); if (gq) gq.push(q); else grupos.set(c, [q]); }
     for (const gq of grupos.values()) if (gq.length > 1) { let m = 0; for (const q of gq) m += zb[q]; m /= gq.length; for (const q of gq) zb[q] = m; }
+  }
+  // Borde redondeado en la impresa (Ernesto, 2026-12-28): el canto era una pared recta de ~1,2 mm que de costado se veía
+  // como una franja clara. En el último milímetro hacia el borde la cara de arriba baja y la de abajo sube en cuarto de
+  // círculo, así se juntan en una curva como el borde de una cuchara. El contorno no cambia y el grosor 1 mm adentro
+  // tampoco; en el borde mismo queda una pared mínima (10 % del canto). zAntes y zbAntes guardan la forma de antes,
+  // para medir. Sin acabado (EVA) o con p.bordeRedondo === false queda la pared recta de siempre.
+  let zAntes = null, zbAntes = null;
+  if (p.acabado && p.bordeRedondo !== false) {
+    zAntes = z.slice(); zbAntes = zb.slice();
+    const RMAX = 1;
+    for (let i = 0; i < ns; i++) {
+      const q0 = i * nr, t0 = z[q0] - zb[q0];
+      if (bisel && bisel[q0] > 0.02) continue;   // el frente delgado de la 3/4 ya termina en filo
+      const R = Math.min(RMAX, 0.45 * t0);
+      if (!(R > 0.02)) continue;
+      for (let k = 0; k < nr - 1; k++) {
+        const q = q0 + k, dist = Math.hypot(x[q] - x[q0], y[q] - y[q0]);
+        if (dist >= R) break;
+        const s = R - dist, baja = Math.min(R - Math.sqrt(R * R - s * s), 0.45 * (z[q] - zb[q]));
+        z[q] -= baja; zb[q] += baja;
+      }
+    }
   }
   // margen[q] (2026-11-22): mm que el punto queda afuera del contorno sin margen (negativo = adentro); null sin margen.
   // El visor pinta el margen para pulir de otro tono donde pasa de 0.
@@ -1530,7 +1666,7 @@ export function generar(h, p) {
     }
   }
   // aportes: cuánto sube cada elemento en cada punto (en el orden de p.elementos), para saber cuál se toca con el ratón
-  return { ns, nr, x, y, z, zb, he, rk, cimaArco, filaHorma: Array.from({ length: 101 }, (_, i) => correrArco((i / 100) * L) / L), margen, distZonas, aportes: elementos.map(e => e.aporte), dibujos: elementos.map(e => e.dibujo ?? e.aporte), uvs: elementos.map(e => e.uv), bisel, cortados,
+  return { ns, nr, x, y, z, zb, zAntes, zbAntes, nervW, huecos, he, rk, cimaArco, filaHorma: Array.from({ length: 101 }, (_, i) => correrArco((i / 100) * L) / L), margen, distZonas, aportes: elementos.map(e => e.aporte), dibujos: elementos.map(e => e.dibujo ?? e.aporte), uvs: elementos.map(e => e.uv), bisel, cortados,
            p: { ...p, arco: f.arco, ...(arcoBajo != null ? { arco: Math.max(p.arco, p.antepie), arcoBajo } : {}), arcoMin: arcoBajo != null ? null : f.arcoMin ?? null, copaLado: h.ref.copaLado, tresCuartos: tc } };
 }
 
@@ -1645,7 +1781,8 @@ function aplicarContacto(x, y, z, c, largo, antepie) {
 
 // Medidas de control de una malla generada.
 export function medidas(g) {
-  const { ns, nr, x, y, z, zb, rk } = g;
+  // con el borde redondeado se mide la forma de antes de redondear (copa, arco y canto en el borde mismo)
+  const { ns, nr, x, y, rk } = g, z = g.zAntes ?? g.z, zb = g.zbAntes ?? g.zb;
   let y0 = Infinity, y1 = -Infinity;
   for (let i = 0; i < ns; i++) { y0 = Math.min(y0, y[i * nr]); y1 = Math.max(y1, y[i * nr]); }
   // en la 3/4 las fracciones (copa, anchos) se miden sobre el largo de la talla, como en la plantilla completa; `largo`
@@ -1693,7 +1830,8 @@ export function medidas(g) {
 // Qué tan lisa es la malla: mayor quiebre del contorno (grados) y mayor salto de pendiente entre caras vecinas
 // de arriba y de abajo (grados). Sirve para vigilar el acabado con números.
 export function lisura(g) {
-  const { ns, nr, x, y, z, zb } = g;
+  // con el borde redondeado se mira la forma de antes de redondear: el último milímetro curvo es a propósito
+  const { ns, nr, x, y } = g, z = g.zAntes ?? g.z, zb = g.zbAntes ?? g.zb;
   let quiebre = 0;
   for (let i = 0; i < ns; i++) {
     const a = ((i - 1 + ns) % ns) * nr, b = i * nr, c = ((i + 1) % ns) * nr;
@@ -1724,7 +1862,14 @@ export function lisura(g) {
 // Devuelve los triángulos como números seguidos (9 por triángulo), con la normal hacia afuera.
 // dosColores = con los dibujos de dos colores hundidos, para imprimirlos con su otra pieza (piezaDibujo); si no, a ras
 export function solido(g, { dosColores = false } = {}) {
-  const { ns, nr, x, y, z, zb } = g, tri = [];
+  const { ns, nr, x, y, z, zb } = g, tri = [], H = huecosDe(g);
+  if (H.length) {   // con huecos de lado a lado (motor/texturas.js)
+    let b, A = 0; const borde = Array.from({ length: ns }, (_, i) => i * nr);
+    if (g.svg?.length) b = baseConDibujo(g, { plano: !dosColores });
+    else { const idx = new Uint32Array(ns * (nr - 1) * 6); let t = 0; for (let i = 0; i < ns; i++) { const j = (i + 1) % ns; for (let k = 0; k < nr - 1; k++) { const a = i * nr + k, c = j * nr + k; idx[t++] = a; idx[t++] = c; idx[t++] = c + 1; idx[t++] = a; idx[t++] = c + 1; idx[t++] = a + 1; } } b = { x, y, zt: z, zb, idx }; }
+    for (let i = 0; i < ns; i++) { const j = ((i + 1) % ns) * nr; A += x[i * nr] * y[j] - x[j] * y[i * nr]; }
+    return solidoCalado(b, borde, H, A < 0);
+  }
   const P = (i, k, arriba) => [x[i * nr + k], y[i * nr + k], arriba ? z[i * nr + k] : zb[i * nr + k]];
   const igual = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
   // sentido del contorno: positivo = antihorario visto desde arriba

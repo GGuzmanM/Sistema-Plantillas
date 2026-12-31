@@ -5,11 +5,11 @@ const f = v => String(Math.round(v * 100) / 100).replace('.', ',');
 const igual = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const PIE = { izq: 'izq.', der: 'der.' };
 // no hacen un paso: se ponen solos al abrir la carpeta del paciente, o no cambian la plantilla
-const CALLADOS = new Set(['version', 'paciente', 'escaneo', 'muestra', 'muestraLado', 'contacto', 'contactoForma', 'separados']);
+const CALLADOS = new Set(['version', 'paciente', 'escaneo', 'muestra', 'muestraLado', 'contacto', 'contactoForma', 'separados', 'indicadaPor']);
 // un cambio de estos arrastra otras medidas: se nombra solo la causa
 const CAUSAS = { producto: 'Método de fabricación', tresCuartos: 'Plantilla 3/4', horma: 'Horma', tipoDiseno: 'Tipo de diseño', medidaDesde: 'Medida desde', cuadro: 'Guía de tallas', talla: 'Talla', tipoArco: 'Tipo de arco' };
 const SIMPLES = { largo: ['Largo', 'mm'], ancho: ['Ancho del antepié', 'mm'], escalaTalon: ['Ancho del talón'], copa: ['Copa', 'mm'], antepie: ['Espesor del antepié', 'mm'], arco: ['Alto de arco', 'mm'],
-  arcoPos: ['Lugar de la cima del arco', '%'], largoArco: ['Largo del arco', '%'], canto: ['Canto', 'mm'], alturaBorde: ['Altura del borde'], muestraBorde: ['Borde de la muestra'], orden: ['Indicación del doctor'],
+  arcoPos: ['Lugar de la parte más alta del arco', '%'], largoArco: ['Largo del arco', '%'], canto: ['Grosor del borde', 'mm'], alturaBorde: ['Altura del borde'], muestraBorde: ['Borde de la muestra'], orden: ['Indicación del doctor'],
   mesa: ['Fresadora'], impresora: ['Impresora'], cinta: ['Impresora de cinta'] };
 
 function valores(nombre, a, b, u = '') {
@@ -30,16 +30,17 @@ function listas(a, b, nombre, detalle) {
 }
 function elemento(a, b) {
   for (const p of ['izq', 'der']) if (a[p] !== b[p]) return `altura ${f(a[p])} → ${f(b[p])} mm${a.izq !== b.izq && a.der !== b.der ? '' : ` (${PIE[p]})`}`;
-  for (const [k, t] of [['mov', 'posición'], ['giro', 'giro'], ['tam', 'tamaño'], ['caja', 'forma']]) if (!igual(a[k], b[k])) return t;
+  for (const [k, t] of [['mov', 'posición'], ['giro', 'giro'], ['tam', 'tamaño'], ['caja', 'forma'], ['color', 'color']]) if (!igual(a[k], b[k])) return t;
   return 'ajuste';
 }
 function zona(a, b) {
   if (a.altura !== b.altura) return `altura ${f(a.altura)} → ${f(b.altura)} mm`;
   if (a.borde !== b.borde) return `borde suave ${f(a.borde)} → ${f(b.borde)} mm`;
   if (a.pie !== b.pie) return 'pie'; if (!igual(a.ovalo, b.ovalo)) return 'medidas'; if (!igual(a.puntos, b.puntos)) return 'forma o posición';
+  if (a.sitio !== b.sitio) return 'nombre para la ficha';
   return 'ajuste';
 }
-function dibujo(a, b) { for (const [k, t] of [['pies', 'posición'], ['ancho', 'tamaño'], ['prof', 'profundidad'], ['forma', 'tipo'], ['color', 'color']]) if (!igual(a[k], b[k])) return t; return 'ajuste'; }
+function dibujo(a, b) { for (const [k, t] of [['texto', 'lo escrito'], ['pies', 'posición'], ['ancho', 'tamaño'], ['prof', 'profundidad'], ['forma', 'tipo'], ['color', 'color']]) if (!igual(a[k], b[k])) return t; return 'ajuste'; }
 function escaneo(a, b, p) {
   const n = `Escaneo ${PIE[p]}`; if (igual(a, b)) return []; if (!b) return [`${n}: de vuelta en su lugar`];
   const A = a ?? {}, d = k => (b[k] ?? 0) - (A[k] ?? 0), r = [], g = (b.giro ?? 0) - (A.giro ?? 0), G = v => f(Math.abs(Math.round(v * 2) / 2));
@@ -68,13 +69,13 @@ export function describir(a, b, { elemento: nombreEl = id => id, opcion = () => 
   r.push(...listas(a.dibujosBase, b.dibujosBase, d => `Dibujo "${d.nombre}"`, dibujo));
   if (cambia('correcciones')) {
     const A = a.correcciones ?? {}, B = b.correcciones ?? {};
-    for (const [k, n] of [['arcoMedial', 'Corrección del arco'], ['moverApice', 'Mover ápice'], ['alza', 'Alza']]) {
+    for (const [k, n] of [['arcoMedial', 'Subir o bajar el arco'], ['moverApice', 'Mover sali'], ['alza', 'Alza']]) {
       const x = A[k] ?? [0, 0], y = B[k] ?? [0, 0], i = x[0] !== y[0] ? 0 : 1; if (igual(x, y)) continue;
       r.push(valores(n + (x[0] !== y[0] && x[1] !== y[1] ? '' : i ? ' der.' : ' izq.'), x[i], y[i], 'mm'));
     }
-    if (A.alzaTipo !== B.alzaTipo) r.push('Tipo de alza');
+    if (A.alzaTipo !== B.alzaTipo && [A, B].every(c => c.alza?.some(v => v > 0))) r.push('Tipo de alza');
   }
-  if (cambia('contorno')) r.push(b.contorno?.borde === 'editada' ? 'Línea de corte' : b.contorno ? 'Forma de la muestra' : 'Forma de la horma');
+  if (cambia('contorno')) r.push(b.contorno?.borde === 'editada' ? 'Contorno editado' : b.contorno ? 'Forma de la muestra' : 'Forma de la horma');
   if ('escaneoAjuste' in a) for (const p of ['izq', 'der']) r.push(...escaneo(a.escaneoAjuste?.[p], b.escaneoAjuste?.[p], p));
   if (['margenPulido', 'margenLados', 'margenTalon'].some(cambia) && !causa) r.push('Margen para pulir');
   if (['material', 'materialEva', 'materialResina'].some(cambia) && !causa) { const v = opcion('material', b.material); r.push(v ? `Material: ${v}` : 'Material'); }

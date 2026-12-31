@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Férulas Lima Blue</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%230a6b62%22/%3E%3Cpath d=%22M5 11q11-5 22 0v5q-6-1-9 3h-4q-3-4-9-3z%22 fill=%22%23fff%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="tema.css">
+<link rel="stylesheet" href="inicio.css">
+<link rel="stylesheet" href="sesion.css">
+<link rel="stylesheet" href="ferulas.css">
+</head>
+<body>
+<!-- Lima Blue Férulas (2026-12-26): segundo módulo principal. Pantalla: ferulas.js · motor: ../motor/ferula.js -->
+<div id="ferulas"></div>
+<script type="module">
+import { exigirSesion } from './sesion.js';
+import { iniciarFerulas } from './ferulas.js';
+await exigirSesion();   // el mismo usuario y contraseña de Plantillas
+iniciarFerulas(document.getElementById('ferulas'));
+</script>
+</body>
+</html>

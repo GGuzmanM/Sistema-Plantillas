@@ -9,7 +9,7 @@ Propuesta completa: https://claude.ai/artifact/V3d9ySiZSVo18Pr1CfUkZq
   Queda probar el laminado en ideaMaker (PodoTec).
 - Etapa 1 (pantalla de diseño de resinas) en uso de prueba. Lo agregado la noche del 2026-11-11 está en
   `PROGRESO_NOCHE.md`.
-- 60 pruebas automáticas en `pruebas/` (2026-12-23: pasan 59; falla a propósito "Impresora de cinta (beta)", por un posible espejo pendiente de decidir).
+- 71 pruebas automáticas en `pruebas/` (2026-12-29).
 - **Formlabs Fuse 1 · SLS (demo, 2026-12-16)**: Inicio → Impresión → "Fuse · Preparar" (el lote) y "Fuse · En la máquina" (Impresión, Historial, Mantenimiento) (`app/fuse.js`; sin sesión:
   `pruebas/prueba_fuse.html`). Pestañas Lote, Impresión, Historial y Mantenimiento, como la impresora de cinta.
   Lote: las plantillas de la cola de impresión (o cualquier STL) se acomodan de pie en la cámara de 165 × 165 × 300 mm
@@ -25,12 +25,39 @@ Propuesta completa: https://claude.ai/artifact/V3d9ySiZSVo18Pr1CfUkZq
   definir); 3) boca arriba, superficie y contorno. Solo visual: tacos y pacientes de ejemplo, sin G-code. Falta un
   G-code real del control Tex y decidir cómo se ubica el taco al voltearlo.
 
+## Lima Blue Férulas (2026-12-26)
+
+Segundo módulo principal. Se entra desde Inicio, con clic en "limablue plantillas" (arriba a la izquierda). Página
+`app/ferulas.html` (`app/ferulas.js`, `app/ferulas.css`), motor `motor/ferula.js`. Sin sesión y con un rostro inventado:
+`pruebas/prueba_ferulas.html`. Pide el mismo usuario que Plantillas; todavía no tiene un permiso propio.
+- Cinco zonas con el mismo flujo: rostro, pierna, pie y tobillo, antebrazo, muñeca y mano. Pasos: 1 zona y escaneo (STL en mm),
+  2 puntos guía, 3 lesión, 4 forma, 5 espesor, 6 cinta, 7 revisar y exportar el STL.
+- Puntos guía: con la simetría del rostro el programa corrige solo las marcas (se puede desactivar si hay hinchazón de un
+  lado). Seis puntos opcionales (sien, pómulo y delante de la oreja) acomodan los brazos de la forma abierta.
+  La imagen de referencia sale de `escaneos/ferulas/guia/` (rostro real, solo en esta PC); si no está, se ve el rostro
+  inventado de `app/imagenes/guia-ferula/`. Las dos se hacen con `herramientas/guia_rostro.mjs`.
+- La cara interior es una superficie lisa que nunca baja de la separación mínima; el contorno son curvas y la malla las
+  sigue. El escaneo no se suaviza: la revisión se hace contra el escaneo como vino.
+- "Guardar diseño" hace un archivo `.ferula` que lleva el escaneo adentro: es un archivo de paciente.
+- Falta: fibra de carbono, cálculo de carga, versiones y prueba, unirla a Pacientes, probar antebrazo y mano con un escaneo real
+  (ver `pruebas/maqueta_ferulas.html`).
+
+**Pierna, pie, antebrazo y mano** (`motor/miembro.js`, 2026-12-26). `ZONAS` tiene los puntos guía y los modelos de cada zona. La superficie se mide alrededor de un eje: recto en la pierna y el antebrazo; en el pie y la mano son dos tramos unidos por un arco. Entrega las mismas funciones que la del rostro, así el contorno, los agujeros, la malla y la revisión son los mismos. Un modelo va por una cara (delante, detrás, palma o dorso); con la lesión del otro lado se empieza con un modelo de ese lado. En la mano el pulgar queda fuera de la férula.
+- Donde el escaneo no trae piel la forma es supuesta (en el pie, una planta plana). La revisión dice qué parte es; con más del 40 % no deja exportar.
+- Pared de partida en 3 mm: no sale de un cálculo de carga. Pierna y pie se midieron con un escaneo real; antebrazo y mano, solo con uno inventado.
+- Imágenes de los puntos guía: `herramientas/guia_miembro.mjs`. Las reales van solo en `escaneos/ferulas/guia/`.
+- `pruebas/prueba_ferulas.html?zona=pierna` (o pie, antebrazo, mano) abre un miembro inventado. `pruebas/recorrido_todas.html` recorre la pantalla de las cinco zonas sola, unos dos minutos.
+
+**Lesión.** La zona se pinta sobre el rostro y un corte muestra a cuántos mm queda la férula. La separación pedida es la mínima en toda la zona. La forma de partida se ensancha sola hasta tapar la lesión; no lo hace si el usuario ya movió un borde, ni si el borde quedaría a menos de 12 mm del centro del ojo, con un cuello de menos de 12 mm o sin cerrar (en ese caso tapa lo que se pueda y avisa el porcentaje).
+
+**Biblioteca de formas.** Seis modelos de partida (`FORMAS` en `motor/ferula.js`) y "Mis formas" (los puntos del borde se eligen de a uno, con Ctrl + clic o con un recuadro, y se mueven o quitan juntos; "Mover en espejo" mueve también el punto gemelo del otro lado sin igualar la forma): el contorno guardado se acomoda a cada rostro según la posición de los ojos y el largo de los lados. Las propias quedan en el navegador (`ferulas.formas`), sin datos del escaneo; "Guardar copia" y "Traer copia" las pasan a otra PC con un archivo `.formas`. Un diseño lleva adentro la forma con que se hizo. En Cinta, el agujero puede ser ranura, círculo (3 a 12 mm) o doble ranura (`AGUJEROS`), para todos o solo para los elegidos.
+
 ## Resumen de funciones (2026-11-11)
 
 | Dónde | Qué hace |
 | --- | --- |
 | Base | Paciente, escaneo del pie (STL), muestra 2D (PNG) y plantilla con su forma, talla o largo, ancho, alturas, ubicación del arco. |
-| Diseño | Elementos por pie: altura, posición, giro y tamaño; combinaciones guardadas. |
+| Diseño | Elementos por pie: altura, posición, giro y tamaño; grupos de elementos guardados. |
 | Exportar | Medidas, revisión, STL de los dos pies, receta y hoja del diseño. Los elementos quedan fijos. |
 | Visor | Cubo de vistas (como Bambu Studio), vistas sin perspectiva, mostrar u ocultar cada pie, arrastrar elementos (Ctrl + arrastrar los gira), Medir, Corte, Mapa de alturas, Ajuste al pie. |
 | Arriba | Deshacer / rehacer, enlace a la orden del doctor. |
@@ -41,6 +68,19 @@ una esquina = en diagonal; arrastrar = girar). Por defecto sin perspectiva, así
 igual que en Bambu; "Perspectiva" la activa. "Izquierdo" y "Derecho" muestran u ocultan cada pie.
 Atajos: 1–5 vistas (3D, arriba, lado, atrás, abajo), M medir, C corte, A mapa de alturas, J ajuste al pie,
 Supr quita el elemento elegido, Esc suelta todo, Ctrl+Z / Ctrl+Y deshacer y rehacer.
+
+## Talón plano y texto en el talón (2026-12-30)
+
+2. Diseño → Plantilla 3/4 → Forma "Hueca por debajo": "Talón plano por debajo" (`talonPlano`) apoya el talón en el piso y sube en curva
+hacia el borde (~9 mm); viene prendido en las nuevas y las guardadas antes quedan como estaban. "+ Texto en el talón" (también en
+Elementos) escribe hasta 80 letras en los dos pies; es un dibujo de la base con `texto`, se lee con el talón arriba. Las nervaduras van en curva, como el corte del frente.
+
+## Texturas de la 3/4 hueca (2026-12-30)
+
+2. Diseño → Plantilla 3/4 → "Textura por debajo": Lisa, Nervaduras, Olas (relieve), Huecos en Y, Ranuras ovaladas e Y alternadas (huecas
+de lado a lado). Ocupan la zona de las nervaduras (`g.nervW`); en la receta van como `nervaduras: true` + `textura`. Las huecas dejan la
+lista `g.huecos` y se cortan al armar el sólido (`motor/texturas.js`: STL, cola y Fuse) y en el 3D (`perforar`, app.js). Donde hay un texto o
+dibujo no se hacen huecos. La impresora de cinta todavía no las hace y avisa.
 
 ## Dibujo SVG en la base (2026-12-21)
 
@@ -65,6 +105,10 @@ Elementos (2026-11-11): cuña externa e interna de antepié, cuña externa e int
 antisupinación, barra metatarsal y oliva, cada uno con su altura por pie (0 = ese pie no lo lleva). Se ven en
 naranja sobre la plantilla. Sus zonas y perfiles están en `biblioteca/elementos.json`, tomados de capturas de la
 biblioteca de EasyCAD; se ajustan ahí sin tocar el programa. El arco lateral queda para después.
+
+Cuña externa de retropié (2026-12-28): junto al borde baja a la par de la copa (del 27 al 60 % del largo), para que el
+borde de afuera sea una sola bajada; antes se apagaba del 31 al 41 % y dejaba una hondonada. Está en `motor/plantilla.js`
+(largo de tipo `talon`, lado externo) y vale también para las versiones guardadas en la carpeta compartida.
 
 Herramientas del visor: "Medir" (clic en la plantilla: línea vertical con la altura, el espesor y lo que suma
 el elemento en ese punto; la lectura se actualiza al cambiar el diseño) y "Mapa de alturas" (colores de 0 a
@@ -233,6 +277,10 @@ desde atrás hasta el 60 % y baja redondeado al frente; bóveda a lo ancho. Es r
 El pie derecho es el espejo. Las formas viejas tipo franja siguen como base "Barra de lado a lado" en "+ Nuevo
 elemento". Los diseños guardados con la barra anterior la toman con la forma nueva al abrirse.
 
+Barra metatarsal de borde a borde (2026-12-28, Ernesto: la que se fabrica cruza todo el ancho): elemento aparte
+`barra_borde` (`largo.tipo = "banda"`): cima al centro adelante (72 %) que baja 7,7 % hacia los bordes; atrás, del
+52,6 % al centro al 50 % en los bordes. La de la foto (pad 7904) sigue igual, para no cambiar los diseños guardados.
+
 Colores en el 3D (2026-11-13, como LutraCAD): plantilla blanca con contorno verde oscuro, cada elemento en turquesa
 liso y el elegido en verde. El borde del elemento (donde sube 0,12 mm) lo corta el visor en cada píxel (`col2` +
 `marca` en visor.js), así sale nítido aunque la malla sea gruesa. Hay una luz desde la cámara para que lo que se
@@ -295,7 +343,7 @@ naranja y planta del pie en azul punteado). La altura del dibujo va agrandada (s
 
 Elementos: además de moverlos, en "Posición, giro y tamaño" se giran (°, positivo = frente hacia interno) y se
 cambia su largo y ancho (%), por pie. Todo alrededor del centro del elemento y sin cambiar su altura.
-Las combinaciones guardadas están en `biblioteca/combinaciones.json` (compartidas por todas las PC que usan
+Los grupos de elementos guardados (antes "combinaciones") están en `biblioteca/combinaciones.json` (compartidas por todas las PC que usan
 esta carpeta).
 
 Muestra 2D: el PNG que hace `muestra_a_png.ps1` (la escala sale del nombre `_<dpi>dpi` o del PNG; los PNG del
@@ -318,23 +366,41 @@ muestra (a menos de 1 mm del trazo; solo se suaviza el temblor del lapicero). La
 de la horma del producto, repartidos en ese contorno (`hormaConContorno` en `motor/plantilla.js`). El largo y el
 ancho quedan iguales a la muestra; si se cambian, la forma se estira. El contorno viaja en la receta (`contorno`),
 así el diseño se rehace sin el PNG. "Volver a la forma de la horma" lo quita.
-"Borde" elige cuánto se limpia el trazo: "Fiel al trazo" (tal cual), "Prolijo" (por defecto: quita doble línea,
-bultos y entradas cortas sin cambiar la forma ni el largo; las paredes de la copa salen lisas) o "Muy prolijo"
+"Borde" elige cuánto se limpia el trazo: "Tal cual", "Limpio" (por defecto: quita doble línea,
+bultos y entradas cortas sin cambiar la forma ni el largo; las paredes de la copa salen lisas) o "Muy limpio"
 (`contornoProlijo` en `motor/muestra.js`). El PNG no se toca: se limpia el contorno. "Usar solo largo y ancho de la
 muestra" deja la forma de la horma. Probado con 12 muestras (zapatos, chimpunes, tacos, deportiva, muestra única
 y una plantilla Hush Puppies escaneada) en `escaneos/muestras/`.
 
 Elemento elegido: se ve en verde en el 3D (los demás en naranja) y su tarjeta queda marcada en verde.
 
-Orden del doctor (borrador): `app/orden.html`. El doctor pone paciente, producto, talla (o "según escaneo"),
-copa, antepié, elementos por pie y una nota, y descarga la receta. El programa la abre (botón o arrastrándola),
-muestra la nota en Base y, si es "según escaneo", toma largo, ancho y arco del escaneo.
+Indicación del doctor (beta): `app/orden.html`. Se llenan los datos del paciente, el tipo de pie, los elementos (con las
+dos plantillas dibujadas al lado, `dibujoElementos.js` y `dibujoPlantilla.js`) y los pares, uno por pestaña, y sale un PDF
+con los datos adentro (`motor/indicacion.js`). El diseño lo abre con "Abrir diseño o indicación…" o arrastrándolo: pone la talla (EU; no si el diseño usa muestra o escaneo), material, copa,
+arco, alza y elementos, que quedan por revisar. Las descargas de talón, metatarsos y dedos solo se avisan: las pone el
+diseñador. En metatarsos y dedos se elige cuáles (`cuales: { izq, der }`, números del 1 al 5; vacío = todos). Los PDF de
+antes, con descarga del 1.er o 5.º metatarsiano aparte, se siguen abriendo.
+Pares (2026-12-29): la lista y el dibujo son del par abierto. Un elemento nuevo se pone en todos los pares; la X lo quita solo del
+par que se mira, y volver a marcarlo lo suma solo ahí. Cada par lleva su configuración (pie, medida, cuáles): lo que se cambia en el par
+donde se puso el elemento pasa a los que nadie tocó; lo que se cambia en otro par queda solo en ese. Con 3/4 el dibujo toma ese corte y no se ofrece nada del antepié (cuñas,
+oliva, barra, descargas de metatarsos y dedos, cut out): tampoco sale en el PDF, y reaparece al volver a "Completa". "Cut out" es la
+descarga hueca del 1.er metatarso, abierta hacia adentro: solo se elige el pie y la pone el diseñador.
 
-Hoja del diseño: botón en Exportar. Se guarda en `salida/` como `<paciente> … hoja.html` con medidas,
-elementos, avisos y tres vistas; desde el navegador se imprime o se guarda en PDF.
+Ficha para el paciente y su médico (2026-12-28; antes "Hoja del diseño"): botón en Exportar. Una hoja A4 horizontal que el
+paciente le lleva a su traumatólogo: qué lleva la plantilla (número y color sobre la vista de arriba), para qué sirve y
+cuántos mm tiene en cada pie, más arco, copa, alza, espesor y largo. La arma `app/ficha.js` (textos en `PARA`, borrador hasta que
+los apruebe el área clínica; teléfono y dirección en `CONTACTO`). Antes de abrirla pregunta quién la indicó y de qué es cada
+zona dibujada a mano (`z.sitio`, queda en el diseño). Los mm son los reales: si la plantilla es fina y la descarga no llega a lo
+pedido, la ficha dice lo que quedó y el programa avisa. Se guarda con los archivos del diseño como `… ficha.html`.
 
 Peso: "Peso del par (macizo)" usa la densidad del producto en `biblioteca.json` (1,2 g/cm³, a confirmar con el
 material real).
+
+Nombres en pantalla (28/12, pedido de Ernesto: que los entienda alguien nuevo). Cambió solo el texto; en el código y en las
+recetas siguen los de antes: "Mover sali" = `moverApice` (antes Mover ápice) · "Subir o bajar el arco" =
+`arcoMedial` · "Grosor del borde" = `canto` · 3/4 "Maciza / Hueca por debajo" = llena / cascarón · "Largo de la bajada" =
+`mezcla` · "Guardar / Abrir diseño" = receta · "Grupos de elementos" = combinaciones · "Editar el contorno" = línea de corte · "Deformar" = caja · borde "Limpio" = `prolijo`. Ernesto prefirió dejar:
+antepié, retropié, horma, prótesis, ajuste al pie, nervaduras, corte, escala 1D/2D, lazo, mover región y reflejar.
 
 ## Carpetas
 
@@ -725,7 +791,8 @@ impresora de cinta beta" en 4. Exportar (productos de impresión 3D).
   (F1800), retracción de 0,8 mm, limpieza de 1 mm a F3600 y ventilador del 30 al 60 % según lo que dura la capa.
   E = ancho × espesor × largo ÷ área del filamento.
 - **Posición en la cinta:** el par va el derecho y después el izquierdo, la punta primero, centrados en X 105. El lado
-  interno del derecho queda en X menor, como en la referencia (es un giro de 180°, no un espejo).
+  interno del derecho queda en X menor, como en los G-code de ideaMaker (corregido el 2026-12-29: antes salía en X
+  mayor, el derecho como izquierdo; la vista 3D da vuelta X para mostrarlas como salen).
 - **Cómo corta:** grilla de 0,15 mm sobre el plano inclinado de cada capa y transformada de distancia exacta. Las curvas
   a 0,4 mm, 1,2 mm y luego cada 0,8 mm dan las paredes y el relleno.
 - **Diferencia con ideaMaker:** ideaMaker rellena el centro con una línea de ancho variable. Por eso puede variar un
@@ -743,6 +810,16 @@ impresora de cinta beta" en 4. Exportar (productos de impresión 3D).
   - 3.bin está cifrado; sus valores salen del G-code de referencia.
   - En 3. Imprimir se elige cuál usar ("Impresora de cinta beta").
   - Al generar el G-code se muestra el peso en gramos (densidad 710 kg/m³, como ideaMaker).
+- **Historial a Excel (2026-12-29):** En la máquina → Historial → "Exportar a Excel" (este mes, este año o todo): las 10 columnas
+  de Layerloop más plantillas, gramos, quién lo mandó y pacientes (`app/excel.js`, `historial-exportar` en el servidor).
+- **Líneas delgadas y sin pegar (2026-12-29, primera impresión de Ernesto):** se copiaron del perfil de ideaMaker que usa hoy:
+  255 °C, cinta a 30, paredes a 1080 / 1170 y relleno a 1620 mm/min, retracción 0,3, menos ventilador (30 % desde 20 s por
+  capa), aceleración `M204 P250` y tiempo mínimo por capa (15 s).
+- **Relleno como ideaMaker (2026-12-29):** densidad (20 %, qué tan juntas van las líneas) y flujo del relleno (60 %, cuánto
+  plástico lleva cada una) van por separado, más una vuelta de contorno. Medido en dos G-code de ideaMaker. Antes el 60 se
+  usaba como densidad y el interior quedaba el doble de lleno. Los perfiles guardados con 60 pasan solos a 20 / 60.
+- **Costura (2026-12-29):** cada vuelta de pared empieza en el lado del arco (de fábrica), en el de afuera o en la más
+  cercana. Se elige en Preparar y en el perfil; en la vista se marca en azul. Prueba "Costura en la impresora de cinta".
 - **Paredes y relleno elegibles (2026-11-23):** en el perfil de la impresora de cinta se eligen la cantidad de paredes
   (1 a 6; ideaMaker usa 2), el relleno (0 a 100 %; 0 es solo paredes) y la separación de sus líneas.
 - **Arreglo:** en las partes muy angostas de una capa faltaba la pared exterior. Ahora va siempre.

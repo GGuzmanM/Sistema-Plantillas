@@ -120,3 +120,72 @@ export function lugarEtiqueta(tri, abajo, largo, alto) {
   const u = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
   return { punto: [a[0] + mejor.j * P, h[mejor.k * nx + mejor.j], a[2] + mejor.k * P], normal: u([-mejor.px * abajo, abajo, -mejor.pz * abajo]), lado: u([0, mejor.pz, 1]), desvio: mejor.peor };
 }
+
+// ---- piezas en horizontal: las Motion van acostadas, con la base hacia abajo (Ernesto, 2026-12-28) ----
+// La base de la cámara mide 165 mm y una 3/4 pasa de 170: entra en diagonal. Se prueba cada giro plano y, solo si no entra
+// ninguno, se acerca a 3 mm de la pared y después se inclina lo mínimo (hasta 40°; quien arma el lote lo ve). tri = pieza de pie (deCanto). Devuelve { m, inclina } o null si no entra.
+export function enHorizontal(tri, abajo, M) {
+  // solo cuentan los puntos de afuera: los más salidos a cada costado, franja por franja, y las dos puntas
+  const [, b] = caja3(tri), nf = 120, izq = new Float32Array(nf * 2).fill(Infinity), der = new Float32Array(nf * 2).fill(-Infinity), Pi = [], Pd = [];
+  const lado = abajo > 0 ? -90 : 90;
+  for (let i = 0; i < tri.length; i += 3) {
+    const f = Math.min(nf - 1, Math.floor(tri[i + 2] / b[2] * nf)) * 2 + (tri[i + 1] > b[1] / 2 ? 1 : 0);
+    if (tri[i] < izq[f]) { izq[f] = tri[i]; Pi[f] = [tri[i], tri[i + 1], tri[i + 2]]; } if (tri[i] > der[f]) { der[f] = tri[i]; Pd[f] = [tri[i], tri[i + 1], tri[i + 2]]; }
+  }
+  const punta = [Infinity, -Infinity], pp = [];
+  for (let i = 0; i < tri.length; i += 3) { if (tri[i + 2] < punta[0]) { punta[0] = tri[i + 2]; pp[0] = [tri[i], tri[i + 1], tri[i + 2]]; } if (tri[i + 2] > punta[1]) { punta[1] = tri[i + 2]; pp[1] = [tri[i], tri[i + 1], tri[i + 2]]; } }
+  const pts = [...Pi, ...Pd, ...pp].filter(Boolean), R = 16;
+  let todos = null;
+  const sobra = (m, pared, pts) => {   // cuánto lugar queda (mm) centrada en la cámara, con las esquinas redondas; negativo = no entra
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    const q = pts.map(v => { const x = m[0] * v[0] + m[1] * v[1] + m[2] * v[2], y = m[3] * v[0] + m[4] * v[1] + m[5] * v[2]; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); return [x, y]; });
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, X = M.x / 2 - pared, Y = M.y / 2 - pared; let r = Infinity;
+    for (const [x, y] of q) { const dx = Math.abs(x - cx) - (X - R), dy = Math.abs(y - cy) - (Y - R); r = Math.min(r, R - (dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy))); }
+    return r;
+  };
+  for (const [inclina, pared] of [[0, 5], ...Array.from({ length: 41 }, (_, i) => [i, 3])]) {
+    let mejor = null;
+    for (let g = 0; g < 90; g++) {   /* todas en la misma diagonal: encajan mejor */ const m = porM(giroEje('z', g), giroEje('x', lado + (abajo > 0 ? -inclina : inclina))), r = sobra(m, pared, pts); if (r >= 0.7 && (!mejor || r > mejor.r)) mejor = { r, m, inclina }; }
+    // se confirma con todos los puntos y con 0,7 mm de sobra (medido contra PreForm el 28/12: con menos de 0,5 la deja afuera)
+    if (mejor && sobra(mejor.m, pared, todos ??= Array.from({ length: tri.length / 3 }, (_, i) => [tri[3 * i], tri[3 * i + 1], tri[3 * i + 2]])) >= 0.7) return mejor;
+  }
+  return null;
+}
+// Pila: cada pieza baja hasta quedar a `sep` mm de lo que tiene debajo, medido en todas las direcciones (así las 3/4 encajan
+// una sobre otra). La rejilla redondea siempre hacia más separación.
+const PASO = 1, rejillas = new WeakMap();   // giro (m) → rejilla ya hecha: la misma pieza centrada no cambia
+// PreForm no deja girar una pieza si la CAJA girada no cabe, aunque la pieza sí (28/12): las horizontales se le mandan ya
+// giradas. Devuelve la pieza con el giro hecho, su lugar sin giro y la etiqueta llevada a esas medidas.
+export function yaGirada(tri, { m, p }, etiqueta) {
+  const t = enSuLugar(tri, { m, p: [0, 0, 0] }), a = caja3(t)[0]; for (let i = 0; i < t.length; i++) t[i] -= a[i % 3];
+  const e = etiqueta && { ...etiqueta, punto: girarV(m, etiqueta.punto).map((v, k) => v - a[k]), normal: girarV(m, etiqueta.normal), lado: girarV(m, etiqueta.lado) };
+  return { tri: t, lugar: { m: IDENTIDAD, p: p.map((v, k) => v + a[k]) }, etiqueta: e };
+}
+export function crearPila(M, sep, piso) {
+  const nx = Math.ceil(M.x / PASO) + 2, ny = Math.ceil(M.y / PASO) + 2, techo = new Float32Array(nx * ny).fill(-Infinity), rad = Math.ceil(sep / PASO) + 1, disco = [];
+  for (let j = -rad; j <= rad; j++) for (let i = -rad; i <= rad; i++) { const d = Math.max(0, Math.hypot(i, j) - 1.42) * PASO; if (d < sep) disco.push([i, j, Math.sqrt(sep * sep - d * d)]); }
+  const rejilla = (tri, m, p) => {
+    const bajo = new Map(), alto = new Map(), P = [0, 0, 0];
+    for (let t = 0; t < tri.length; t += 9) {
+      for (let k = 0; k < 3; k++) { const x = tri[t + 3 * k], y = tri[t + 3 * k + 1], z = tri[t + 3 * k + 2]; P[k] = [m[0] * x + m[1] * y + m[2] * z + p[0], m[3] * x + m[4] * y + m[5] * z + p[1], m[6] * x + m[7] * y + m[8] * z + p[2]]; }
+      const [A, B, C] = P, L = Math.max(Math.hypot(B[0] - A[0], B[1] - A[1]), Math.hypot(C[0] - A[0], C[1] - A[1]), Math.hypot(C[0] - B[0], C[1] - B[1])), n = Math.max(1, Math.ceil(L / (PASO * 0.8)));
+      for (let a = 0; a <= n; a++) for (let b = 0; a + b <= n; b++) {
+        const u = a / n, v = b / n, w = 1 - u - v, i = Math.floor((w * A[0] + u * B[0] + v * C[0]) / PASO), j = Math.floor((w * A[1] + u * B[1] + v * C[1]) / PASO), z = w * A[2] + u * B[2] + v * C[2];
+        if (i < 0 || j < 0 || i >= nx || j >= ny) continue;
+        const q = j * nx + i; if (!(bajo.get(q) <= z)) bajo.set(q, z); if (!(alto.get(q) >= z)) alto.set(q, z);
+      }
+    }
+    return { bajo, alto };
+  };
+  const sumar = (alto, dz) => { for (const [q, z] of alto) { const i0 = q % nx, j0 = (q - i0) / nx; for (const [i, j, h] of disco) { const x = i0 + i, y = j0 + j; if (x < 0 || y < 0 || x >= nx || y >= ny) continue; const k = y * nx + x, v = z + dz + h; if (v > techo[k]) techo[k] = v; } } };
+  return {
+    ocupar: (tri, lugar) => sumar(rejilla(tri, lugar.m, lugar.p).alto, 0),   // una pieza que ya está puesta
+    // centra la pieza (girada con m) y la baja; devuelve su lugar y hasta dónde llega. limite = altura máxima
+    poner(tri, m, limite) {
+      const [a, b] = caja3(enSuLugar(tri, { m, p: [0, 0, 0] })), p = [M.x / 2 - (a[0] + b[0]) / 2, M.y / 2 - (a[1] + b[1]) / 2, -a[2]], r = rejillas.get(m) ?? rejilla(tri, m, p); rejillas.set(m, r);
+      let z = piso; for (const [q, v] of r.bajo) z = Math.max(z, techo[q] - v);
+      if (z + b[2] - a[2] > limite) return null;
+      sumar(r.alto, z); return { lugar: { m, p: [p[0], p[1], p[2] + z] }, hasta: z + b[2] - a[2] };
+    },
+  };
+}

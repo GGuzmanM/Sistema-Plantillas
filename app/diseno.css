@@ -56,6 +56,10 @@ body.nd aside input.bloqueado { opacity: .75; cursor: pointer; }
 body.nd aside .sel-talla .st-boton { background: var(--nd-campo); color: #fff; border: 1.5px solid transparent; border-radius: 9px; box-shadow: none; }
 body.nd aside .sel-talla .st-boton * { color: #fff; }
 body.nd aside .sel-talla .st-lista { color: #1d1d1f; } body.nd aside .sel-talla .st-lista * { color: inherit; }
+/* Hombre, Dama y EU: salían en blanco sobre blanco y parecía que la guía empezaba en 38 (28/12) */
+body.nd aside .sel-talla .st-lista .st-cuadros button { background: #fff; color: #0044ab; border: 1px solid #0044ab; font-weight: 600; }
+body.nd aside .sel-talla .st-lista .st-cuadros button:hover { background: #e6eefa; }
+body.nd aside .sel-talla .st-lista .st-cuadros button.activo { background: #0044ab !important; color: #fff !important; }
 body.nd aside .fila.nd-con-barra > .auto, body.nd aside .fila.nd-con-barra > p { grid-column: 1 / -1; }
 body.nd aside input[type=number], body.nd aside input[type=text], body.nd aside input[type=search], body.nd aside select, body.nd aside textarea {
   background: var(--nd-campo); color: #fff; border: 1.5px solid transparent; border-radius: 9px; box-shadow: none; height: 36px; font: inherit; font-size: 14.5px; }

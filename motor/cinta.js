@@ -11,7 +11,7 @@ import { corrimientoBase } from './dibujoBase.js';
 // · Por capa: pared interior, pared exterior (0,8 mm; 0,88 en la primera capa) y relleno al 60 %.
 // · E (absoluto) = ancho × espesor × largo ÷ área del filamento de 1,75 mm (× flujo del relleno); el flujo global
 //   70 % lo pone M221 en el inicio, igual que el perfil.
-// · Inicio y final copiados del perfil; retracción 0,8 mm (F1800 / F1500), limpieza de 1 mm a F3600 al cerrar la
+// · Inicio y final copiados del perfil; retracción 0,3 mm (F600), limpieza de 0,4 mm al cerrar la
 //   pared exterior, viajes a F6000, Z a F1200, ventilador 30–60 % según lo que dura la capa.
 //
 // Cómo corta: para cada capa, el plano inclinado se muestrea en una grilla (X, Y) de `celda` mm; cada celda está
@@ -24,14 +24,23 @@ export const CINTA_FABRICA = {
   nombre: 'PodoTec3D Model 1 (perfil PLANTAR3D 08-OCT25)',
   angulo: 30, ancho: 210, alto: 180, centroX: 105, separacion: 10,
   paso: 0.9,               // avance de cinta por capa (espesor 0,45 mm); la primera capa avanza 1,8
-  linea: 0.8, primera: 0.88, flujoRelleno: 0.6, pasoRelleno: 0.8, paredes: 2,   // boquilla de 0,8 (Ernesto)
-  // relleno (2026-11-24): 'concentrico' (el de siempre: líneas cada pasoRelleno con flujo = flujoRelleno),
-  // 'giroide' o 'cubico' (líneas a flujo completo, separadas para que llenen flujoRelleno del interior). De fábrica
-  // giroide desde el módulo Impresión (2026-11-24), igual que el perfil de Máquinas.
+  linea: 0.8, primera: 0.88, paredes: 2,   // boquilla de 0,8 (Ernesto)
+  // relleno como en ideaMaker (2026-12-29, medido en dos G-code suyos): `densidadRelleno` = qué tan juntas van las
+  // líneas (20 %) y `flujoRelleno` = cuánto plástico lleva cada una (;FLOW:60). Antes el 60 se usaba como densidad, con
+  // las líneas a flujo completo: el interior quedaba el doble de lleno. `contornoRelleno` = una vuelta de relleno
+  // pegada a la última pared, antes del patrón. Tipos: 'giroide', 'cubico' o 'concentrico'.
+  densidadRelleno: 0.2, flujoRelleno: 0.6, contornoRelleno: true,
   tipoRelleno: 'giroide',
-  temp: 250, flujo: 70, filamento: 1.75,
-  F: { primera: 600, exterior: 1500, interior: 3000, relleno: 1800, viaje: 6000, z: 1200, retraer: 1800, volver: 1500, limpiar: 3600 },
-  retraccion: 0.8, limpieza: 1,
+  // costura (Ernesto, 2026-12-29): dónde empieza y cierra cada vuelta de pared. 'arco' = costado interno, 'afuera' =
+  // costado externo, 'cercana' = donde quedó la boquilla (como antes: las marcas quedaban regadas)
+  costura: 'arco',
+  // 2026-12-29 (Ernesto: "las líneas no se adhieren bien entre sí, salen delgadas"): valores del perfil de ideaMaker que
+  // usa hoy (sus G-code del 16/12 y 29/12). El TPU espumado se infla menos si va rápido, más frío o con mucho aire: antes
+  // 250 °C, paredes a 1500 / 3000, retracción de 0,8 y más ventilador.
+  temp: 255, cama: 30, flujo: 70, filamento: 1.75,
+  F: { primera: 600, exterior: 1080, interior: 1170, relleno: 1620, viaje: 6000, z: 1200, retraer: 600, volver: 600, limpiar: 1080 },
+  retraccion: 0.3, limpieza: 0.4,
+  tiempoCapa: 15,          // s; una capa más corta se imprime más lento (hasta 10 mm/s) para que no se junte el calor
   densidad: 710,           // kg/m³ (TPU espumado PLANTAR3D), para el peso en gramos
   celda: 0.15,
 };
@@ -261,6 +270,20 @@ function prolijo(P, tol = 0.02) {
   const mid = Math.floor(A.length / 2); keep[mid] = 1; dp(A, 0, mid, keep); dp(A, mid, A.length - 1, keep);
   return A.filter((_, i) => keep[i]).slice(0, -1);
 }
+// Punto de costura de un lazo: el costado que mira hacia `signo` (+1 = X mayor, −1 = X menor), a media altura de ese
+// costado, para que de capa a capa quede en una línea. Devuelve el lazo empezando ahí (agrega el punto si hace falta).
+function desdeCostado(Q, signo) {
+  let ext = -Infinity; for (const p of Q) ext = Math.max(ext, signo * p[0]);
+  let a = Infinity, b = -Infinity; for (const [px, s] of Q) if (signo * px > ext - 0.6) { a = Math.min(a, s); b = Math.max(b, s); }
+  const m = (a + b) / 2; let mejor = null;
+  for (let i = 0; i < Q.length; i++) {
+    const p = Q[i], q = Q[(i + 1) % Q.length]; if ((p[1] > m) === (q[1] > m)) continue;
+    const u = (m - p[1]) / (q[1] - p[1]), X = p[0] + u * (q[0] - p[0]); if (!mejor || signo * X > signo * mejor.X) mejor = { i, X, u };
+  }
+  if (!mejor) { let i = 0; Q.forEach((p, k) => { if (signo * p[0] > signo * Q[i][0]) i = k; }); return [...Q.slice(i), ...Q.slice(0, i)]; }
+  const R = [...Q.slice(mejor.i + 1), ...Q.slice(0, mejor.i + 1)], ini = [mejor.X, m], lejos = p => Math.hypot(p[0] - ini[0], p[1] - ini[1]) > 0.05;
+  return [ini, ...R.filter((p, k) => (k > 0 && k < R.length - 1) || lejos(p))];
+}
 const largoLazo = P => P.reduce((s, p, i) => s + Math.hypot(P[(i + 1) % P.length][0] - p[0], P[(i + 1) % P.length][1] - p[1]), 0);
 
 // ---- G-code ----
@@ -276,12 +299,15 @@ export function gcodeCinta(piezas, op = {}) {
   let b = 0; const P = [];
   for (const [n, p] of piezas.entries()) {
     const m = mapaPieza(p.g);
+    if (p.g.huecos?.length) avisos.push(`${p.nombre ?? 'Plantilla ' + (n + 1)}: lleva una textura hueca y la cinta todavía no hace esos huecos; imprímala en la Fuse o elija una textura en relieve.`);
     if (m.ancho + 2 * C.linea > C.ancho - 10) avisos.push(`${p.nombre ?? 'Plantilla ' + (n + 1)}: mide ${m.ancho.toFixed(0)} mm de ancho y la cinta imprime ${C.ancho} mm.`);
     if (m.hmax / sn > C.alto - 5) avisos.push(`${p.nombre ?? 'Plantilla ' + (n + 1)}: es demasiado alta para el cabezal inclinado.`);
-    P.push({ m, b0: b, nombre: p.nombre ?? `plantilla ${n + 1}`, id: n }); b += m.largo + C.separacion;
+    P.push({ m, b0: b, nombre: p.nombre ?? `plantilla ${n + 1}`, id: n, lado: p.lado ?? p.g.p?.lado ?? null }); b += m.largo + C.separacion;
   }
-  // de la cinta (X, s) a la plantilla: x = medio − (X − centro); y = punta − (b − b0). Es un giro de 180° (no un
-  // espejo): la punta sale primero y el lado interno del pie derecho queda en X menor, como en la referencia.
+  // de la cinta (X, s) a la plantilla: x = medio + (X − centro); y = punta − (b − b0). La punta sale primero y el lado
+  // interno del pie derecho queda en X menor, igual que en los G-code de ideaMaker (corregido el 2026-12-29: con
+  // x = medio − … salía en X mayor, o sea el derecho como izquierdo). Parece un espejo, pero no lo es en la pieza: en
+  // esta impresora X y el avance de la cinta van al revés que en un plano visto desde arriba.
   const L = [], capas = [];
   let e = 0, x = 0, y = 0, z = 0, t = 0, largoTotal = 0;   // t = segundos
   const mover = (X, Y, F) => { t += Math.hypot(X - x, Y - y) / (F / 60); x = X; y = Y; };
@@ -298,7 +324,7 @@ export function gcodeCinta(piezas, op = {}) {
     ';Belt Remove Z: 0.000', ';Belt Repetition: 1', ';Extruder Offset #1: 25.000 0.000', `;Filament Diameter #1: ${C.filamento.toFixed(3)}`,
     `;Filament Compensation #1: ${C.flujo.toFixed(3)}`, ';Filament Type #1: TPU FOAM', `;Printer Type: ${C.nombre}`, ';Firmware: RepRapFirmware',
     ';Bounding Box: @CAJA@', ';Model Gap: 0.000', `;TOTAL_NUM: ${P.length}`,
-    `M221 T0 S${C.flujo.toFixed(2)}`, `M104 T0 S${C.temp.toFixed(2)}`, `M109 T0 S${C.temp.toFixed(2)}`, 'T0', 'G28 X Y ; Home X and Y axis',
+    `M221 T0 S${C.flujo.toFixed(2)}`, ...(C.cama > 0 ? [`M140 S${C.cama.toFixed(2)}`] : []), `M104 T0 S${C.temp.toFixed(2)}`, `M109 T0 S${C.temp.toFixed(2)}`, 'T0', ...(C.cama > 0 ? [`M190 S${C.cama.toFixed(2)}`] : []), 'G28 X Y ; Home X and Y axis',
     'G92 Z0.000 ; Reset Z axes to zero', 'G92 E0 ; Reset E axes to zero', 'G1 E10 F800 ; Extruder 10 mm material',
     'G1 X10.00 Y1.000 F5000 ;Position to prepare the nozzle', 'G92 E0 ; Reset E axes to zero', 'G1 Z5 E5 F100 ; Move belt and Extruder 20mm material',
     'G92 Z0.000 E0.000 ; Reset Z and E axes to zero', '//Start', ';end of Start GCode');
@@ -328,7 +354,7 @@ export function gcodeCinta(piezas, op = {}) {
       const s = Sc(j), h = s * sn, bb = zm - s * cs; if (s < 0) continue;
       for (const p of act) {
         const yy = p.m.ytoe - (bb - p.b0); if (yy < p.m.y0 || yy > p.m.y1) continue;
-        for (let i = 1; i < nx - 1; i++) { const k2 = j * nx + i; if (dentro[k2]) continue; if (adentro(p.m, p.m.xmid - (Xc(i) - C.centroX), yy, h)) { dentro[k2] = 1; alguno = true; } }
+        for (let i = 1; i < nx - 1; i++) { const k2 = j * nx + i; if (dentro[k2]) continue; if (adentro(p.m, p.m.xmid + (Xc(i) - C.centroX), yy, h)) { dentro[k2] = 1; alguno = true; } }
       }
     }
     if (!alguno) continue;
@@ -339,19 +365,21 @@ export function gcodeCinta(piezas, op = {}) {
     const nParedes = Math.max(1, Math.round(C.paredes ?? 2));
     for (let w = nParedes - 1; w >= 1; w--) niveles.push([(anchoL / 2 + w * anchoL) / c, 'WALL-INNER', anchoL, 1]);
     niveles.push([(anchoL / 2) / c, 'WALL-OUTER', anchoL, 1]);
-    // relleno concéntrico: su flujo y su separación también se eligen (flujo 0 = sin relleno)
+    // relleno: densidad 0 (o flujo 0) = sin relleno
+    const conRelleno = C.densidadRelleno > 0 && C.flujoRelleno > 0, dentroDe = nParedes + (C.contornoRelleno ? 1 : 0);
+    if (conRelleno && C.contornoRelleno) niveles.push([((nParedes + 0.5) * anchoL) / c, 'FILL', anchoL, C.flujoRelleno]);
     const patron = C.tipoRelleno === 'giroide' || C.tipoRelleno === 'cubico';
-    if (C.flujoRelleno > 0 && !patron) for (let d = nParedes * anchoL + C.pasoRelleno / 2; d < 200; d += C.pasoRelleno) niveles.push([d / c, 'FILL', C.pasoRelleno, C.flujoRelleno]);
+    if (conRelleno && !patron) for (let sep = anchoL / C.densidadRelleno, d = dentroDe * anchoL + sep / 2; d < 200; d += sep) niveles.push([d / c, 'FILL', anchoL, C.flujoRelleno]);
     // giroide / cúbico (2026-11-24): curvas 0 de un campo fijo a la plantilla (u = lugar en la cinta), solo donde hay
     // interior (las líneas pisan un 15 % la última pared, para que se peguen)
     const rellenoPatron = [];
-    if (C.flujoRelleno > 0 && patron) {
+    if (conRelleno && patron) {
       // separación medida para que el relleno lleve el mismo plástico que el concéntrico con igual % (plantilla de 240 mm)
       // giroide (2026-12-16, medido en el G-code de ideaMaker): la onda se repite cada 2π / 2,44 · línea / % (a 20 % y
       // 0,8 mm, 10,3 mm: ondas cada 5,15 mm), y el relleno llega hasta 0,3 líneas más adentro de la última pared, donde
       // corren las uniones (pisan un 20 % la pared, como en ideaMaker)
       const giro = C.tipoRelleno === 'giroide';
-      const borde = (giro ? nParedes + 0.3 : nParedes - 0.15) * anchoL / c, per = (giro ? (2 * Math.PI) / 2.44 : 2.3) * anchoL / C.flujoRelleno;
+      const borde = (giro ? dentroDe + 0.3 : dentroDe - 0.15) * anchoL / c, per = (giro ? (2 * Math.PI) / 2.44 : 2.3) * anchoL / C.densidadRelleno;
       const trz = [];
       for (let fam = 0; fam < (C.tipoRelleno === 'giroide' ? 1 : 3); fam++) {
         const V = new Float32Array(nx * ny);
@@ -367,7 +395,7 @@ export function gcodeCinta(piezas, op = {}) {
     }
     let maxD = 0; for (const v of D) if (v > maxD) maxD = v;
     // cabecera de la capa
-    const t0 = t, Lc = [], recorridos = [];
+    const t0 = t, Lc = [], recorridos = [], porF = new Map();   // porF = mm impresos a cada velocidad
     Lc.push(`;LAYER:${nCapa++}`, `;Z:${f3(zk)}`, `;HEIGHT:${f3(paso)}`, `;HEIGHT-BELT:${f3(esp)}`, `;PRINTING: ${act.map(p => p.nombre).join(' + ')}`);
     Lc.push(`G1 F${C.F.retraer} E${f4(e - C.retraccion)}`, `G0 F${C.F.z} Z${f3(zk)}`); z = zk;
     let retraido = true, hubo = false;
@@ -377,10 +405,17 @@ export function gcodeCinta(piezas, op = {}) {
       if (!Ls.length) continue;
       hubo = true;
       Lc.push(`;TYPE:${tipo}`, `;WIDTH:${ancho.toFixed(3)}`, `;FLOW:${(flujo * 100).toFixed(1)}`);
-      // el lazo más cercano primero, empezando en su punto más cercano
+      // costura: cada lazo de pared empieza en el costado elegido de su plantilla. En la cinta el interno del derecho queda
+      // en X menor y el del izquierdo en X mayor
+      const fijo = C.costura !== 'cercana' && tipo !== 'FILL';
+      if (fijo) Ls = Ls.map(Q => {
+        const bb = zm - Q.reduce((s, p) => s + p[1], 0) / Q.length * cs, pz = act.find(p => bb >= p.b0 - 1 && bb <= p.b0 + p.m.largo + 1) ?? act[0];
+        return pz.lado ? desdeCostado(Q, (pz.lado === 'der' ? -1 : 1) * (C.costura === 'afuera' ? -1 : 1)) : Q;
+      });
+      // el lazo más cercano primero; empieza en su costura o, si no tiene, en su punto más cercano
       while (Ls.length) {
         let mejor = 0, im = 0, dm = Infinity;
-        Ls.forEach((Q, qi) => Q.forEach(([qx, qy], ii) => { const dd = Math.hypot(qx - x, qy - y); if (dd < dm) { dm = dd; mejor = qi; im = ii; } }));
+        Ls.forEach((Q, qi) => Q.forEach(([qx, qy], ii) => { if (fijo && ii) return; const dd = Math.hypot(qx - x, qy - y); if (dd < dm) { dm = dd; mejor = qi; im = ii; } }));
         const Q = Ls.splice(mejor, 1)[0], R = [...Q.slice(im), ...Q.slice(0, im)];
         if (!retraido && Math.hypot(R[0][0] - x, R[0][1] - y) > 1) { Lc.push(`G1 F${C.F.retraer} E${f4(e - C.retraccion)}`); retraido = true; }
         Lc.push(`G0 F${C.F.viaje} X${f3(R[0][0])} Y${f3(R[0][1])}`); mover(R[0][0], R[0][1], C.F.viaje);
@@ -390,9 +425,9 @@ export function gcodeCinta(piezas, op = {}) {
         for (let q = 1; q < camino.length; q++) {
           const [px, py] = camino[q], l = Math.hypot(px - x, py - y); if (l < 1e-4) continue;
           e += (ancho * esp * l * flujo) / A; largoTotal += l;
-          Lc.push(`G1${q === 1 ? ` F${F}` : ''} X${f3(px)} Y${f3(py)} E${f4(e)}`); mover(px, py, F);
+          Lc.push(`G1${q === 1 ? ` F${F}` : ''} X${f3(px)} Y${f3(py)} E${f4(e)}`); mover(px, py, F); porF.set(F, (porF.get(F) ?? 0) + l);
         }
-        if (op.capas) recorridos.push({ tipo, pts: camino });
+        if (op.capas) recorridos.push({ tipo, pts: camino, costura: tipo === 'WALL-OUTER' });
         // limpieza: al cerrar la pared exterior, 1 mm más sobre el mismo recorrido sin extruir
         if (tipo === 'WALL-OUTER' && R.length > 1) {
           Lc.push(`G1 F${C.F.retraer} E${f4(e - C.retraccion)}`); retraido = true;
@@ -407,7 +442,7 @@ export function gcodeCinta(piezas, op = {}) {
     // relleno giroide / cúbico: trazos abiertos, el más cercano primero (por la punta que quede más cerca); viajes
     // cortos (hasta 3 mm, por adentro) sin retraer
     if (rellenoPatron.length && hubo) {
-      Lc.push(';TYPE:FILL', `;WIDTH:${anchoL.toFixed(3)}`, ';FLOW:100.0');
+      Lc.push(';TYPE:FILL', `;WIDTH:${anchoL.toFixed(3)}`, `;FLOW:${(C.flujoRelleno * 100).toFixed(1)}`);
       const F = primera ? C.F.primera : C.F.relleno, Ls = rellenoPatron;
       while (Ls.length) {
         let mejor = 0, alReves = false, dm = Infinity;
@@ -419,17 +454,24 @@ export function gcodeCinta(piezas, op = {}) {
         if (retraido) { Lc.push(`G1 F${C.F.volver} E${f4(e)}`); retraido = false; }
         for (let q = 1; q < R.length; q++) {
           const [px, py] = R[q], l = Math.hypot(px - x, py - y); if (l < 1e-4) continue;
-          e += (anchoL * esp * l) / A; largoTotal += l;
-          Lc.push(`G1${q === 1 ? ` F${F}` : ''} X${f3(px)} Y${f3(py)} E${f4(e)}`); mover(px, py, F);
+          e += (anchoL * esp * l * C.flujoRelleno) / A; largoTotal += l;
+          Lc.push(`G1${q === 1 ? ` F${F}` : ''} X${f3(px)} Y${f3(py)} E${f4(e)}`); mover(px, py, F); porF.set(F, (porF.get(F) ?? 0) + l);
         }
         if (op.capas) recorridos.push({ tipo: 'FILL', pts: R });
       }
     }
     if (!hubo) { nCapa--; t = t0; continue; }   // capa sin nada que imprimir: no se escribe
-    // ventilador: capas cortas, más aire (30 % a 60 %, como el perfil)
-    const dur = t - t0, fan = Math.round(dur <= 8 ? 153 : dur >= 40 ? 77 : 153 - ((dur - 8) / 32) * 76);
+    // ventilador (30 % a 60 %), medido en ideaMaker: 30 % en capas de 20 s o más y 60 % en las de 8 s o menos
+    const dur = t - t0, fan = Math.round(dur <= 8 ? 153 : dur >= 20 ? 77 : 153 - ((dur - 8) / 12) * 76);
+    // capa corta: las líneas van más lento hasta llegar a tiempoCapa (sin bajar de 10 mm/s)
+    if (!primera && dur < C.tiempoCapa) {
+      let tl = 0; for (const [F, l] of porF) tl += l / (F / 60);
+      const k = tl / (tl + C.tiempoCapa - dur), lento = F => Math.min(F, Math.max(600, Math.round(F * k)));
+      for (let q = 0; q < Lc.length; q++) Lc[q] = Lc[q].replace(/^G1 F(\d+)(?= X)/, (_, F) => `G1 F${lento(+F)}`);
+      for (const [F, l] of porF) t += l / (lento(F) / 60) - l / (F / 60);
+    }
     L.push(Lc[0], Lc[1], Lc[2], Lc[3], Lc[4], `M106 S${fan}`, ...Lc.slice(5));
-    if (primera) L.splice(L.length - Lc.length + 5 + 1, 0, 'M204 T250.00', 'M566 X300.00 Y300.00');
+    if (primera) L.splice(L.length - Lc.length + 5 + 1, 0, 'M204 T250.00', 'M204 P250.00', 'M566 X300.00 Y300.00');
     if (op.capas) capas.push({ z: zk, esp, recorridos });
   }
   // final del perfil

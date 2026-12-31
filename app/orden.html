@@ -8,149 +8,399 @@
 <!-- Indicación del doctor (BETA, Ernesto 2026-11-24; antes "Orden del doctor"): todo con clics — los elementos no se
      escriben (en la ficha anagráfica se escriben con errores); solo se escribe la altura. Sale un PDF con la
      información general y, por par, los elementos con su altura y si son bilaterales. El PDF lleva los datos adentro
-     (motor/indicacion.js): el programa lo lee y agrega los elementos al diseño "por revisar". -->
+     (motor/indicacion.js): el programa lo lee y agrega los elementos al diseño "por revisar".
+     28/12 (Ernesto): todo en una hoja horizontal (paciente · pares · elementos, sin bajar la página), alturas por pie y
+     por par, arco/copa/alza y 3/4 por par, descarga de apófisis, abrir un PDF ya hecho para corregirlo, y lo que se
+     llena queda guardado en este navegador hasta generar el PDF o quitarlo.
+     28/12, más tarde: presentación nueva, elegida por Ernesto con maquetas (pruebas/maqueta_indicacion.html): la lista de
+     elementos con las dos plantillas dibujadas al lado (dibujoElementos.js), los pares en pestañas y un solo renglón para
+     los metatarsos y otro para los dedos. Los datos y lo guardado son los mismos de antes. -->
 <style>
-  :root { --tinta:#10183a; --suave:#5d6684; --linea:#dfe4f0; --acento:#1838d9; --acento2:#e9eefe; --fondo:#f3f5fb; --rojo:#b3261e; }
-  * { box-sizing:border-box; }
-  [hidden] { display:none !important; }
-  body { margin:0; font:14px/1.4 "Segoe UI", system-ui, sans-serif; color:var(--tinta); background:radial-gradient(900px 400px at 100% -10%, rgba(79,104,236,.14), transparent 60%), var(--fondo); }
-  main { max-width:900px; margin:0 auto; padding:18px 16px 40px; }
-  h1 { margin:0; font-size:21px; color:#0e24a6; } .sub { color:var(--suave); margin:2px 0 14px; font-size:13px; }
-  .beta { font-size:11px; font-weight:700; color:#9a5b00; background:#fff1d6; border:1px solid #f1c46b; border-radius:10px; padding:1px 7px; vertical-align:middle; margin-left:6px; }
-  .panel { background:#fff; border:1px solid var(--linea); border-left:4px solid var(--acento); border-radius:12px; padding:14px 16px; margin-bottom:12px; }
-  .panel h2 { margin:0 0 10px; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--acento); }
-  .campos { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:8px 12px; }
-  label.f { display:grid; gap:3px; font-size:12.5px; color:var(--suave); }
-  input, textarea { height:34px; border:1px solid var(--linea); border-radius:7px; padding:0 9px; font:inherit; color:var(--tinta); background:#fff; min-width:0; }
-  textarea { height:60px; padding:6px 9px; resize:vertical; }
-  input:focus, textarea:focus { outline:2px solid #9cbdf0; border-color:var(--acento); }
-  .nota { color:var(--suave); font-size:12.5px; }
-  .chips { display:flex; flex-wrap:wrap; gap:6px; }
-  .chip { border:1px solid var(--linea); background:#fff; border-radius:16px; padding:5px 11px; cursor:pointer; font:inherit; font-size:13px; color:var(--tinta); }
-  .chip.si { background:var(--acento2); border-color:var(--acento); color:var(--acento); font-weight:600; }
-  .chip.mini { padding:2px 9px; font-size:12px; }
-  .par { border:1px solid var(--linea); border-radius:10px; padding:10px; margin-bottom:8px; }
-  .par .cab { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; }
-  .quitar { border:0; background:none; color:var(--rojo); cursor:pointer; font:inherit; font-size:12.5px; }
-  .zona { font-size:11px; font-weight:700; color:var(--suave); text-transform:uppercase; margin:10px 0 4px; }
-  .elem { padding:6px 8px; border-radius:8px; border:1px solid transparent; }
-  .elem.si { background:#f6f8ff; border-color:#cfd8fb; }
-  .elem .nom { cursor:pointer; user-select:none; display:flex; gap:8px; align-items:center; background:none; border:0; font:inherit; color:inherit; padding:0; text-align:left; }
-  .elem .nom i { width:16px; height:16px; border:1.6px solid #8a93b0; border-radius:4px; display:inline-block; flex:none; }
-  .elem.si .nom i { background:var(--acento); border-color:var(--acento); box-shadow:inset 0 0 0 2.5px #fff; }
-  .elem .ops { display:none; gap:12px; flex-wrap:wrap; padding:6px 0 2px 24px; align-items:center; }
-  .elem.si .ops { display:flex; }
-  .ops .g { display:flex; gap:4px; align-items:center; } .ops .g > span { font-size:12px; color:var(--suave); margin-right:2px; }
-  input.alt { width:66px; height:28px; text-align:right; } input.mal { border-color:var(--rojo); background:#fdecec; }
-  .botones { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
-  button.btn { height:40px; border-radius:8px; border:1px solid var(--linea); background:#fff; padding:0 16px; font:inherit; cursor:pointer; }
-  button.prim { background:linear-gradient(135deg,#1838d9,#4f68ec); color:#fff; border:0; font-weight:600; }
-  .mensaje { margin-top:10px; font-size:13px; min-height:18px; }
-  .mensaje.mal { color:var(--rojo); } .mensaje.bien { color:#17753c; }
+@font-face { font-family:Archivo; font-weight:400 900; src:url(fuentes/archivo-latin.woff2) format('woff2'); }
+:root { --azul:#0044ab; --azul2:#00398f; --tinte:#e6eefa; --tinta:#202327; --suave:#5b6067; --papel:#f9f9f8; --linea:#e0e0dc; --borde:#cfd2d6; --rojo:#b3261e; }
+* { box-sizing:border-box; } [hidden] { display:none !important; }
+html, body { height:100%; } body { margin:0; font:15px/1.4 Archivo, "Segoe UI", sans-serif; color:var(--tinta); background:var(--papel); }
+main { height:100%; display:flex; flex-direction:column; }
+button, input, textarea, select { font:inherit; color:inherit; } button { cursor:pointer; } button:disabled { cursor:default; opacity:.45; }
+:focus-visible { outline:3px solid #62a4ff; outline-offset:2px; }
+h1, h2, h3 { margin:0; } h1 { color:var(--azul); font-weight:800; font-size:22px; letter-spacing:-.03em; margin-right:auto; white-space:nowrap; } h2 { font-weight:800; font-size:26px; letter-spacing:-.03em; line-height:1.1; text-wrap:balance; } h3 { font-size:15px; font-weight:700; }
+.beta { font-size:11px; font-weight:700; letter-spacing:0; color:#7a4700; background:#fff1d6; border-radius:6px; padding:2px 7px; vertical-align:middle; margin-left:6px; }
+.cab { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 24px; background:#fff; border-bottom:1px solid var(--linea); }
+.btn { border:1px solid var(--linea); background:#fff; border-radius:99px; height:42px; padding:0 20px; font-weight:600; } .btn:hover { border-color:#9db8e2; } .btn.pri { background:var(--azul); border-color:var(--azul); color:#fff; } .btn.pri:hover { background:var(--azul2); }
+.lnk { border:0; background:none; padding:4px 0; color:var(--azul); font-weight:600; font-size:14px; text-align:left; } .lnk:hover { text-decoration:underline; } .lnk.roja { color:var(--rojo); }
+.nota { color:var(--suave); font-size:13.5px; }
+/* mensajes y lo que quedó sin terminar: solo ocupa lugar cuando hay algo */
+.avisos { display:flex; flex-wrap:wrap; gap:6px 18px; align-items:center; padding:8px 24px; background:#fff; border-bottom:1px solid var(--linea); font-size:14px; color:var(--suave); } .avisos:not(:has(#mensaje:not(:empty), #pendientes:not(:empty))) { display:none; }
+.mensaje:empty, .pend:empty { display:none; } .mensaje { font-weight:600; } .mensaje.mal { color:var(--rojo); } .mensaje.bien { color:#17703a; }
+.pend { display:flex; flex-wrap:wrap; gap:6px; align-items:center; } .pend span { display:inline-flex; border:1px solid var(--borde); border-radius:8px; background:#fff; overflow:hidden; } .pend button { border:0; background:none; font-size:13px; padding:4px 10px; color:var(--azul); } .pend button:hover { background:var(--tinte); } .pend button + button { border-left:1px solid var(--linea); color:var(--suave); }
+/* las tres partes */
+.hoja { flex:1; display:grid; grid-template-columns:minmax(260px,.8fr) minmax(320px,1fr) minmax(560px,2fr); min-height:0; } .lado + .lado { border-left:1px solid var(--borde); } .hoja > section { padding:20px 24px; overflow:auto; min-height:0; min-width:0; }
+.lado { background:#fff; display:grid; gap:18px; align-content:start; } .opc { border-top:1px solid var(--linea); padding-top:12px; display:grid; gap:12px; }
+.centro { display:grid; grid-template-columns:minmax(290px,1fr) minmax(250px,1fr); gap:20px; container-type:size; } .que { display:grid; gap:12px; align-content:start; } .dib { display:grid; grid-template-rows:minmax(0,1fr) auto; gap:8px; min-height:0; height:100cqh; position:sticky; top:0; }
+/* campos */
+.campos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 12px; } .campo { display:grid; gap:4px; font-size:13.5px; color:var(--suave); min-width:0; } .campo.todo { grid-column:1 / -1; }
+.campo input, .campo textarea, .campo select, select.mat { width:100%; height:42px; border:1px solid var(--borde); border-radius:9px; padding:0 12px; background:#fff; font-size:15px; color:var(--tinta); min-width:0; } .campo textarea { height:74px; padding:9px 12px; resize:vertical; }
+/* elegir uno */
+.seg { display:inline-flex; flex-wrap:wrap; border:1px solid var(--borde); border-radius:10px; background:#fff; padding:3px; gap:2px; } .seg button { border:0; background:none; border-radius:7px; min-height:32px; padding:0 13px; white-space:nowrap; font-size:14.5px; } .seg button:hover { background:#f1f3f6; } .seg button.si { background:var(--azul); color:#fff; font-weight:600; }
+.mm { display:inline-flex; align-items:center; border:1px solid var(--borde); border-radius:10px; background:#fff; height:40px; } .mm button { border:0; background:none; width:36px; height:38px; font-size:20px; color:var(--azul); } .mm button:hover { background:var(--tinte); border-radius:9px; } .mm input { width:44px; border:0; text-align:center; font-weight:700; background:none; } .mm span { font-size:13px; color:var(--suave); padding-right:2px; }
+.mm:has(input.mal) { border-color:var(--rojo); background:#fdecec; } .rango { display:none; color:var(--rojo); font-size:13px; } :has(> .mm input.mal) > .rango { display:inline; }
+.op { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; } .op > .et { font-size:13.5px; color:var(--suave); min-width:62px; } .ln { display:grid; gap:5px; justify-items:start; } .ln > span:first-child { font-size:13.5px; color:var(--suave); }
+/* tipo de pie */
+.tpie { display:grid; gap:10px; } .tres { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; } .tres button { border:1px solid var(--borde); background:#fff; border-radius:12px; padding:8px 6px 7px; font-weight:600; display:grid; justify-items:center; gap:2px; } .tres button:hover { border-color:#9db8e2; } .tres button.si { border-color:var(--azul); background:var(--tinte); color:var(--azul); box-shadow:inset 0 0 0 1px var(--azul); } .tpie svg { width:100%; max-width:62px; height:24px; }
+/* elementos */
+.els { display:grid; align-content:start; } .zona { font-size:14px; font-weight:700; color:var(--azul); padding:12px 0 4px; } .zona:first-child { padding-top:0; }
+.el { border-radius:10px; position:relative; } .el > button:first-child { width:100%; border:0; background:none; text-align:left; display:grid; grid-template-columns:22px 1fr auto; gap:10px; align-items:center; min-height:36px; padding:3px 42px 3px 10px; border-radius:10px; } .el > button:first-child:hover:not(:disabled) { background:#eef1f5; } .el i { width:20px; height:20px; border:1.6px solid #9aa0a8; border-radius:6px; display:grid; place-items:center; background:#fff; } .el.si i { background:var(--azul); border-color:var(--azul); } .el.si i::after { content:''; width:9px; height:5px; border:solid #fff; border-width:0 0 2.4px 2.4px; transform:translateY(-1px) rotate(-45deg); }
+.el.si > button:first-child { font-weight:600; } .el small { font-size:13px; font-weight:400; color:var(--suave); text-align:right; } .el.si small { color:var(--azul); } .el.ab { background:var(--tinte); margin:2px 0 6px; } .el.ab > button:first-child:hover { background:none; }
+.el > .x { position:absolute; top:2px; right:4px; width:32px; height:32px; border:0; background:none; padding:0; display:grid; place-items:center; border-radius:8px; color:var(--suave); } .el > .x:hover { background:#fbe9e8; color:var(--rojo); }
+.det { padding:4px 12px 12px 42px; display:grid; gap:9px; container-type:inline-size; } .det .op > .et { min-width:56px; } .det .seg button { min-height:30px; padding:0 11px; font-size:14px; } .det .seg.cu { flex-wrap:nowrap; } .det .seg.cu button { padding:0 9px; } .det .nota .lnk { padding:0; margin-left:4px; }
+/* alturas: izquierda y derecha siempre en una sola línea */
+.alts { display:grid; gap:6px; } .alt { display:inline-flex; align-items:center; gap:7px; white-space:nowrap; } .alt > span:not(.mm) { font-size:14px; } .alt .mm + span { margin-left:5px; } .alt .cal { min-width:82px; } .det .mm button { width:30px; } .det .mm input { width:36px; padding:0; }
+@container (max-width:400px) { .det .alt.dos .mm > span { display:none; } .det .alt.dos .mm button { width:28px; } }
+/* las plantillas */
+.pies { display:flex; justify-content:center; gap:clamp(6px,1.4vw,26px); height:100%; min-height:0; min-width:0; container-type:size; } .pies figure { margin:0; display:grid; grid-template-rows:auto auto; align-content:center; justify-items:center; gap:6px; } .pies figcaption { font-size:14px; font-weight:600; color:var(--suave); }
+.pies canvas { display:block; height:min(100cqh - 34px, (50cqw - 14px) / var(--pr)); aspect-ratio:var(--pr); filter:drop-shadow(0 2px 2px rgba(30,42,62,.22)) drop-shadow(0 12px 16px rgba(30,42,62,.2)); }
+.ley { display:flex; flex-wrap:wrap; gap:2px 16px; min-height:20px; font-size:13px; color:var(--suave); justify-content:center; } .ley i { display:inline-block; width:12px; height:12px; border-radius:4px; background:var(--azul); vertical-align:-1px; margin-right:6px; } .ley i.d { background:#62a4ff; } .ley .lnk { padding:0; font-size:13px; } .ley b { color:var(--tinta); }
+.sin-dibujo .dib { display:none; } .sin-dibujo .centro { grid-template-columns:1fr; }
+/* pares */
+.tabs { display:flex; flex-wrap:wrap; gap:4px 18px; border-bottom:1px solid var(--linea); } .tabs button { border:0; background:none; padding:8px 0; font-weight:600; color:var(--suave); border-bottom:3px solid transparent; margin-bottom:-1px; } .tabs button.si { color:var(--azul); border-color:var(--azul); } .tabs .mas { color:var(--azul); }
+.calz { display:flex; flex-wrap:wrap; gap:8px; } .calz button { border:1px solid var(--borde); background:#fff; border-radius:99px; padding:0 16px; height:40px; } .calz button:hover { border-color:#9db8e2; } #pares { display:grid; gap:18px; }
+.soltar { outline:3px dashed var(--azul); outline-offset:-8px; }
+/* nada se sale de su columna */
+.lado, .opc, .tpie, #pares, .ln, .que, .els, .det, .alts { grid-template-columns:minmax(0,1fr); }
+.lado { container-type:inline-size; } .alt:has(input.mal) { flex-wrap:wrap; }
+@container (max-width:330px) { .ln .alt.dos .mm button { width:27px; } .ln .alt.dos .mm input { width:36px; padding:0; } .ln .seg button { padding:0 8px; font-size:13.5px; } .ln .alt.dos .mm > span, .ln .alt:has(.mm ~ .mm) .mm > span { display:none; } .ln .alt { gap:5px; } }
+/* portátil */
+@media (max-width:1500px) { .hoja { grid-template-columns:240px 340px minmax(0,1fr); } .hoja > section { padding:16px; } .centro { grid-template-columns:380px minmax(0,1fr); gap:14px; } .det { padding-left:14px; } .det .alt { gap:5px; } .det .alt .cal { min-width:74px; font-size:13px !important; } .det .alt.dos .mm button { width:26px; } .det .alt.dos .mm input { width:32px; } .calz button { padding:0 13px; } }
+/* pantallas angostas (tableta, celular): una columna, con la página que baja */
+@media (max-width:1150px) { html, body, main { height:auto; } .hoja { grid-template-columns:minmax(0,1fr); flex:none; } .hoja > section { overflow:visible; } .centro { container-type:normal; } .dib { height:480px; position:static; } .lado { width:100%; } .lado + .lado { border-left:0; border-top:1px solid var(--borde); } }
+@media (max-width:640px) { .centro { grid-template-columns:minmax(0,1fr); } .cab, .avisos, .hoja > section { padding-left:16px; padding-right:16px; } .cab h1 { width:100%; } .det { padding:4px 8px 12px 10px; } .hoja > section { padding-left:12px; padding-right:12px; } }
+@media (prefers-reduced-motion:no-preference) { .btn, .el > button, .seg button, .calz button { transition:background-color .15s, border-color .15s, color .15s; } }
 </style>
 </head>
 <body>
 <main>
-  <h1>Indicación de plantillas <span class="beta">BETA</span></h1>
-  <p class="sub">Los elementos se eligen con clic: solo se escribe la altura. Sale un PDF que el programa de plantillas lee y con el que arma el diseño.</p>
-
-  <section class="panel"><h2>Paciente</h2>
-    <div class="campos" id="generales"></div>
-  </section>
-
-  <section class="panel"><h2>Pares (calzado y material)</h2>
-    <div id="pares"></div>
-    <div class="chips" id="agregarPar"></div>
-  </section>
-
-  <section class="panel"><h2>Elementos</h2>
-    <div class="nota">Clic en el elemento; después escriba la altura y elija el lado y en qué pares va.</div>
-    <div id="elementos"></div>
-  </section>
-
-  <section class="panel"><h2>Patología y nota (opcional)</h2>
-    <div class="campos" style="grid-template-columns:1fr">
-      <label class="f">Patología<textarea id="patologia"></textarea></label>
-      <label class="f">Motivo de consulta<input id="motivo"></label>
-      <label class="f">Nota para el diseñador<textarea id="nota"></textarea></label>
-    </div>
-  </section>
-
-  <div class="botones">
-    <button class="btn prim" id="generar">Generar PDF</button>
-    <button class="btn" id="ver">Ver el PDF</button>
+  <header class="cab">
+    <h1>Indicación de plantillas <span class="beta">BETA</span></h1>
+    <button class="btn" id="abrir" title="Abre un PDF de indicación ya hecho para corregirlo. También se puede soltar aquí.">Abrir un PDF para corregir</button>
     <button class="btn" id="limpiar">Nueva indicación</button>
+    <button class="btn" id="ver">Ver el PDF</button>
+    <button class="btn pri" id="generar">Generar PDF</button>
+    <input type="file" id="archivo" accept="application/pdf,.pdf" hidden>
+  </header>
+  <div class="avisos"><div class="mensaje" id="mensaje" role="status"></div><div class="pend" id="pendientes"></div></div>
+  <div class="hoja">
+    <section class="lado"><h2>Paciente</h2>
+      <div class="campos" id="generales"></div>
+      <button class="lnk" id="masDatos"></button>
+      <div class="opc"><h3>Tipo de pie</h3><div class="tpie" id="tipoPie"></div></div>
+    </section>
+    <!-- orden de Ernesto (29/12): paciente, pares y lo que lleva la plantilla -->
+    <section class="lado"><h2>Pares</h2><div id="pares"></div></section>
+    <section class="centro">
+      <div class="que"><h2 id="queLleva">¿Qué lleva la plantilla?</h2><div class="els" id="elementos"></div></div>
+      <div class="dib"><div class="pies" id="pies"></div>
+        <div class="ley"><span><i></i>Sube</span><span><i class="d"></i>Descarga</span><button class="lnk" id="todos" data-a='["todos"]'></button><b id="queEs"></b></div></div>
+    </section>
   </div>
-  <div class="mensaje" id="mensaje"></div>
 </main>
 <script type="module">
-import { pdfIndicacion, LADOS } from '../motor/indicacion.js';
-import { listaMaquinas } from './maquinas.js';
+import { pdfIndicacion, leerIndicacion, LIMITES, APOFISIS, METATARSO, DEDOS, CUT_OUT, DE_ZONA, FASCITIS, tallaEU, CON_RELLENO, CON_CUALES, textoCuales, SOLO_LADO, RELLENOS, NIVELES_COPA, MATERIALES_TALLER, MATERIALES_PEDIDOS, esDeTaller } from '../motor/indicacion.js';
+import { listaMaquinas, MATERIALES_34 } from './maquinas.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const n = v => String(v).replace('.', ',');
 const { elementos } = await (await fetch('../biblioteca/elementos.json')).json();
-const porId = new Map(elementos.map(e => [e.id, e]));
-// materiales de Máquinas (los de fábrica): EVA y de impresión 3D
-const maq = listaMaquinas(null), MATERIALES = [...maq.materiales, ...maq.resinas].map(m => ({ id: m.id, nombre: m.nombre }));
-const CALZADOS = ['Urbanas', 'Deportivas', 'Zapatos de vestir', 'Mocasines / tacos', 'Chimpunes', 'Crocs / sandalias'];
-const GENERALES = ['Apellido y nombre', 'Código paciente', 'DNI', 'Fecha de nacimiento', 'Sexo', 'Calzado n.º', 'Peso (kg)', 'Altura (cm)', 'Médico', 'Teléfono', 'Fecha de registro', 'Centro'];
+// la de apófisis no es una forma de elementos.json: el diseño la pone como zona pegada al borde de afuera. Solo se elige el pie
+const porId = new Map([...elementos, METATARSO, CUT_OUT, DEDOS, APOFISIS, FASCITIS, ...DE_ZONA].map(e => [e.id, SOLO_LADO.includes(e.id) ? { ...e, soloLado: true } : e]));
+// materiales de Máquinas (los de fábrica): EVA y de impresión 3D; la 3/4 va en los suyos o en EVA
+const maq = listaMaquinas(null), corto = m => ({ id: m.id, nombre: m.nombre }), MATERIALES = [...maq.materiales, ...maq.resinas, ...MATERIALES_TALLER, ...MATERIALES_PEDIDOS].map(corto), MAT_34 = [...MATERIALES_34, ...maq.materiales, ...MATERIALES_TALLER, ...MATERIALES_PEDIDOS.filter(m => !MATERIALES_34.some(x => x.id === m.id))].map(corto);
+// lista de Ernesto (28/12); un PDF de antes con otro nombre ("Zapatos de vestir") lo conserva
+const CALZADOS = ['Deportivas', 'Urbanas', 'Zapatos', 'Mocasines', 'Tacos', 'Chimpunes', 'Sandalias', 'Crocs', 'Birkenstock', 'Botas', 'Botines'];
+// [nombre, tipo]: el nombre es también el que sale en el PDF
+const GENERALES = [['Apellido y nombre'], ['Código paciente'], ['DNI'], ['Fecha de nacimiento', 'fecha'], ['Sexo', 'sexo'], ['Calzado n.º', 'talla'], ['Peso (kg)'], ['Altura (cm)'], ['Teléfono'], ['Fecha de registro', 'fecha'], ['Médico']];
+// la fecha de registro se llena sola con la de hoy (Ernesto, 28/12); se puede cambiar
+// talla: se elige de la lista del programa (EU y su largo) para que el diseño salga con esa misma (Ernesto, 29/12). En el PDF
+// sigue como "Calzado n.º", el nombre de la ficha de siempre
+const TALLAS = await (async () => {
+  const leer = async f => (await fetch('../biblioteca/' + f)).json(), bib = await leer('biblioteca.json'), [b, u] = await Promise.all([leer(bib.tallas), leer(bib.cuadroTallas)]);
+  return [...new Map([...b.tallas.map(t => [String(t.talla), t.largo]), ...u.hombre.map(t => [t.eu, t.largo]), ...u.dama.map(t => [t.eu, t.largo])])].sort((x, y) => x[0] - y[0]);
+})();
+const REGISTRO = 'Fecha de registro', fecha = d => [d.getDate(), d.getMonth() + 1, d.getFullYear()].map(x => String(x).padStart(2, '0')).join('/');
+const PACIENTE = GENERALES[0][0], SEXOS = ['Femenino', 'Masculino'];
 // elementos por zona; los que no estén en esta lista (propios nuevos) van al final
-const ZONAS = [['Antepié', ['barra_metatarsal', 'oliva', 'cuna_int_antepie', 'cuna_ext_antepie', 'descarga_1mtt', 'descarga_5mtt']],
-  ['Mediopié', ['arco_lateral']], ['Retropié', ['cuna_int_retropie', 'cuna_ext_retropie', 'cuna_antisupinacion', 'descarga_talon']]];
-{ const usados = new Set(ZONAS.flatMap(z => z[1])), otros = elementos.map(e => e.id).filter(id => !usados.has(id)); if (otros.length) ZONAS.push(['Otros', otros]); }
+const ZONAS = [['Antepié', ['barra_metatarsal', 'oliva', 'cuna_int_antepie', 'cuna_ext_antepie', 'descarga_antepie', METATARSO.id, CUT_OUT.id, DEDOS.id, 'descarga_1mtt', 'descarga_5mtt']],
+  ['Mediopié', ['arco_lateral', APOFISIS.id, FASCITIS.id]], ['Retropié', ['cuna_int_retropie', 'cuna_ext_retropie', 'cuna_antisupinacion', 'descarga_retropie', 'descarga_talon']], ['Toda la plantilla', ['descarga_completa']], ['Otros', []]];
+const aOtros = id => { if (!ZONAS.some(z => z[1].includes(id))) ZONAS.at(-1)[1].push(id); };
+elementos.forEach(e => aOtros(e.id));
+// no se ofrecen en la lista, solo se ven si una ficha de antes los trae: las del 1.er y 5.º metatarsiano ahora van en "Descarga
+// de metatarsos" con su número, y la barra de borde a borde la elige el diseñador
+const OCULTOS = ['descarga_1mtt', 'descarga_5mtt', 'barra_borde'];
 
+// ---- lo que se está llenando ----
+// Las alturas se guardan como se escriben (texto): si algo está mal queda a la vista, en rojo, y no sale el PDF.
+//   par: { calzado, materialId, largo, arco: { pie, izq, der }, copa: igual y nivel ('baja' | 'media' | 'alta'), alza: { izq, der } }
+//   sel[id]: { en: { [calzado]: config }, origen, propio: [calzados] } — cada par lleva su configuración (Ernesto, 29/12)
+//   config: { lado, pie: distinta por pie, alt: { izq, der } }. `origen` es el par donde se puso: lo que se cambia ahí pasa a los
+//   que nadie tocó; lo que se cambia en otro par queda solo en ese (`propio`)
+//   en metatarsos y dedos, config.cuales: { dist: distintos por pie, izq, der } con números del 1 al 5 (vacío = todos)
+//   tipoPie: { pie: distinto por pie, izq, der } — es del paciente: se ve en cada par y vale para todos
 let S;
-const nuevo = () => ({ pares: [{ calzado: 'Urbanas', materialId: MATERIALES[0].id }], sel: new Map() });
-$('generales').innerHTML = GENERALES.map((g, i) => `<label class="f">${esc(g)}<input data-g="${esc(g)}" autocomplete="off"${i === 0 ? ' id="paciente"' : ''}></label>`).join('');
-
-function pintar() {
-  $('pares').innerHTML = S.pares.map((p, i) => `<div class="par"><div class="cab"><b>Par ${i + 1} · ${esc(p.calzado)}</b>${S.pares.length > 1 ? `<button class="quitar" data-quitar="${i}">Quitar</button>` : ''}</div>
-    <div class="chips">${MATERIALES.map(m => `<button class="chip mini ${p.materialId === m.id ? 'si' : ''}" data-mat="${i}|${esc(m.id)}">${esc(m.nombre)}</button>`).join('')}</div></div>`).join('');
-  $('agregarPar').innerHTML = CALZADOS.filter(c => !S.pares.some(p => p.calzado === c)).map(c => `<button class="chip" data-par="${esc(c)}">+ ${esc(c)}</button>`).join('');
-  $('elementos').innerHTML = ZONAS.map(([z, ids]) => `<div class="zona">${esc(z)}</div>` + ids.map(id => {
-    const e = porId.get(id); if (!e) return ''; const s = S.sel.get(id);
-    return `<div class="elem ${s ? 'si' : ''}"><button class="nom" data-el="${esc(id)}"><i></i>${esc(e.nombre)}</button>
-      <div class="ops">
-        <span class="g"><span>Altura</span><input type="text" inputmode="decimal" class="alt" data-altura="${esc(id)}" value="${s ? n(s.altura) : ''}" aria-label="Altura de ${esc(e.nombre)} en mm"><span>mm</span></span>
-        <span class="g">${Object.entries(LADOS).map(([k, t]) => `<button class="chip mini ${s?.lado === k ? 'si' : ''}" data-lado="${esc(id)}|${k}">${t.replace('Solo izquierdo', 'Solo izq.').replace('Solo derecho', 'Solo der.')}</button>`).join('')}</span>
-        ${S.pares.length > 1 ? `<span class="g"><span>En</span><button class="chip mini ${!s?.pares ? 'si' : ''}" data-en="${esc(id)}|*">Todos</button>${S.pares.map(p => `<button class="chip mini ${s?.pares?.includes(p.calzado) ? 'si' : ''}" data-en="${esc(id)}|${esc(p.calzado)}">${esc(p.calzado)}</button>`).join('')}</span>` : ''}
-      </div></div>`;
-  }).join('')).join('');
+const parNuevo = calzado => ({ calzado, materialId: MATERIALES[0].id, largo: 'completa', arco: { pie: false, izq: '', der: '' }, copa: { pie: false, izq: '', der: '' }, alza: { izq: '', der: '' } });
+// descargas de apófisis, talón y metatarso: solo el pie (las dos últimas, además, hueca o no y su material)
+const soloPie = (id, s) => { const a = n(porId.get(id).altura); return { lado: s.lado, hueca: s.hueca ?? null, relleno: s.relleno ?? null, ...(CON_CUALES.includes(id) ? { cuales: { dist: !!s.cuales?.dist, izq: s.cuales?.izq ?? [], der: s.cuales?.der ?? [] } } : {}), pie: false, alt: { izq: a, der: a } }; };
+const nuevo = () => ({ g: { [REGISTRO]: fecha(new Date()) }, regAuto: fecha(new Date()), patologia: '', motivo: '', nota: '', pares: [parNuevo('Urbanas')], sel: {} });
+const copia = v => JSON.parse(JSON.stringify(v));
+const materialesDe = p => { const l = p.largo === 'tres_cuartos' ? MAT_34 : MATERIALES; return p.otroMaterial && p.otroMaterial.id === p.materialId ? [...l, p.otroMaterial] : l; };
+// pares en los que puede ir un elemento (la de fascitis, solo en los de Relax)
+const vaMaterial = (id, p) => { const m = porId.get(id)?.soloMaterial; return !m || p.materialId === m; };
+// en un par 3/4 no va nada del antepié (Ernesto, 29/12): ni se ofrece, ni se dibuja, ni sale en el PDF. Al volver a "Completa" reaparece lo que tenía
+const es34 = p => p?.largo === 'tres_cuartos', cabe = (id, p) => !es34(p) || !ZONAS[0][1].includes(id) && id !== 'barra_borde';
+const vaEn = (id, p) => vaMaterial(id, p) && cabe(id, p);
+const nombreMat = id => MATERIALES.find(m => m.id === id)?.nombre ?? id;
+const paresDe = s => S.pares.filter(p => s.en[p.calzado]);
+// la lista y el dibujo son del par que se mira (Ernesto, 29/12): poner un elemento lo pone en todos los pares; quitarlo, solo en ese
+const parVe = () => S.pares[tab] ?? S.pares[0];
+const aqui = id => { const s = S.sel[id], p = parVe(); return !!s && paresDe(s).includes(p) && vaEn(id, p); };
+const cfg = id => S.sel[id]?.en[parVe().calzado];
+const siguen = s => Object.keys(s.en).filter(c => c !== s.origen && !s.propio.includes(c));   // los que copian al par de origen
+function cambio(id) {   // después de tocar la configuración en el par que se mira
+  const s = S.sel[id], c = parVe().calzado; if (!s?.en[c]) return;
+  if (c === s.origen) for (const o of siguen(s)) s.en[o] = copia(s.en[c]); else if (!s.propio.includes(c)) s.propio.push(c);
 }
-const altura = v => { const x = parseFloat(String(v).replace(',', '.')); return x >= 0.5 && x <= 15 ? Math.round(x * 10) / 10 : null; };
+// lo guardado antes del 29/12 tenía una sola configuración: { …config, pares, par, alt: { '*' | calzado } }
+function aPares(e) { for (const [id, s] of Object.entries(e.sel)) if (!s.en) { const { pares, par, alt, nombre, ...c } = s, cs = e.pares.map(p => p.calzado).filter(x => !pares || pares.includes(x));
+  e.sel[id] = { nombre, origen: par ? null : cs[0], propio: [], en: Object.fromEntries(cs.map(x => [x, { ...copia(c), alt: { ...((par && alt[x]) || alt['*']) } }])) }; } return e; }
+const nombresDe = s => paresDe(s).map(p => p.calzado);
+// casilla que manda en cada pie: con la misma altura en los dos pies, la del izquierdo
+const casilla = (s, pie) => (pie === 'der' && s.pie ? 'der' : 'izq');
+// número escrito → mm dentro de [a, b], o null
+const mm = (v, [a, b]) => { const t = String(v ?? '').trim().replace(',', '.'); if (!/^\d+(\.\d+)?$/.test(t)) return null; const x = Math.round(+t * 10) / 10; return x >= a && x <= b ? x : null; };
+const limEl = id => [LIMITES.elemento[0], porId.get(id)?.max ?? LIMITES.elemento[1]];
 
+// ---- pintar ----
+// lo que se está mirando (no se guarda): el par, el elemento abierto, el señalado en la lista y en el dibujo
+let tab = 0, act = null, lista = false, mas = false, todos = false, prev = null, sobre = null;
+const a = (...x) => `data-a="${esc(JSON.stringify(x))}"`;   // qué hace un botón: [acción, …datos] (ver HACER)
+const seg = (ops, si, ...f) => `<span class="seg" role="group">${ops.map(([k, t]) => { const x = si(k); return `<button type="button" ${a(...f, k)} class="${x ? 'si' : ''}" aria-pressed="${!!x}">${esc(t)}</button>`; }).join('')}</span>`;
+const malo = (v, lim, vacio) => !(vacio && !String(v ?? '').trim()) && mm(v, lim) == null;
+const entrada = (ruta, v, lim, vacio, nombre) => `<span class="mm"><button type="button" ${a('suma', ruta, -0.5)} aria-label="Menos ${esc(nombre)}">−</button><input type="text" inputmode="decimal" class="${malo(v, lim, vacio) ? 'mal' : ''}" data-n="${esc(JSON.stringify(ruta))}" data-lim="${lim}"${vacio ? ' data-vacio="1"' : ''} value="${esc(v)}" aria-label="${esc(nombre)} en mm"><span>mm</span><button type="button" ${a('suma', ruta, 0.5)} aria-label="Más ${esc(nombre)}">+</button></span>`;
+const rango = lim => `<small class="rango">de ${n(lim[0])} a ${n(lim[1])} mm</small>`;
+function dosPies(ruta, o, pie, lado, lim, vacio, nombre, antes = '') {
+  const c = p => entrada([...ruta, p], o[p], lim, vacio, `${nombre}${pie ? (p === 'izq' ? ', izquierdo' : ', derecho') : ''}`), dos = lado === 'bi' && pie;
+  return `<span class="alt${dos ? ' dos' : ''}">${antes}${dos ? `<span>Izq.</span>${c('izq')}<span>Der.</span>${c('der')}` : c(lado === 'der' && pie ? 'der' : 'izq')}${rango(lim)}</span>`;
+}
+const LADOS = [['bi', 'Ambos pies'], ['izq', 'Izquierdo'], ['der', 'Derecho']], enTexto = { bi: 'ambos pies', izq: 'izquierdo', der: 'derecho' };
+// tipo de pie (Ernesto, 28/12). El alto de arco es aparte y opcional: solo si el doctor quiere uno en especial, y manda sobre el tipo. Otro clic en el mismo lo suelta
+const curvaArco = h => `<svg viewBox="0 0 62 24" aria-hidden="true"><path d="M3 21C14 21 17 ${21 - h} 30 ${21 - h}S47 21 59 21" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>`;
+function tipoPie() {
+  const t = S.tipoPie, uno = pie => { const [f, g] = (t[pie] || '').split('_');
+    return `<div class="tres">${[['plano', 'Plano', 3], ['neutro', 'Neutro', 9], ['cavo', 'Cavo', 17]].map(([k, x, h]) => `<button type="button" ${a('tpie', pie, k)} class="${f === k ? 'si' : ''}" aria-pressed="${f === k}">${curvaArco(h)}${x}</button>`).join('')}</div>${g ? `<div class="op"><span class="et">Grado</span>${seg([['1', '1'], ['2', '2'], ['3', '3']], k => k === g, 'grado', pie)}</div>` : ''}`; };
+  return `${t.pie ? `<b>Pie izquierdo</b>${uno('izq')}<b>Pie derecho</b>${uno('der')}` : uno('izq')}<button type="button" class="lnk" ${a('pies')}>${t.pie ? 'Los dos pies son iguales' : 'Cada pie es distinto'}</button>`;
+}
+// ---- el par ----
+const enCopa = c => c.nivel ?? (c.enMM || c.pie || c.izq || c.der ? 'mm' : '');
+// grupos de la lista de materiales: EVA, impresión 3D y Otros (Class y Glam también en Otros: Ernesto, 28/12)
+function selMaterial(p, i) {
+  const deEVA = new Set(maq.materiales.map(m => m.id)), de3D = new Set(maq.resinas.map(m => m.id)), l = materialesDe(p), otros = l.filter(m => !deEVA.has(m.id) && !de3D.has(m.id));
+  const grupos = [['EVA', l.filter(m => deEVA.has(m.id))], ['Impresión 3D', l.filter(m => de3D.has(m.id))], ['Otros', [...otros.filter(m => MATERIALES_TALLER.some(x => x.id === m.id)), ...otros.filter(m => !MATERIALES_TALLER.some(x => x.id === m.id))]]];
+  return `<select class="mat" data-mat="${i}" aria-label="Material de ${esc(p.calzado)}">${grupos.filter(g => g[1].length).map(([g, ms]) => `<optgroup label="${g}">${ms.map(m => `<option value="${esc(m.id)}"${m.id === p.materialId ? ' selected' : ''}>${esc(m.nombre)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+}
+function panelPar() {
+  tab = Math.min(tab, S.pares.length - 1); const p = S.pares[tab], i = tab, c = enCopa(p.copa), masPar = p.mas || p.arco.izq || p.arco.der || p.alza.izq || p.alza.der;
+  const porPie = k => `<button type="button" class="lnk" ${a('porPie', i, k)}>${p[k].pie ? 'Igual en los dos pies' : 'Distinto en cada pie'}</button>`;
+  return `<div class="tabs">${S.pares.map((q, j) => `<button type="button" ${a('tab', j)} class="${j === tab ? 'si' : ''}" aria-pressed="${j === tab}">${esc(q.calzado)}</button>`).join('')}<button type="button" class="mas" ${a('lista')} aria-expanded="${lista}">+ Otro par</button></div>
+    ${lista ? `<div class="calz">${CALZADOS.filter(x => !S.pares.some(q => q.calzado === x)).map(x => `<button type="button" ${a('par', x)}>${esc(x)}</button>`).join('')}</div>` : ''}
+    <div class="ln"><span>Material</span>${selMaterial(p, i)}${esDeTaller(p) ? '<small class="nota">Lo hace taller a mano: no pasa por diseño.</small>' : ''}</div>
+    <div class="ln"><span>Plantilla</span>${seg([['completa', 'Completa'], ['tres_cuartos', '3/4']], k => p.largo === k, 'largo', i)}</div>
+    <div class="ln"><span>Copa</span>${seg([['', 'Sin indicar'], ...NIVELES_COPA.map(v => [v, v[0].toUpperCase() + v.slice(1)]), ['mm', 'En mm']], k => c === k, 'copa', i)}${c === 'mm' ? dosPies(['pares', i, 'copa'], p.copa, p.copa.pie, 'bi', LIMITES.copa, true, 'Copa') + porPie('copa') : ''}</div>
+    ${masPar ? `<div class="ln"><span>Alto de arco (vacío: según el tipo de pie)</span>${dosPies(['pares', i, 'arco'], p.arco, p.arco.pie, 'bi', LIMITES.arco, true, 'Alto de arco')}${porPie('arco')}</div>
+    <div class="ln"><span>Alza</span>${dosPies(['pares', i, 'alza'], p.alza, true, 'bi', LIMITES.alza, true, 'Alza')}</div>` : `<button type="button" class="lnk" ${a('masPar', i)}>+ Alto de arco o alza</button>`}
+    ${S.pares.length > 1 ? `<div class="opc"><button type="button" class="lnk" ${a('copiar', i)}>Usar esto mismo en todos los pares</button><button type="button" class="lnk roja" ${a('quitarPar', i)}>Quitar ${esc(p.calzado)}</button></div>` : ''}`;
+}
+// ---- los elementos ----
+const cualesDe = (s, pie) => s.cuales?.[s.cuales.dist && s.lado === 'bi' ? pie : 'izq'] ?? [];
+const textoAlt = (s, o) => (s.lado === 'bi' && s.pie ? `izq. ${n(o.izq)} · der. ${n(o.der)}` : n(o[casilla(s, s.lado)]));
+// el renglón cerrado: qué se pidió, en pocas palabras
+function resumen(id) {
+  const e = porId.get(id), t = S.sel[id], s = cfg(id), c = CON_CUALES.includes(id), dist = c && s.cuales.dist && s.lado === 'bi';
+  const alto = e.soloLado ? '' : textoAlt(s, s.alt) + ' mm';
+  return [c && (dist ? `izq. ${textoCuales(s.cuales.izq)} · der. ${textoCuales(s.cuales.der)}` : textoCuales(s.cuales.izq)), alto, dist ? '' : enTexto[s.lado], s.hueca == null ? '' : s.hueca ? 'hueca' : 'no hueca', RELLENOS[s.relleno], paresDe(t).length < S.pares.length && 'solo ' + nombresDe(t).join(', ')].filter(Boolean).join(' · ');
+}
+function detalle(id) {
+  const e = porId.get(id), t = S.sel[id], c = parVe().calzado, s = t.en[c], lim = limEl(id), que = e.descarga ? 'Hondo' : 'Altura';
+  // a quién le llega lo que se cambia acá
+  const van = S.pares.filter(p => vaEn(id, p)).map(p => p.calzado), otros = van.filter(x => x !== c && t.en[x]), copian = c === t.origen ? siguen(t).filter(x => van.includes(x)) : [];
+  const numeros = (pie, t) => `<div class="op"><span class="et">${t}</span><span class="seg cu" role="group"><button type="button" ${a('cual', id, pie, 0)} class="${s.cuales[pie].length ? '' : 'si'}" aria-pressed="${!s.cuales[pie].length}">Todos</button>${[1, 2, 3, 4, 5].map(k => `<button type="button" ${a('cual', id, pie, k)} class="${s.cuales[pie].includes(k) ? 'si' : ''}" aria-pressed="${s.cuales[pie].includes(k)}">${k}.º</button>`).join('')}</span></div>`;
+  return `<div class="det"><div class="op"><span class="et">Pie</span>${seg(LADOS, k => s.lado === k, 'lado', id)}</div>
+    ${CON_CUALES.includes(id) ? (s.cuales.dist && s.lado === 'bi' ? numeros('izq', 'Izq.') + numeros('der', 'Der.') : numeros('izq', 'Cuáles')) + `<span class="nota">También puede tocarlos en el dibujo.${s.lado === 'bi' ? ` <button type="button" class="lnk" ${a('cualDist', id)}>${s.cuales.dist ? 'Iguales en los dos pies' : 'Distintos en cada pie'}</button>` : ''}</span>` : ''}
+    ${e.soloLado ? '' : `<div class="op"><span class="et">${que}</span><div class="alts">${dosPies(['sel', id, 'en', c, 'alt'], s.alt, s.pie, s.lado, lim, false, `${que} de ${e.nombre}`)}</div></div>`}
+    ${!e.soloLado && s.lado === 'bi' ? `<div class="op"><span class="et">Medida</span>${seg([['igual', 'Igual'], ['pie', 'Distinta por pie']], k => (k === 'pie') === s.pie, 'dist', id)}</div>` : ''}
+    ${CON_RELLENO.includes(id) ? `<div class="op"><span class="et">Tipo</span>${seg([[true, 'Hueca'], [false, 'No hueca']], k => s.hueca === k, 'suelta', id, 'hueca')}${seg(Object.entries(RELLENOS), k => s.relleno === k, 'suelta', id, 'relleno')}</div>` : ''}
+    ${otros.length ? `<span class="nota">${copian.length ? `Lo que cambie aquí también cambia en ${esc(copian.join(', '))}.` : `Lo que cambie aquí vale solo para ${esc(c)}.`}</span>` : ''}
+    ${e.soloMaterial && S.pares.some(p => !vaEn(id, p)) ? `<span class="nota">Va solo en los de ${esc(nombreMat(e.soloMaterial))}: ${esc(S.pares.filter(p => vaEn(id, p)).map(p => p.calzado).join(', '))}.</span>` : ''}</div>`;
+}
+function renglon(id) {
+  const e = porId.get(id), s = aqui(id) ? S.sel[id] : null, ab = s && act === id, no = !vaEn(id, parVe()), de = S.pares.length > 1 ? ` solo de ${parVe().calzado}` : ''; if (!e || (!s && OCULTOS.includes(id)) || !cabe(id, parVe())) return '';
+  return `<div class="el ${s ? 'si' : ''} ${ab ? 'ab' : ''}"><button type="button" ${a('elegir', id)} data-h="${esc(id)}" ${s ? `aria-expanded="${!!ab}"` : ''}${no ? ' disabled' : ''}><i></i><span>${esc(e.nombre)}</span><small>${no ? 'solo con ' + esc(nombreMat(e.soloMaterial)) : s && !ab ? esc(resumen(id)) : ''}</small></button>${s ? `<button type="button" class="x" ${a('quitar', id)} data-h="${esc(id)}" title="Quitar${esc(de)}" aria-label="Quitar ${esc(e.nombre + de)}"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>` : ''}${ab ? detalle(id) : ''}</div>`;
+}
+function pintar() {
+  S.tipoPie ??= { pie: false, izq: '', der: '' };   // lo guardado antes del 28/12 no lo trae
+  tab = Math.min(tab, S.pares.length - 1);
+  for (const [id, s] of Object.entries(S.sel)) if (!paresDe(s).some(p => vaMaterial(id, p))) delete S.sel[id];   // ya no queda en ningún par
+  if (!aqui(act)) act = null;
+  const foco = document.activeElement?.dataset?.a;   // se repinta sin perder el lugar del teclado
+  $('tipoPie').innerHTML = tipoPie(); $('pares').innerHTML = panelPar();
+  $('elementos').innerHTML = ZONAS.map(([z, ids]) => [z, ids.map(renglon).join('')]).filter(([, h]) => h).map(([z, h]) => `<div class="zona">${esc(z)}</div>${h}`).join('');
+  $('queLleva').textContent = `¿Qué lleva la plantilla${S.pares.length > 1 ? ' de ' + parVe().calzado : ''}?`;
+  $('todos').hidden = Object.keys(S.sel).filter(aqui).length < 2; $('todos').textContent = todos ? 'Ver solo el que edito' : 'Ver todos juntos';
+  dibujar(); nombrar();
+  if (foco) [...document.querySelectorAll('[data-a]')].find(e => e.dataset.a === foco)?.focus({ preventScroll: true });
+}
+// ---- el dibujo de las dos plantillas (dibujoElementos.js) ----
+// nombre de cada elemento en el dibujo; uno propio que no esté acá se elige igual, solo que no se dibuja
+const DIBUJO = { barra_metatarsal: 'barra', barra_borde: 'barra', oliva: 'oliva', cuna_int_antepie: 'cia', cuna_ext_antepie: 'cea', [METATARSO.id]: 'dm', [DEDOS.id]: 'dd', [CUT_OUT.id]: 'cut', descarga_antepie: 'da', descarga_retropie: 'dr', descarga_completa: 'dc', descarga_1mtt: 'dm', descarga_5mtt: 'dm',
+  arco_lateral: 'al', [APOFISIS.id]: 'apo', [FASCITIS.id]: 'fas', cuna_int_retropie: 'cir', cuna_ext_retropie: 'cer', cuna_antisupinacion: 'cas', descarga_talon: 'dt' };
+const FIJOS = { descarga_1mtt: [1], descarga_5mtt: [5] };
+// la horma del calzado que se está mirando; las que no tienen una propia usan la común
+const HORMA_DE = { Crocs: 'crocs', Chimpunes: 'chimpunes' }, DIB = {};
+// la 3/4 se dibuja con su corte (Ernesto 29/12); su dibujo se prepara la primera vez que hace falta y mientras tanto se ve la completa
+let crear = null; const pedidas = new Set();
+const cualHorma = () => { const p = S.pares[tab], h0 = HORMA_DE[p?.calzado], h = DIB[h0] ? h0 : 'base_easycad', c = h + ' 3/4';
+  if (!es34(p)) return h;
+  if (!DIB[c] && crear && !pedidas.has(c)) { pedidas.add(c); crear(h, true).then(d => { DIB[c] = d; dibujar(); }).catch(e => console.error('dibujo de la 3/4', e)); }
+  return DIB[c] ? c : h; }, dib = () => DIB[cualHorma()];
+$('pies').innerHTML = [['izq', 'Izquierdo'], ['der', 'Derecho']].map(([p, t]) => `<figure><figcaption>${t}</figcaption><canvas data-pie="${p}" role="img"></canvas></figure>`).join('');
+const LIENZOS = Object.fromEntries([...document.querySelectorAll('canvas[data-pie]')].map(c => [c.dataset.pie, c]));
+// con muchos elementos se acumulaba (Ernesto, 28/12): se dibuja solo el que se edita, o el que se señala en la lista. "Ver todos juntos" los junta
+const seVe = id => todos || id === (act ?? prev);
+const delPie = pie => Object.keys(S.sel).filter(id => DIBUJO[id] && aqui(id) && seVe(id) && ['bi', pie].includes(cfg(id).lado)).map(id => {
+  const s = cfg(id), alto = parseFloat(String(s.alt[casilla(s, pie)] ?? '').replace(',', '.'));
+  return { real: id, id: DIBUJO[id], cuales: CON_CUALES.includes(id) ? cualesDe(s, pie) : FIJOS[id] ?? null, mm: porId.get(id).soloLado ? 0 : alto || 3 }; });
+function dibujar() {
+  const D = dib(); if (!D) return; $('pies').style.setProperty('--pr', D.PROPORCION);
+  for (const [pie, c] of Object.entries(LIENZOS)) {
+    const l = delPie(pie), foco = act ?? sobre, pv = prev && !aqui(prev) ? DIBUJO[prev] ?? null : null, clave = JSON.stringify([cualHorma(), l, foco, pv]);
+    if (c.dataset.clave === clave) continue; c.dataset.clave = clave;
+    D.pintarPie(c, pie, l, DIBUJO[foco] ?? null, pv, 'goma', CON_CUALES.includes(act));
+    c.setAttribute('aria-label', `Plantilla ${pie === 'izq' ? 'izquierda' : 'derecha'}: ${l.map(e => porId.get(e.real).nombre).join(', ') || 'sin elementos a la vista'}`);
+  }
+}
+function nombrar() { const id = sobre ?? act ?? (aqui(prev) ? prev : null); $('queEs').textContent = id ? porId.get(id)?.nombre ?? '' : todos || !Object.keys(S.sel).some(aqui) ? '' : 'Toque un elemento de la lista para verlo'; }
+// al pasar por la lista se ve dónde va; al pasar por el dibujo se dice qué es, y con un clic se abre
+const punto = ev => { const r = ev.target.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height]; };
+const enDibujo = ev => { const pie = ev.target.dataset?.pie, D = dib(); if (!pie || !D) return null; const l = delPie(pie), q = D.cual(pie, l, ...punto(ev)); return l.findLast(e => e.id === q)?.real ?? null; };
+// con metatarsos o dedos abiertos, en el dibujo se tocan los números
+const enNumero = ev => { const pie = ev.target.dataset?.pie, s = pie && dib() && CON_CUALES.includes(act) && cfg(act); if (!s || !['bi', pie].includes(s.lado)) return null; const k = dib().numeroEn(pie, DIBUJO[act], ...punto(ev)); return k && [act, s.cuales.dist && s.lado === 'bi' ? pie : 'izq', k]; };
+document.addEventListener('pointerover', ev => { const h = ev.target.closest?.('[data-h]')?.dataset.h ?? null; if (h !== prev) { prev = h; dibujar(); nombrar(); } });
+document.addEventListener('pointermove', ev => { const id = enDibujo(ev); if (ev.target.dataset?.pie) ev.target.style.cursor = id || enNumero(ev) ? 'pointer' : ''; if (id !== sobre) { sobre = id; nombrar(); dibujar(); } });
+$('pies').addEventListener('click', ev => {
+  const k = enNumero(ev); if (k) { HACER.cual(...k); pintar(); guardarBorrador(); return; }
+  const id = enDibujo(ev); if (id) { act = act === id ? null : id; pintar(); document.querySelector('.det')?.scrollIntoView({ block: 'nearest' }); }
+});
+// información general: las fechas y el sexo se eligen; un dato viejo escrito de otra forma se respeta tal como vino
+const aISO = v => { const m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(v.trim()); if (!m) return null; const t = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`, d = new Date(t + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === t ? t : null; };
+const deISO = v => v.split('-').reverse().join('/');
+// a la vista, lo que casi siempre se llena; lo demás se abre con "+ Más datos"
+const A_LA_VISTA = [PACIENTE, 'DNI', 'Calzado n.º', 'Médico'], ENTEROS = [PACIENTE, 'Médico'];   // ENTEROS: ocupan todo el ancho
+function pintarCampos() {
+  const campo = g => {
+    const tipo = GENERALES.find(x => x[0] === g)[1], v = S.g[g] ?? '', d = `data-g="${esc(g)}" autocomplete="off"${g === PACIENTE ? ' id="paciente"' : ''}`, iso = tipo === 'fecha' && v ? aISO(v) : null;
+    const eu = tallaEU(v), enLista = TALLAS.some(([t]) => t === eu);
+    const c = tipo === 'talla' ? `<select ${d}><option value=""></option>${v && !enLista ? `<option selected>${esc(v)}</option>` : ''}${TALLAS.map(([t, l]) => `<option value="${t}"${t === eu ? ' selected' : ''}>${t.replace('.', ',')} · ${l} mm</option>`).join('')}</select>`
+      : tipo === 'sexo' ? `<select ${d}><option value=""></option>${[...SEXOS, ...(v && !SEXOS.includes(v) ? [v] : [])].map(x => `<option${x === v ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select>`
+      : tipo === 'fecha' && (!v || iso) ? `<input type="date" ${d} max="9999-12-31" value="${iso ?? ''}">` : `<input ${d} maxlength="200" value="${esc(v)}">`;
+    return `<label class="campo${ENTEROS.includes(g) ? ' todo' : ''}">${tipo === 'talla' ? 'Talla (EU)' : esc(g)}${c}</label>`;
+  };
+  const texto = (k, t, max) => `<label class="campo todo">${t}<textarea data-t="${k}" maxlength="${max}">${esc(S[k])}</textarea></label>`;
+  $('generales').innerHTML = A_LA_VISTA.map(campo).join('') + texto('patologia', 'Patología', 600) +
+    (mas ? GENERALES.filter(([g]) => !A_LA_VISTA.includes(g)).map(([g]) => campo(g)).join('') + texto('motivo', 'Motivo de consulta', 600) + texto('nota', 'Nota para el diseñador', 1000) : '');
+  $('masDatos').textContent = mas ? 'Ver menos datos' : '+ Más datos y nota para el diseñador'; $('masDatos').setAttribute('aria-expanded', mas);
+}
+$('masDatos').onclick = () => { mas = !mas; pintarCampos(); };
+
+// ---- clics ----
+// saca un elemento de un par; si era el de origen, los que quedan siguen cada uno por su lado
+function soltar(s, c) { delete s.en[c]; s.propio = s.propio.filter(x => x !== c); if (s.origen === c) s.origen = null; }
+const PARTIDA = { arco: 20, copa: 14 };   // de dónde arrancan + y − si la casilla está vacía
+const limDe = r => (r[0] === 'sel' ? limEl(r[1]) : LIMITES[r[2]]);
+const HACER = {
+  todos() { todos = !todos; }, tab(i) { tab = i; lista = false; }, lista() { lista = !lista; },
+  tpie(pie, f) { const t = S.tipoPie, [antes, g] = (t[pie] || '').split('_'); t[pie] = antes === f ? '' : f === 'neutro' ? f : `${f}_${g || 1}`; },
+  grado(pie, g) { S.tipoPie[pie] = `${S.tipoPie[pie].split('_')[0]}_${g}`; },
+  pies() { const t = S.tipoPie; t.pie = !t.pie; t.der = t.pie ? t.izq : ''; },
+  // un par nuevo empieza como el último: se cambia solo lo distinto
+  par(c) { const u = S.pares.at(-1).calzado; S.pares.push({ ...copia(S.pares.at(-1)), calzado: c }); for (const s of Object.values(S.sel)) if (s.en[u]) { s.en[c] = copia(s.en[u]); if (s.propio.includes(u) || !s.origen) s.propio.push(c); } tab = S.pares.length - 1; lista = false; },
+  quitarPar(i) { const c = S.pares[i].calzado; S.pares.splice(i, 1); for (const s of Object.values(S.sel)) soltar(s, c); },
+  copiar(i) { S.pares = S.pares.map(p => ({ ...copia(S.pares[i]), calzado: p.calzado })); },
+  largo(i, k) { const p = S.pares[i]; p.largo = k; if (!materialesDe(p).some(m => m.id === p.materialId)) p.materialId = materialesDe(p)[0].id; },
+  // copa en palabras o en mm: elegir una quita la otra
+  copa(i, k) { S.pares[i].copa = { pie: false, izq: k === 'mm' ? n(PARTIDA.copa) : '', der: '', ...(k === 'mm' ? { enMM: true } : k ? { nivel: k } : {}) }; },
+  porPie(i, k) { const m = S.pares[i][k]; m.pie = !m.pie; if (m.pie) m.der = m.izq; }, masPar(i) { S.pares[i].mas = true; },
+  elegir(id) { if (aqui(id)) { act = act === id ? null : id; return; } act = id; const c = parVe().calzado, t = S.sel[id];
+    if (t) { t.en[c] = copia(t.en[t.origen] ?? Object.values(t.en)[0]); return; }   // ya va en otro par: se suma este, con lo mismo
+    const v = n(porId.get(id).altura), s = porId.get(id).soloLado ? soloPie(id, { lado: 'bi' }) : { lado: 'bi', pie: false, alt: { izq: v, der: v } };
+    S.sel[id] = { origen: c, propio: [], en: Object.fromEntries(S.pares.map(p => [p.calzado, copia(s)])) }; },
+  quitar(id) { const s = S.sel[id]; soltar(s, parVe().calzado); if (!paresDe(s).some(p => vaEn(id, p))) delete S.sel[id]; if (act === id) act = null; },
+  // al pasar a un solo pie con medida distinta queda la de ese pie
+  lado(id, k) { const s = cfg(id); if (CON_CUALES.includes(id) && s.cuales.dist && k !== 'bi') s.cuales = { dist: false, izq: s.cuales[k], der: [] }; s.lado = k; cambio(id); },
+  dist(id, k) { const s = cfg(id); if (s.pie === (k === 'pie')) return; s.pie = k === 'pie'; if (s.pie) s.alt.der = s.alt.izq; cambio(id); },
+  suelta(id, k, v) { const s = cfg(id); s[k] = s[k] === v ? null : v; cambio(id); },   // otro clic en lo mismo lo suelta
+  cual(id, pie, k) { const c = cfg(id).cuales; c[pie] = !k ? [] : c[pie].includes(k) ? c[pie].filter(x => x !== k) : [...c[pie], k].sort(); if (c[pie].length === 5) c[pie] = []; cambio(id); },
+  cualDist(id) { const c = cfg(id).cuales; c.dist = !c.dist; c.der = c.dist ? [...c.izq] : []; cambio(id); },
+  suma(ruta, d) { HACER.sumar(ruta, d); if (ruta[0] === 'sel') cambio(ruta[1]); },
+  sumar(ruta, d) { const r = [...ruta], k = r.pop(), o = r.reduce((q, x) => q[x], S), lim = limDe(ruta), v = parseFloat(String(o[k] ?? '').replace(',', '.')), opcional = ruta[0] === 'pares';
+    if (!Number.isFinite(v)) { if (d > 0 || !opcional) o[k] = n(PARTIDA[ruta[2]] ?? lim[0]); return; }
+    const x = Math.round((v + d) * 2) / 2; o[k] = opcional && x < lim[0] ? '' : n(Math.min(Math.max(x, lim[0]), lim[1])); },
+};
 document.addEventListener('click', ev => {
-  const d = ev.target.closest('[data-el],[data-lado],[data-en],[data-par],[data-mat],[data-quitar]')?.dataset; if (!d) return;
-  if (d.el) { if (S.sel.has(d.el)) S.sel.delete(d.el); else S.sel.set(d.el, { altura: porId.get(d.el).altura, lado: 'bi', pares: null }); }
-  if (d.lado) { const [id, k] = d.lado.split('|'); S.sel.get(id).lado = k; }
-  if (d.en) { const [id, c] = d.en.split('|'), s = S.sel.get(id);
-    if (c === '*') s.pares = null; else { const l = new Set(s.pares ?? []); l.has(c) ? l.delete(c) : l.add(c); s.pares = l.size && l.size < S.pares.length ? [...l] : null; } }
-  if (d.par) S.pares.push({ calzado: d.par, materialId: S.pares.at(-1)?.materialId ?? MATERIALES[0].id });
-  if (d.mat) { const [i, m] = d.mat.split('|'); S.pares[+i].materialId = m; }
-  if (d.quitar) { const c = S.pares[+d.quitar].calzado; S.pares.splice(+d.quitar, 1); for (const s of S.sel.values()) if (s.pares) { s.pares = s.pares.filter(x => x !== c); if (!s.pares.length || s.pares.length >= S.pares.length) s.pares = null; } }
-  pintar(); if (d.el && S.sel.has(d.el)) document.querySelector(`[data-altura="${CSS.escape(d.el)}"]`)?.focus();
+  const b = ev.target.closest('[data-a]'); if (!b || b.disabled) return;
+  const [f, ...x] = JSON.parse(b.dataset.a); HACER[f](...x); prev = null; pintar(); guardarBorrador();
 });
+document.addEventListener('change', ev => { const i = ev.target.dataset.mat; if (i != null) { S.pares[+i].materialId = ev.target.value; pintar(); guardarBorrador(); } });
 document.addEventListener('input', ev => {
-  const id = ev.target.dataset?.altura; if (!id) return;
-  const a = altura(ev.target.value); ev.target.classList.toggle('mal', a == null); if (a != null) S.sel.get(id).altura = a;
+  const t = ev.target, { n: ruta, g, t: texto } = t.dataset;
+  if (ruta) {
+    const r = JSON.parse(ruta), k = r.pop(); r.reduce((o, x) => o[x], S)[k] = t.value;
+    if (r[0] === 'sel') cambio(r[1]);
+    if (r[2] === 'arco' || r[2] === 'alza') S.pares[r[1]].mas = true;   // al borrar lo escrito no se pliega
+    t.classList.toggle('mal', malo(t.value, t.dataset.lim.split(',').map(Number), !!t.dataset.vacio));
+  } else if (g) S.g[g] = t.type === 'date' ? (t.value ? deISO(t.value) : '') : t.value;
+  else if (texto) S[texto] = t.value; else return;
+  guardarBorrador();
 });
+// La primera medida que está mal, aunque su par o su elemento no estén a la vista: dónde está y qué decir
+function primerError() {
+  const uno = (ruta, v, lim, vacio, nombre, donde) => (malo(v, lim, vacio) ? { ruta, ...donde, texto: `Corrija ${nombre}: ${String(v ?? '').trim() ? `"${v}" no vale` : 'está vacía'}; va de ${n(lim[0])} a ${n(lim[1])} mm.` } : null);
+  for (const [i, p] of S.pares.entries()) for (const [k, t] of [['copa', 'la copa'], ['arco', 'el alto de arco'], ['alza', 'el alza']]) {
+    const m = p[k], pies = k === 'alza' || m.pie ? ['izq', 'der'] : ['izq'];
+    for (const q of pies) { const e = uno(['pares', i, k, q], m[q], LIMITES[k], true, `${t} de ${p.calzado}`, { tab: i }); if (e) return e; }
+    if (k !== 'alza' && m.pie && !m.izq.trim() !== !m.der.trim()) return { tab: i, ruta: ['pares', i, k, m.izq.trim() ? 'der' : 'izq'], texto: `Par ${p.calzado}: ${t} es distinto por pie y falta uno de los dos.` };
+  }
+  for (const [id, t] of Object.entries(S.sel)) if (!porId.get(id).soloLado) for (const p of paresDe(t).filter(p => vaEn(id, p))) { const c = p.calzado, s = t.en[c];
+    for (const q of s.lado === 'bi' ? (s.pie ? ['izq', 'der'] : ['izq']) : [casilla(s, s.lado)]) { const e = uno(['sel', id, 'en', c, 'alt', q], s.alt[q], limEl(id), false, `la medida de ${porId.get(id).nombre}${S.pares.length > 1 ? ' en ' + c : ''}`, { act: id, tab: S.pares.indexOf(p) }); if (e) return e; } }
+  return null;
+}
 
+// ---- PDF ----
 function datos() {
-  const generales = [...document.querySelectorAll('[data-g]')].map(i => [i.dataset.g, i.value.trim()]).filter(([, v]) => v);
+  const pies = (o, pie, lim) => { const v = [mm(o.izq, lim), mm(pie ? o.der : o.izq, lim)]; return v.every(x => x) ? v : null; };
+  const g = k => (S.g[k] ?? '').trim(), tp = [S.tipoPie.izq, S.tipoPie.pie ? S.tipoPie.der : S.tipoPie.izq];
   return {
-    tipo: 'indicacion-limablue', version: 1, creado: new Date().toISOString(), paciente: $('paciente').value.trim(), generales,
-    patologia: $('patologia').value.trim(), motivo: $('motivo').value.trim(), nota: $('nota').value.trim(),
-    pares: S.pares.map(p => ({ calzado: p.calzado, materialId: p.materialId, material: MATERIALES.find(m => m.id === p.materialId)?.nombre ?? '',
-      elementos: [...S.sel].filter(([, s]) => !s.pares || s.pares.includes(p.calzado)).map(([id, s]) => ({ id, nombre: porId.get(id).nombre, altura: s.altura, lado: s.lado })) })),
+    tipo: 'indicacion-limablue', version: 2, creado: new Date().toISOString(), paciente: g(PACIENTE), generales: GENERALES.map(([k]) => [k, g(k)]).filter(([, v]) => v),
+    patologia: S.patologia.trim(), motivo: S.motivo.trim(), nota: S.nota.trim(),
+    pares: S.pares.map(p => { const alza = [mm(p.alza.izq, LIMITES.alza) ?? 0, mm(p.alza.der, LIMITES.alza) ?? 0];
+      return { calzado: p.calzado, materialId: p.materialId, material: materialesDe(p).find(m => m.id === p.materialId)?.nombre ?? '',
+        plantilla: { largo: p.largo, tipoPie: tp[0] && tp[1] ? tp : null, arco: pies(p.arco, p.arco.pie, LIMITES.arco), copa: pies(p.copa, p.copa.pie, LIMITES.copa), copaNivel: p.copa.nivel ?? null, alza: alza[0] || alza[1] ? alza : null },
+        elementos: ZONAS.flatMap(z => z[1]).filter(id => S.sel[id]?.en[p.calzado] && vaEn(id, p)).map(id => { const s = S.sel[id].en[p.calzado], alto = pie => mm(s.alt[casilla(s, pie)], limEl(id));
+          const izq = s.lado === 'der' ? 0 : alto('izq'), der = s.lado === 'izq' ? 0 : alto('der'); return { id, nombre: porId.get(id).nombre, altura: Math.max(izq, der), lado: s.lado, izq, der, ...(porId.get(id).soloLado ? { sinMedida: true } : {}), ...(CON_CUALES.includes(id) ? { cuales: { izq: s.lado === 'der' ? [] : cualesDe(s, 'izq'), der: s.lado === 'izq' ? [] : cualesDe(s, 'der') } } : {}), ...(CON_RELLENO.includes(id) ? { hueca: s.hueca ?? null, relleno: s.relleno ?? null } : {}) }; }) }; }),
   };
 }
 const aviso = (t, bien) => { $('mensaje').textContent = t; $('mensaje').className = 'mensaje ' + (bien ? 'bien' : 'mal'); };
 function armar() {
-  if (!$('paciente').value.trim()) { aviso('Falta el apellido y nombre del paciente.'); $('paciente').focus(); return null; }
-  const malas = [...document.querySelectorAll('input.alt.mal')];
-  if (malas.length) { aviso('Hay alturas fuera de rango (de 0,5 a 15 mm): corríjalas antes de generar el PDF.'); malas[0].focus(); return null; }
-  if (!S.sel.size) { aviso('No hay elementos elegidos. Si la plantilla no lleva elementos, igual se puede generar: elija al menos el par.'); }
+  if (!(S.g[PACIENTE] ?? '').trim()) { aviso('Falta el apellido y nombre del paciente.'); $('paciente').focus(); return null; }
+  const mal = primerError();
+  if (mal) { ({ tab = tab, act = act } = mal); lista = false; pintar(); aviso(mal.texto); const i = mal.ruta && document.querySelector(`[data-n="${CSS.escape(JSON.stringify(mal.ruta))}"]`); i?.focus(); i?.scrollIntoView({ block: 'nearest' }); return null; }
+  if (S.tipoPie.pie && !S.tipoPie.izq !== !S.tipoPie.der) { aviso(`El tipo de pie es distinto por pie y falta el ${S.tipoPie.izq ? 'derecho' : 'izquierdo'}.`); return null; }
   const d = datos(); return { d, pdf: new Blob([pdfIndicacion(d)], { type: 'application/pdf' }) };
 }
 const nombreArchivo = d => `${d.paciente.replace(/[^\p{L}\p{N} _.-]/gu, '').replace(/\s+/g, ' ').trim()} indicación.pdf`;
@@ -158,18 +408,105 @@ $('generar').onclick = () => {
   const r = armar(); if (!r) return;
   const a = document.createElement('a'); a.href = URL.createObjectURL(r.pdf); a.download = nombreArchivo(r.d); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   const ne = r.d.pares.reduce((s, p) => s + p.elementos.length, 0);
-  aviso(`PDF generado: ${nombreArchivo(r.d)} (${r.d.pares.length} ${r.d.pares.length === 1 ? 'par' : 'pares'}, ${ne} ${ne === 1 ? 'elemento' : 'elementos'}). Póngalo en la carpeta del paciente o ábralo en el programa.`, true);
+  guardarBorrador(true);
+  aviso(`PDF generado: ${nombreArchivo(r.d)} (${r.d.pares.length} ${r.d.pares.length === 1 ? 'par' : 'pares'}, ${ne ? `${ne} ${ne === 1 ? 'elemento' : 'elementos'}` : 'sin elementos'}). Póngalo en la carpeta del paciente o ábralo en el programa.`, true);
 };
-$('ver').onclick = () => { const r = armar(); if (r) window.open(URL.createObjectURL(r.pdf), '_blank'); };
-$('limpiar').onclick = () => { if (S.sel.size && !confirm('¿Empezar una indicación nueva? Se borra lo que está en pantalla.')) return; reiniciar(); };
-function reiniciar() { S = nuevo(); for (const i of document.querySelectorAll('input, textarea')) i.value = ''; aviso(''); pintar(); }
-reiniciar();
-// abierta desde el diseño: trae el nombre del paciente (se usa una sola vez y solo si es de hace menos de un minuto)
-try {
-  const v = JSON.parse(localStorage.getItem('plantillas.indicacionPaciente') || 'null'); localStorage.removeItem('plantillas.indicacionPaciente');
-  if (v?.paciente && Date.now() - v.cuando < 60000) $('paciente').value = String(v.paciente).slice(0, 200);
-} catch { /* sin almacenamiento */ }
-window.indicacion = { datos };   // para revisar desde la consola
+$('ver').onclick = () => { const r = armar(); if (r) { aviso(''); window.open(URL.createObjectURL(r.pdf), '_blank'); } };
+
+// ---- abrir un PDF ya hecho ----
+const cualesPDF = x => { const c = x.cuales ?? { izq: [], der: [] }; return x.lado === 'der' ? { dist: false, izq: c.der, der: [] } : { dist: x.lado === 'bi' && String(c.izq) !== String(c.der), izq: c.izq, der: c.der }; };
+function desdePDF(d) {
+  const e = nuevo(); e.g = Object.fromEntries(d.generales); if (d.paciente) e.g[PACIENTE] = d.paciente;
+  if (!e.g[REGISTRO] && !isNaN(new Date(d.creado || NaN))) e.g[REGISTRO] = fecha(new Date(d.creado));   // sin fecha: la del día en que se hizo
+  for (const k of ['patologia', 'motivo', 'nota']) e[k] = d[k];
+  const t = v => (v ? n(v) : ''), dos = v => ({ pie: !!v && v[0] !== v[1], izq: t(v?.[0]), der: t(v?.[1]) });
+  if (d.pares.length) e.pares = d.pares.map((p, i) => { const q = p.plantilla, r = { ...parNuevo(p.calzado || `Par ${i + 1}`), largo: q?.largo ?? 'completa', arco: dos(q?.arco), copa: { ...dos(q?.copa), ...(q?.copaNivel ? { nivel: q.copaNivel } : {}) }, alza: { izq: t(q?.alza?.[0]), der: t(q?.alza?.[1]) } };
+    if (p.materialId) { r.materialId = p.materialId; if (!materialesDe(r).some(m => m.id === p.materialId)) r.otroMaterial = { id: p.materialId, nombre: p.material || p.materialId }; }
+    return r; });
+  const tp = d.pares.find(p => p.plantilla?.tipoPie)?.plantilla.tipoPie; e.tipoPie = { pie: !!tp && tp[0] !== tp[1], izq: tp?.[0] ?? '', der: tp && tp[0] !== tp[1] ? tp[1] : '' };
+  const ids = [...new Set(d.pares.flatMap(p => p.elementos.map(x => x.id)))];
+  for (const id of ids) {
+    const en = d.pares.map((p, i) => [e.pares[i].calzado, p.elementos.find(x => x.id === id)]).filter(([, x]) => x);
+    const una = x => ({ lado: x.izq && x.der ? 'bi' : x.izq ? 'izq' : 'der', pie: !!(x.izq && x.der && x.izq !== x.der), alt: { izq: t(x.izq || x.der), der: t(x.der || x.izq) }, hueca: x.hueca, relleno: x.relleno, ...(CON_CUALES.includes(id) ? { cuales: cualesPDF(x) } : {}) });
+    const cs = en.map(([c, x]) => [c, una(x)]), igual = JSON.stringify(cs[0][1]);
+    // los pares iguales al primero lo siguen; los distintos quedan por su lado
+    e.sel[id] = { nombre: en[0][1].nombre, origen: cs[0][0], propio: cs.filter(([, x]) => JSON.stringify(x) !== igual).map(([c]) => c), en: Object.fromEntries(cs) };
+  }
+  return e;
+}
+async function abrirPDF(f) {
+  let d; try { d = leerIndicacion(await f.arrayBuffer()); } catch (e) { aviso(`${f.name}: ${e.message}.`); return; }
+  if (!d) { aviso(`${f.name} no es una indicación hecha con esta página, o se volvió a guardar con otro programa y perdió los datos.`); return; }
+  poner(desdePDF(d));
+  const fuera = [...new Set(d.pares.flatMap((p, i) => p.elementos.filter(e => !cabe(e.id, S.pares[i])).map(e => e.nombre)))];
+  aviso(`Abierta ${f.name}. Corrija lo que haga falta y genere el PDF de nuevo.${fuera.length ? ` En la 3/4 ya no van: ${fuera.join(', ')}.` : ''}`, !fuera.length);
+}
+$('abrir').onclick = () => $('archivo').click();
+$('archivo').onchange = ev => { const f = ev.target.files[0]; ev.target.value = ''; if (f) abrirPDF(f); };
+document.addEventListener('dragover', ev => { if (ev.dataTransfer?.types.includes('Files')) { ev.preventDefault(); document.body.classList.add('soltar'); } });
+document.addEventListener('dragleave', ev => { if (!ev.relatedTarget) document.body.classList.remove('soltar'); });
+document.addEventListener('drop', ev => { ev.preventDefault(); document.body.classList.remove('soltar'); const f = ev.dataTransfer?.files[0]; if (f) abrirPDF(f); });
+
+// ---- lo que se llena no se pierde ----
+// Cada pestaña guarda la suya en este navegador. Al recargar vuelve sola; si la pestaña se cerró, queda en "Sin
+// terminar". Al generar el PDF deja de estar pendiente. Máximo 10 y 30 días.
+const CLAVE = 'plantillas.indicacionBorradores', PESTANA = 'plantillas.indicacionPestana';
+const leerB = () => { try { const v = JSON.parse(localStorage.getItem(CLAVE)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+const escribirB = b => { const l = Object.entries(b).filter(([, x]) => Date.now() - x.cuando < 30 * 864e5).sort((p, q) => q[1].cuando - p[1].cuando).slice(0, 10); try { localStorage.setItem(CLAVE, JSON.stringify(Object.fromEntries(l))); return true; } catch { return false; } };
+let idB;
+const ponerId = id => { idB = id; try { sessionStorage.setItem(PESTANA, id); } catch { /* sin almacenamiento */ } };
+const vacia = () => !Object.entries(S.g).some(([k, v]) => k !== REGISTRO && v?.trim()) && !S.patologia && !S.motivo && !S.nota && !Object.keys(S.sel).length && S.pares.length === 1;
+let avisado = false;
+function guardarBorrador(hecho = false) {
+  const b = leerB(); if (vacia()) delete b[idB]; else b[idB] = { cuando: Date.now(), hecho, S };
+  if (!escribirB(b) && !avisado) { avisado = true; aviso('Este navegador no deja guardar: si cierra la página se pierde lo llenado.'); }
+  pintarPendientes();
+}
+function pintarPendientes() {
+  const l = Object.entries(leerB()).filter(([id, x]) => id !== idB && !x.hecho && x.S?.pares);
+  $('pendientes').innerHTML = l.length ? 'Sin terminar: ' + l.map(([id, x]) => { const q = x.S.g?.[PACIENTE]?.trim() || 'sin nombre', c = new Date(x.cuando).toLocaleString('es-PE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return `<span><button data-seguir="${esc(id)}">${esc(q)} · ${esc(c)}</button><button data-olvidar="${esc(id)}" title="Quitar de la lista" aria-label="Quitar la de ${esc(q)}">×</button></span>`; }).join('') : '';
+}
+$('pendientes').onclick = ev => {
+  const { seguir, olvidar } = ev.target.closest('button')?.dataset ?? {}, b = leerB();
+  if (olvidar) { if (!confirm('¿Quitar esta indicación sin terminar? No se puede recuperar.')) return; delete b[olvidar]; escribirB(b); pintarPendientes(); }
+  if (seguir && b[seguir]) { ponerId(seguir); cargar(b[seguir].S); aviso(''); }
+};
+function cargar(e) {
+  S = e; S.g[REGISTRO] ||= fecha(new Date()); aPares(S); for (const id of SOLO_LADO) if (S.sel[id]) for (const [c, x] of Object.entries(S.sel[id].en)) S.sel[id].en[c] = soloPie(id, x);
+  for (const [id, s] of Object.entries(S.sel)) if (!porId.has(id)) { porId.set(id, { id, nombre: s.nombre || id, altura: 3 }); aOtros(id); }
+  // los datos que están plegados se abren si traen algo
+  tab = 0; act = null; lista = false; todos = false; mas = GENERALES.some(([g]) => !A_LA_VISTA.includes(g) && g !== REGISTRO && S.g[g]?.trim()) || !!(S.motivo || S.nota);
+  pintarCampos(); pintar(); pintarPendientes();
+}
+// otra indicación en esta pestaña: la que estaba queda en "Sin terminar" si no se generó su PDF
+function poner(e) { ponerId(Date.now().toString(36) + Math.random().toString(36).slice(2, 7)); cargar(e); guardarBorrador(); }
+$('limpiar').onclick = () => { poner(nuevo()); aviso(''); $('paciente').focus(); };
+
+{
+  // abierta desde el diseño: trae el nombre del paciente (se usa una sola vez y solo si es de hace menos de un minuto)
+  let nombre = '', id = null;
+  try {
+    const v = JSON.parse(localStorage.getItem('plantillas.indicacionPaciente') || 'null'); localStorage.removeItem('plantillas.indicacionPaciente');
+    if (v?.paciente && Date.now() - v.cuando < 60000) nombre = String(v.paciente).slice(0, 200).trim();
+  } catch { /* sin almacenamiento */ }
+  try { id = sessionStorage.getItem(PESTANA); } catch { /* sin almacenamiento */ }
+  const b = leerB(), mio = nombre && Object.entries(b).find(([, x]) => !x.hecho && x.S?.g?.[PACIENTE]?.trim().toLowerCase() === nombre.toLowerCase());
+  if (mio) { ponerId(mio[0]); cargar(mio[1].S); aviso(`Se recuperó la indicación sin terminar de ${nombre}.`, true); }
+  else if (!nombre && id && b[id]?.S?.pares) { ponerId(id); cargar(b[id].S); }
+  else { const e = nuevo(); if (nombre) e.g[PACIENTE] = nombre; poner(e); }
+}
+// una hoja vacía que quedó abierta de otro día toma la fecha de hoy al volver a ella
+window.addEventListener('focus', () => { const h = fecha(new Date()); if (vacia() && S.g[REGISTRO] === S.regAuto && S.regAuto !== h) { S.g[REGISTRO] = S.regAuto = h; pintarCampos(); } });
+
+// ---- las dos plantillas dibujadas ----
+// Se prepara después de abrir la ficha: si el dibujo falla o tarda, la ficha se llena igual.
+  import('./dibujoElementos.js').then(async ({ crearDibujo }) => {
+    crear = crearDibujo;
+    DIB.base_easycad = await crearDibujo('base_easycad'); dibujar(); nombrar();
+    for (const h of Object.values(HORMA_DE)) { await new Promise(r => setTimeout(r, 60)); DIB[h] = await crearDibujo(h); dibujar(); }
+  }).catch(e => { console.error('dibujo de las plantillas', e); if (!DIB.base_easycad) document.body.classList.add('sin-dibujo'); });
+window.indicacion = { datos, desdePDF };   // para revisar desde la consola
 </script>
 </body>
 </html>

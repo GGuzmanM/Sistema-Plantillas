@@ -86,6 +86,7 @@ export function crearVisor(canvas) {
   // orto = sin perspectiva (como Bambu en las vistas de los lados): el tamaño de lo que se ve no depende de la distancia
   const cam = { giro: VISTAS['3d'].giro, elev: VISTAS['3d'].elev, dist: 600, obj: [0, 120, 5], orto: true };
   let mallas = [], pedido = false, caja = null, ultimo = null;
+  let tamFijo = null;   // [ancho, alto] en píxeles mientras se saca una imagen aparte (función imagen)
   const alDibujar = [], alClic = [];
   // agarrar(px, py) → { mover(px, py), soltar(movio) } o null; lo pone la pantalla
   let agarrar = null;
@@ -148,7 +149,7 @@ export function crearVisor(canvas) {
 
   function dibujar() {
     pedido = false;
-    const dpr = window.devicePixelRatio || 1, w = Math.max(1, Math.round(canvas.clientWidth * dpr)), h = Math.max(1, Math.round(canvas.clientHeight * dpr));
+    const dpr = window.devicePixelRatio || 1, w = tamFijo?.[0] ?? Math.max(1, Math.round(canvas.clientWidth * dpr)), h = tamFijo?.[1] ?? Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -173,8 +174,8 @@ export function crearVisor(canvas) {
     }
     gl.disable(gl.BLEND); gl.depthMask(true);
     gl.bindVertexArray(null);
-    ultimo = { vista, proy, ojo, w: canvas.clientWidth, h: canvas.clientHeight };
-    for (const f of alDibujar) f();
+    ultimo = { vista, proy, ojo, w: tamFijo?.[0] ?? canvas.clientWidth, h: tamFijo?.[1] ?? canvas.clientHeight };
+    if (!tamFijo) for (const f of alDibujar) f();
   }
 
   // Punto 3D a píxeles de la pantalla (relativos al lienzo). `visible` = está delante de la cámara.
@@ -208,6 +209,31 @@ export function crearVisor(canvas) {
     const url = canvas.toDataURL('image/png');
     Object.assign(cam, antes); caja = cajaAntes; pedir();
     return url;
+  }
+
+  // Imagen de otras mallas en alta resolución, recortada a lo que se ve (ficha del médico, 28/12/2026). No cambia lo que
+  // está en pantalla. Devuelve { src, prop: ancho / alto, donde(p) → { x, y } de 0 a 1 dentro del recorte }.
+  function imagen(lista, { giro, elev, caja: c, lado = 1900 }) {
+    const antes = { ...cam, obj: [...cam.obj] }, corteAntes = corte, mias = mallas;
+    try {
+      mallas = []; poner(lista); corte = 1e9; cam.orto = true; cam.giro = giro; cam.elev = elev;
+      cam.obj = [0, 1, 2].map(i => (c[i] + c[i + 3]) / 2);
+      const { arriba, der } = ejes(); let mx = 1, my = 1;
+      for (let k = 0; k < 8; k++) { const v = [0, 1, 2].map(i => c[k >> i & 1 ? i + 3 : i] - cam.obj[i]), en = e => Math.abs(v[0] * e[0] + v[1] * e[1] + v[2] * e[2]); mx = Math.max(mx, en(der)); my = Math.max(my, en(arriba)); }
+      mx = mx * 1.03 + 1; my = my * 1.03 + 1; const px = lado / Math.max(mx, my);
+      tamFijo = [Math.max(8, Math.round(mx * px)), Math.max(8, Math.round(my * px))]; cam.dist = my / Math.tan(fov / 2);
+      dibujar();
+      const [w, h] = tamFijo, l = document.createElement('canvas'); l.width = w; l.height = h; const x = l.getContext('2d', { willReadFrequently: true }); x.drawImage(canvas, 0, 0);
+      const D = x.getImageData(0, 0, w, h).data; let x0 = w, x1 = -1, y0 = h, y1 = -1;
+      for (let j = 0, q = 3; j < h; j++) for (let i = 0; i < w; i++, q += 4) if (D[q] > 8) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; }
+      if (x1 < 0) throw new Error('la vista salió vacía');
+      const W = x1 - x0 + 1, H = y1 - y0 + 1, r = document.createElement('canvas'); r.width = W; r.height = H; r.getContext('2d').drawImage(l, x0, y0, W, H, 0, 0, W, H);
+      const u = ultimo;
+      return { src: r.toDataURL('image/png'), prop: W / H, donde: p => { const a = ultimo; ultimo = u; const s = proyectar(p); ultimo = a; return { x: (s.x - x0) / W, y: (s.y - y0) / H }; } };
+    } finally {
+      tamFijo = null; const deLaImagen = mallas; mallas = mias; for (const m of deLaImagen) { if (mias.includes(m)) continue; gl.deleteVertexArray(m.vao); m.bufs.forEach(b => gl.deleteBuffer(b)); }
+      corte = corteAntes; Object.assign(cam, antes); dibujar();
+    }
   }
 
   // Ratón: izquierdo mueve, derecho gira (Mayús invierte), rueda acerca. El clic izquierdo sigue siendo el de las
@@ -256,7 +282,7 @@ export function crearVisor(canvas) {
   canvas.addEventListener('wheel', e => { e.preventDefault(); cam.dist *= Math.exp(e.deltaY * 0.0012); pedir(); }, { passive: false });
   new ResizeObserver(pedir).observe(canvas);
 
-  return { poner, encuadrar, vista, girarA, pedir, proyectar, rayo, captura, ejes,
+  return { poner, encuadrar, vista, girarA, pedir, proyectar, rayo, captura, imagen, ejes,
            cortar: z => { corte = z ?? 1e9; pedir(); },
            camara: () => ({ giro: cam.giro, elev: cam.elev, orto: cam.orto }),
            orbitar: (dx, dy) => { cam.giro -= dx * 0.4; cam.elev = Math.max(-90, Math.min(90, cam.elev + dy * 0.4)); pedir(); },

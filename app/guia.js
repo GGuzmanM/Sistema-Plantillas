@@ -299,8 +299,8 @@ const PASOS = [
     listo: () => !!S.calzado, resumen: () => `${S.calzado}, volumen ${S.tipo.toLowerCase()}` },
   { titulo: '¿Cómo es el arco?', sub: 'Empieza por el tipo de pie y afina si hace falta.', vista: 'lado',
     html: () => `<div class="ops">${Object.keys(ARCOS).map(a => op('tipoArco', a, ARCOS[a] + ' mm de alto')).join('')}</div>
-      <h3>Afinar</h3>${barra('arco', 'Alto')}${barra('apice', 'Mover ápice hacia los dedos')}${barra('arcoMed', 'Corrección del arco medial')}${barra('largoArco', 'Largo del arco', '%')}
-      ${porque('El arco es una loma pareja: sube y baja suave. Su cima solo se corre con <b>Mover ápice</b>, que corre la loma entera; <b>Largo del arco</b> la estira o la acorta. El arco queda siempre al menos 6 mm sobre la copa: si lo bajas más, sube solo y te avisa.')}`,
+      <h3>Afinar</h3>${barra('arco', 'Alto')}${barra('apice', 'Mover sali (hacia los dedos)')}${barra('arcoMed', 'Subir o bajar el arco')}${barra('largoArco', 'Largo del arco', '%')}
+      ${porque('El arco es una loma pareja: sube y baja suave. Su parte más alta solo se corre con <b>Mover sali</b>, que corre la loma entera; <b>Largo del arco</b> la estira o la acorta. El arco queda siempre al menos 6 mm sobre la copa: si lo bajas más, sube solo y te avisa.')}`,
     listo: () => !!S.tipoArco, resumen: () => `${S.tipoArco}, ${n1(S.arcoI)}${S.arcoD !== S.arcoI ? ' / ' + n1(S.arcoD) : ''} mm` },
   { titulo: '¿Qué hay que corregir?', sub: 'Marca todo lo que pidió el doctor. Después ajusta la altura de cada uno.', vista: '3d',
     html: () => `${GRUPOS.map(g => `<div class="grupo"><span>${esc(g)}</span><div class="ops elems">${catalogo.filter(x => x.categoria === g).map(x => `<button class="op elemOp" data-elem="${x.id}" title="${esc(nomEl(x.id))}">${siluetaDe(x.id) ? `<i class="sil" style="--im:url('${siluetaDe(x.id)}')"></i>` : ''}<b>${esc(nomEl(x.id))}</b></button>`).join('')}</div></div>`).join('')}
@@ -348,7 +348,7 @@ function revisar() {
     const a = typeof e.arco === 'object' ? e.arco[L] : e.arco;
     fila(4, 'Arco ' + n, n1(S['arco' + L]) + ' mm', n1(a) + ' mm', Math.abs(S['arco' + L] - a) <= TOL.arco);
   }
-  if (e.apice != null) fila(4, 'Ápice', n1(S.apiceI) + ' mm', n1(e.apice) + ' mm', Math.abs(S.apiceI - e.apice) <= TOL.apice && Math.abs(S.apiceD - e.apice) <= TOL.apice);
+  if (e.apice != null) fila(4, 'Mover sali', n1(S.apiceI) + ' mm', n1(e.apice) + ' mm', Math.abs(S.apiceI - e.apice) <= TOL.apice && Math.abs(S.apiceD - e.apice) <= TOL.apice);
   const pedidos = e.elementos ?? {};
   for (const [id, h] of Object.entries(pedidos)) for (const [L, n] of [['I', 'izq.'], ['D', 'der.']]) {
     const t = S.el[id]?.[L] ?? 0;

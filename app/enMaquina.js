@@ -8,6 +8,7 @@
 // Cada botón pide su permiso de Impresión (agregar, modificar, eliminar); el servidor lo vuelve a revisar y anota quién
 // lo hizo. Lo que puede arruinar una impresión pide confirmación.
 import { servidorUsuarios, tokenSesion, puede, cambiosDeSesion } from './sesion.js';
+import { excel } from './excel.js';
 // gramos por metro del hilo en el rollo: colorFabb varioShore TPU 1,75 mm, la etiqueta del rollo dice 700 g y 260 m
 // (Ernesto 2026-12-16) → 2,69 g/m. (El 710 kg/m³ del perfil de ideaMaker es la densidad ya espumada: con ese salía
 // 1,71 g/m y quedaba corto.)
@@ -155,6 +156,15 @@ export function montarAviso(lugar, abrir) {
 // ---- panel "En la máquina" ----
 const PESTANAS = [['impresion', 'Impresión'], ['control', 'Control'], ['consola', 'Consola'], ['archivos', 'Archivos'], ['historial', 'Historial'], ['mantenimiento', 'Mantenimiento'], ['grabaciones', 'Grabaciones']];
 let pestana = 'impresion', soltarPanel = null;
+// el cuadro de Layerloop (mismas 10 columnas, en el mismo orden) y al final lo que solo sabe el programa. El tiempo real es el de Layerloop
+export function cuadroHistorial(lista) {
+  const col = [['Empezó (hora de Lima)', 20, 'fecha'], ['Impresora', 12], ['Archivo', 48], ['Usuario', 11], ['Tiempo real', 12, 'duracion'], ['Tiempo calculado', 16, 'duracion'], ['Estado', 12],
+    ['Filamento (mm)', 15, 'numero'], ['Costo', 9, 'decimal'], ['Notas', 44], ['Plantillas', 11, 'numero'], ['Filamento (g)', 13, 'numero'], ['Mandado por', 16], ['Pacientes', 36]].map(([t, ancho, tipo]) => ({ t, ancho, tipo }));
+  return excel('Historial', col, lista.map(h => [Math.floor(h.inicio / 1000) * 1000, h.impresora, h.archivo, h.usuarioRepetier, h.real ?? (h.fin ? Math.max(0, Math.floor((h.fin - h.inicio) / 1000)) : null), Math.floor(h.calculado ?? 0),
+    h.estado === 'terminada' ? 'Terminada' : h.estado === 'cancelada' ? 'Cancelada' : 'Otra', h.filamento == null ? null : Math.floor(h.filamento), h.costo, h.notas, h.plantillas,
+    h.filamento == null ? null : Math.round(h.filamento / 1000 * G_POR_M), h.envio?.usuario ?? 'Repetier', h.envio?.pacientes ?? '']));
+}
+function bajar(blob, nombre) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 export function soltarEnMaquina() { soltarPanel?.(); soltarPanel = null; }
 
 export function pintarEnMaquina(caja) {
@@ -342,7 +352,8 @@ export function pintarEnMaquina(caja) {
     },
     historial: {
       arma: () => `<div class="maq-tarjeta"><h3>Este año <span class="nota" id="hiAnio"></span></h3><div id="hiResumen"><p class="nota">Leyendo el historial de Repetier…</p></div></div>
-        <div class="maq-tarjeta"><h3>Impresiones <span class="nota">las más nuevas primero · "Mandado por" sale cuando se mandó desde el programa</span></h3><div id="hiLista"></div>
+        <div class="maq-tarjeta"><div class="hi-cab"><h3>Impresiones <span class="nota">las más nuevas primero · "Mandado por" sale cuando se mandó desde el programa</span></h3>
+          <div class="hi-exportar"><select id="hiRango" aria-label="Qué exportar"><option value="mes">Este mes</option><option value="anio" selected>Este año</option><option value="todo">Todo</option></select><button class="pil negra mini" id="hiExcel" title="El mismo cuadro que exporta Layerloop, en Excel, más plantillas, gramos y quién lo mandó">Exportar a Excel</button></div></div><div id="hiLista"></div>
           <div class="fila-b" style="justify-content:flex-start;margin-top:12px"><button class="pil gris mini" id="hiMas" hidden>Ver 50 más</button></div></div>`,
       conecta: () => {
         let desde = 0, todas = [];
@@ -379,6 +390,18 @@ export function pintarEnMaquina(caja) {
               return `<div title="${n}: ${Math.round(h)} h, ${m?.impresiones ?? 0} impresiones"><i style="height:${Math.round((m?.segundos ?? 0) / tope * 100)}%"></i><span>${n}</span></div>`; }).join('')}</div>`;
         };
         cuerpo.querySelector('#hiMas').onclick = traer; traer();
+        const be = cuerpo.querySelector('#hiExcel'), hoy = new Date();
+        be.onclick = async () => {
+          const rango = cuerpo.querySelector('#hiRango').value, mes = String(hoy.getMonth() + 1).padStart(2, '0');
+          const desdeMs = rango === 'todo' ? 0 : +new Date(hoy.getFullYear(), rango === 'mes' ? hoy.getMonth() : 0, 1);
+          be.disabled = true; be.textContent = 'Armando…';
+          try {
+            const { lista } = await pedirJson(`/api/impresora/historial-exportar?desdeMs=${desdeMs}`);
+            if (!lista.length) { alert('No hay impresiones en ese período.'); return; }
+            bajar(cuadroHistorial(lista), `Historial impresora de cinta ${rango === 'todo' ? 'completo' : rango === 'mes' ? `${hoy.getFullYear()}-${mes}` : hoy.getFullYear()}.xlsx`);
+          } catch (e) { alert('No se pudo exportar: ' + e.message + '. Si recién se actualizó el programa, cierre y vuelva a abrir "Iniciar servidor".'); }
+          finally { be.disabled = false; be.textContent = 'Exportar a Excel'; }
+        };
       },
       vivo: () => {},
     },

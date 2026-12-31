@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prueba · Férulas</title>
+<link rel="stylesheet" href="../app/estilo.css"><link rel="stylesheet" href="../app/tema.css"><link rel="stylesheet" href="../app/inicio.css"><link rel="stylesheet" href="../app/ferulas.css">
+</head>
+<body>
+<!-- Lima Blue Férulas sin iniciar sesión, con un rostro inventado (pruebas/rostro_ejemplo.js). ?vacio = sin rostro · ?inventado = tampoco usa la imagen real de referencia · ?zona=pierna, pie, antebrazo o mano = empieza con ese miembro inventado -->
+<div id="ferulas"></div>
+<script type="module">
+import { iniciarFerulas } from '../app/ferulas.js';
+import { aSTL } from '../motor/ferula.js';
+import { rostroEjemplo } from './rostro_ejemplo.js'; import { piernaEjemplo, brazoEjemplo } from './miembros_ejemplo.js';
+const zona = new URLSearchParams(location.search).get('zona') ?? 'rostro';
+window.fer = iniciarFerulas(document.getElementById('ferulas'), { guiaReal: !location.search.includes('inventado'), zona });
+if (!location.search.includes('vacio')) { const { tri, guias } = zona === 'rostro' ? rostroEjemplo() : /^pie/.test(zona) ? piernaEjemplo() : brazoEjemplo(); window.guiasEjemplo = guias; window.fer.abrirEscaneo(new File([aSTL({ V: tri, F: Uint32Array.from({ length: tri.length / 3 }, (_, i) => i) })], 'ejemplo.stl')); }
+</script>
+</body>
+</html>

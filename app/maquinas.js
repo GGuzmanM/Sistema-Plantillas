@@ -108,11 +108,8 @@ export const CAMPOS_IMPRESORA = [
 export const CAMPOS_MATERIAL = [
   { g: 'Material' },
   { k: 'shore', etq: 'Dureza (Shore A)', u: 'S', min: 5, max: 90, paso: 1, def: 40 },
-  { g: 'Avances (F) con este material — beta: por ahora no se usan' },
-  { k: 'cortar', etq: 'Avance de entrada', u: 'mm/min', min: 100, max: 20000, paso: 100, def: 1800, ayuda: 'Las primeras filas de cada plantilla, mientras la fresa entra en el EVA (el "Lento" de LutraCAD).' },
-  { k: 'desbaste', etq: 'Avance de desbaste', u: 'mm/min', min: 100, max: 30000, paso: 100, def: 1800, ayuda: 'Solo si la mesa tiene desbaste (Aspire usó 1800).' },
-  { k: 'contorno', etq: 'Avance de contorneado', u: 'mm/min', min: 100, max: 20000, paso: 100, def: 1800, ayuda: 'Al cortar el borde de las plantillas (el "Contorno" de LutraCAD).' },
-  { k: 'relieve', etq: 'Avance de acabado', u: 'mm/min', min: 100, max: 30000, paso: 100, def: 6000, ayuda: 'El resto de la superficie. Más duro = más carga en la fresa: un poco más lento. Si el EVA se rasga o queda con pelusa, bajarla.' },
+  // 2026-12-28 (Ernesto): sin avances propios; los pone cada fresadora en sus Ajustes (Avances). Un material guardado
+  // con avances viejos los pierde al guardarlo: nunca se usaron en el G-code.
   { g: 'Notas' },
   { k: 'notas', etq: 'Color, proveedor, observaciones…', t: 'texto', def: '' },
 ];
@@ -136,7 +133,8 @@ export const CAMPOS_CINTA = [
   { k: 'centroX', etq: 'Centro de las plantillas (X)', u: 'mm', min: 20, max: 500, paso: 0.5, def: 105 },
   { k: 'separacion', etq: 'Separación entre plantillas', u: 'mm', min: 0, max: 100, paso: 1, def: 10, ayuda: 'En la cinta, del talón de una a la punta de la siguiente.' },
   { g: 'Filamento' },
-  { k: 'temp', etq: 'Temperatura de la boquilla', u: '°C', min: 150, max: 310, paso: 1, def: 250 },
+  { k: 'temp', etq: 'Temperatura de la boquilla', u: '°C', min: 150, max: 310, paso: 1, def: 255 },
+  { k: 'cama', etq: 'Temperatura de la cinta', u: '°C', min: 0, max: 70, paso: 1, def: 30, ayuda: '0 = no la calienta. En ideaMaker es 30.' },
   { k: 'flujo', etq: 'Flujo (M221)', u: '%', min: 30, max: 150, paso: 1, def: 70 },
   { k: 'filamento', etq: 'Diámetro del filamento', u: 'mm', min: 1, max: 3, paso: 0.05, def: 1.75 },
   { k: 'densidad', etq: 'Densidad', u: 'kg/m³', min: 100, max: 3000, paso: 1, def: 710, ayuda: 'Para el peso en gramos (TPU espumado PLANTAR3D: 710).' },
@@ -145,47 +143,54 @@ export const CAMPOS_CINTA = [
   { k: 'linea', etq: 'Ancho de línea', u: 'mm', min: 0.3, max: 1.5, paso: 0.01, def: 0.8 },
   { k: 'primera', etq: 'Ancho en la primera capa', u: 'mm', min: 0.3, max: 2, paso: 0.01, def: 0.88 },
   { k: 'paredes', etq: 'Cantidad de paredes', u: '', min: 1, max: 6, paso: 1, def: 2, ayuda: 'Líneas alrededor de cada capa (la exterior y las de adentro). El perfil de ideaMaker usa 2.' },
-  { k: 'relleno', etq: 'Relleno (densidad)', u: '%', min: 0, max: 100, paso: 1, def: 60, ayuda: 'Cuánto material lleva el relleno: 0 = sin relleno (solo paredes), 100 = macizo. El perfil de ideaMaker usa 60.' },
+  // 2026-12-29 (Ernesto: "hagámoslo como ideaMaker"): densidad y flujo del relleno por separado
+  { k: 'relleno', etq: 'Densidad del relleno', u: '%', min: 0, max: 100, paso: 1, def: 20, ayuda: 'Qué tan juntas van las líneas del relleno: 0 = sin relleno (solo paredes), 100 = pegadas. Los G-code de ideaMaker llevan 20.' },
+  { k: 'flujoRelleno', etq: 'Flujo del relleno', u: '%', min: 10, max: 150, paso: 1, def: 60, ayuda: 'Cuánto plástico lleva cada línea del relleno, aparte del flujo general. En ideaMaker es 60.' },
+  { k: 'contornoRelleno', etq: 'Contorno del relleno', t: 'si', def: true, ayuda: 'Una vuelta de relleno pegada a la última pared, antes del patrón, como hace ideaMaker.' },
   // 2026-11-24 (módulo Impresión): giroide y cúbico como en los laminadores; concéntrico = anillos paralelos al borde
   { k: 'tipoRelleno', etq: 'Tipo de relleno', t: 'opciones', ops: [['giroide', 'Giroide'], ['cubico', 'Cúbico'], ['concentrico', 'Concéntrico']], def: 'giroide',
     ayuda: 'Giroide: ondas que se cruzan entre capas (resiste igual en todas las direcciones). Cúbico: tres familias de líneas rectas. Concéntrico: anillos que siguen el borde.' },
-  { k: 'pasoRelleno', etq: 'Separación del relleno concéntrico', u: 'mm', min: 0.3, max: 5, paso: 0.05, def: 0.8, ayuda: 'Solo para el relleno concéntrico. Más separación = relleno más abierto y más rápido.' },
+  { k: 'costura', etq: 'Costura', t: 'opciones', ops: [['arco', 'Lado del arco'], ['afuera', 'Lado de afuera'], ['cercana', 'La más cercana']], def: 'arco',
+    ayuda: 'Dónde empieza y cierra cada vuelta de pared. Lado del arco o de afuera: una sola línea en ese costado. La más cercana: viaja menos, pero deja las marcas repartidas.' },
   { g: 'Velocidades' },
   { k: 'vPrimera', etq: 'Primera capa', u: 'mm/min', min: 60, max: 9000, paso: 10, def: 600 },
-  { k: 'vExterior', etq: 'Pared exterior', u: 'mm/min', min: 60, max: 9000, paso: 10, def: 1500 },
-  { k: 'vInterior', etq: 'Pared interior', u: 'mm/min', min: 60, max: 9000, paso: 10, def: 3000 },
-  { k: 'vRelleno', etq: 'Relleno', u: 'mm/min', min: 60, max: 9000, paso: 10, def: 1800 },
+  { k: 'vExterior', etq: 'Pared exterior', u: 'mm/min', min: 60, max: 9000, paso: 10, def: 1080, ayuda: 'El TPU espumado se infla menos si va rápido: las líneas salen delgadas y se pegan mal.' },
+  { k: 'vInterior', etq: 'Pared interior', u: 'mm/min', min: 60, max: 9000, paso: 10, def: 1170 },
+  { k: 'vRelleno', etq: 'Relleno', u: 'mm/min', min: 60, max: 9000, paso: 10, def: 1620 },
+  { k: 'tiempoCapa', etq: 'Tiempo mínimo por capa', u: 's', min: 0, max: 60, paso: 1, def: 15, ayuda: 'Las capas más cortas se imprimen más lento, hasta 10 mm/s.' },
   { k: 'vViaje', etq: 'Viaje (sin imprimir)', u: 'mm/min', min: 300, max: 9000, paso: 10, def: 6000 },
   { k: 'vZ', etq: 'Avance de cinta', u: 'mm/min', min: 60, max: 3000, paso: 10, def: 1200 },
   { g: 'Retracción' },
-  { k: 'retraccion', etq: 'Retracción', u: 'mm', min: 0, max: 5, paso: 0.05, def: 0.8 },
-  { k: 'vRetraer', etq: 'Velocidad al retraer', u: 'mm/min', min: 60, max: 6000, paso: 10, def: 1800 },
-  { k: 'vVolver', etq: 'Velocidad al volver', u: 'mm/min', min: 60, max: 6000, paso: 10, def: 1500 },
-  { k: 'limpieza', etq: 'Limpieza al cerrar la pared', u: 'mm', min: 0, max: 5, paso: 0.1, def: 1 },
+  { k: 'retraccion', etq: 'Retracción', u: 'mm', min: 0, max: 5, paso: 0.05, def: 0.3 },
+  { k: 'vRetraer', etq: 'Velocidad al retraer', u: 'mm/min', min: 60, max: 6000, paso: 10, def: 600 },
+  { k: 'vVolver', etq: 'Velocidad al volver', u: 'mm/min', min: 60, max: 6000, paso: 10, def: 600 },
+  { k: 'limpieza', etq: 'Limpieza al cerrar la pared', u: 'mm', min: 0, max: 5, paso: 0.1, def: 0.4 },
   { g: 'Notas' },
   { k: 'notas', etq: 'Perfil de ideaMaker, observaciones…', t: 'texto', def: '' },
 ];
 // perfil de una impresora de cinta → opciones de gcodeCinta (motor/cinta.js)
 export function opcionesCinta(c) {
   return { nombre: c.nombre, angulo: c.angulo, ancho: c.ancho, alto: c.alto, centroX: c.centroX, separacion: c.separacion, temp: c.temp, flujo: c.flujo,
-    filamento: c.filamento, densidad: c.densidad, paso: c.paso, linea: c.linea, primera: c.primera, paredes: c.paredes, flujoRelleno: c.relleno / 100, pasoRelleno: c.pasoRelleno,
-    tipoRelleno: c.tipoRelleno ?? 'giroide',
-    retraccion: c.retraccion, limpieza: c.limpieza,
+    filamento: c.filamento, densidad: c.densidad, paso: c.paso, linea: c.linea, primera: c.primera, paredes: c.paredes, densidadRelleno: c.relleno / 100, flujoRelleno: (c.flujoRelleno ?? 60) / 100, contornoRelleno: c.contornoRelleno ?? true,
+    tipoRelleno: c.tipoRelleno ?? 'giroide', costura: c.costura ?? 'arco',
+    retraccion: c.retraccion, limpieza: c.limpieza, cama: c.cama ?? 30, tiempoCapa: c.tiempoCapa ?? 15,
     F: { primera: c.vPrimera, exterior: c.vExterior, interior: c.vInterior, relleno: c.vRelleno, viaje: c.vViaje, z: c.vZ, retraer: c.vRetraer, volver: c.vVolver } };
 }
 // Ajustes de una impresión (módulo Impresión y 4. Exportar, 2026-11-24): los seis que se cambian al exportar, sacados
-// del perfil. La velocidad es la del relleno en mm/s; las paredes guardan la proporción del perfil (1500 / 3000 / 1800).
+// del perfil. La velocidad es la del relleno en mm/s; las paredes guardan la proporción del perfil (1080 / 1170 / 1620).
 export const TIPOS_RELLENO = [['giroide', 'Giroide'], ['cubico', 'Cúbico'], ['concentrico', 'Concéntrico']];
+export const COSTURAS = [['arco', 'Lado del arco'], ['afuera', 'Lado de afuera'], ['cercana', 'La más cercana']];
 export function ajustesDeCinta(c) {
-  return { vel: Math.round(c.vRelleno / 60), temp: c.temp, flujo: c.flujo, relleno: c.relleno, tipo: c.tipoRelleno ?? 'giroide', paredes: c.paredes };
+  return { vel: Math.round(c.vRelleno / 60), temp: c.temp, flujo: c.flujo, relleno: c.relleno, flujoR: c.flujoRelleno ?? 60, tipo: c.tipoRelleno ?? 'giroide', paredes: c.paredes, costura: c.costura ?? 'arco' };
 }
 // límites de los seis (lo que se escribe a mano no rompe el G-code)
-export const LIMITES_AJUSTES = { vel: [5, 150], temp: [150, 310], flujo: [30, 150], relleno: [0, 100], paredes: [1, 6] };
+export const LIMITES_AJUSTES = { vel: [5, 150], temp: [150, 310], flujo: [30, 150], relleno: [0, 100], flujoR: [10, 150], paredes: [1, 6] };
 export function opcionesConAjustes(c, aj) {
   const base = opcionesCinta(c), lim = (k, v) => Math.min(LIMITES_AJUSTES[k][1], Math.max(LIMITES_AJUSTES[k][0], Number.isFinite(+v) ? +v : ajustesDeCinta(c)[k]));
   const f = lim('vel', aj.vel) * 60, r = f / (c.vRelleno || 1800);
-  return { ...base, temp: lim('temp', aj.temp), flujo: lim('flujo', aj.flujo), flujoRelleno: lim('relleno', aj.relleno) / 100, paredes: Math.round(lim('paredes', aj.paredes)),
+  return { ...base, temp: lim('temp', aj.temp), flujo: lim('flujo', aj.flujo), densidadRelleno: lim('relleno', aj.relleno) / 100, flujoRelleno: lim('flujoR', aj.flujoR) / 100, paredes: Math.round(lim('paredes', aj.paredes)),
     tipoRelleno: TIPOS_RELLENO.some(t => t[0] === aj.tipo) ? aj.tipo : base.tipoRelleno,
+    costura: COSTURAS.some(t => t[0] === aj.costura) ? aj.costura : base.costura,
     F: { ...base.F, relleno: Math.round(f), exterior: Math.round(c.vExterior * r), interior: Math.round(c.vInterior * r) } };
 }
 const porDefecto = campos => Object.fromEntries(campos.filter(c => c.k).map(c => [c.k, c.def]));
@@ -223,9 +228,9 @@ export function migrarMesa(m) {
 export const IMPRESORAS_FABRICA = [{ id: 'impresora', nombre: 'Bambu Lab H2D (TPU)', fabrica: true, ...porDefecto(CAMPOS_IMPRESORA),
   x: 325, y: 320, z: 325, notas: 'TPU con los mods oficiales de Bambu; una sola boquilla (325 × 320 mm)' }];
 export const MATERIALES_FABRICA = [
-  { id: 'relax', nombre: 'Relax S20', fabrica: true, ...porDefecto(CAMPOS_MATERIAL), shore: 20, relieve: 6600 },
-  { id: 'protection', nombre: 'Protection S40', fabrica: true, ...porDefecto(CAMPOS_MATERIAL), shore: 40, relieve: 6000 },
-  { id: 'dynamic', nombre: 'Dynamic S50', fabrica: true, ...porDefecto(CAMPOS_MATERIAL), shore: 50, relieve: 5400 },
+  { id: 'relax', nombre: 'Relax S20', fabrica: true, ...porDefecto(CAMPOS_MATERIAL), shore: 20 },
+  { id: 'protection', nombre: 'Protection S40', fabrica: true, ...porDefecto(CAMPOS_MATERIAL), shore: 40 },
+  { id: 'dynamic', nombre: 'Dynamic S50', fabrica: true, ...porDefecto(CAMPOS_MATERIAL), shore: 50 },
 ];
 export const CINTAS_FABRICA = [{ id: 'podotec3d', nombre: 'PodoTec3D Model 1 (PLANTAR3D 08-OCT25)', fabrica: true, ...porDefecto(CAMPOS_CINTA),
   notas: 'Boquilla 0,8 mm. Filamento PLANTAR3D TPU F 95A 1,75 mm. Perfiles de ideaMaker: 1.printer, 2.filament, 3.bin.' }];
@@ -273,9 +278,11 @@ export function vaciarCalzado(sel, inp) {
 export const valorCalzado = (sel, inp) => (sel.value === CALZADO_OTRO ? inp.value : sel.value).replace(/\s+/g, ' ').trim().slice(0, 60);
 
 // lista completa: las de fábrica (o su versión editada) y las propias
+// perfiles de cinta guardados antes del 2026-12-29: su "relleno" 60 era el flujo de ideaMaker puesto como densidad
+const migrarCinta = c => c.flujoRelleno == null && c.relleno === 60 ? { ...c, relleno: 20, flujoRelleno: 60 } : c;
 export function listaMaquinas(datos) {
   const une = (fab, propias = []) => [...fab.map(f => ({ ...f, ...(propias.find(p => p.id === f.id) ?? {}), fabrica: true })), ...propias.filter(p => !fab.some(f => f.id === p.id))];
-  return { mesas: une(MESAS_FABRICA, (datos?.mesas ?? []).map(migrarMesa)).filter(m => !m.oculta), impresoras: une(IMPRESORAS_FABRICA, datos?.impresoras), materiales: une(MATERIALES_FABRICA, datos?.materiales), resinas: une(RESINAS_FABRICA, datos?.resinas), cintas: une(CINTAS_FABRICA, datos?.cintas) };
+  return { mesas: une(MESAS_FABRICA, (datos?.mesas ?? []).map(migrarMesa)).filter(m => !m.oculta), impresoras: une(IMPRESORAS_FABRICA, datos?.impresoras), materiales: une(MATERIALES_FABRICA, datos?.materiales), resinas: une(RESINAS_FABRICA, datos?.resinas), cintas: une(CINTAS_FABRICA, (datos?.cintas ?? []).map(migrarCinta)) };
 }
 // valores con los límites de cada campo (lo que llegue de un archivo editado a mano no rompe el G-code)
 export function limpiarMaquina(m, campos) {
@@ -289,8 +296,8 @@ export function limpiarMaquina(m, campos) {
   return r;
 }
 // opciones de gcodeEVA (motor/fresado.js) a partir de una mesa: la mesa da la máquina, la fresa y todos los avances.
-// 2026-12-04 (Ernesto): los avances de Materiales EVA quedan en beta y NO se usan (el material solo va en el nombre
-// del archivo y en la cola de fresado); el parámetro material se deja para cuando vuelvan.
+// 2026-12-04 (Ernesto): los avances de Materiales EVA no se usan (el material solo va en el nombre del archivo y en la
+// cola de fresado); 2026-12-28 se quitaron de la pantalla: los avances son los de los Ajustes de cada fresadora.
 export const MATERIAL_AVANCES_BETA = true;
 export function opcionesGcode(mesa0, alto, material = null) {
   const mesa = migrarMesa(mesa0), def = k => CAMPOS_MESA.find(c => c.k === k).def;
@@ -322,15 +329,14 @@ const grupos = campos => { const r = []; for (const c of campos) { if (c.g) r.pu
 const TIPOS = {
   mesas: { titulo: 'Mesas de trabajo (EVA)', campos: CAMPOS_MESA, fabrica: MESAS_FABRICA, nueva: 'Nueva mesa de trabajo', nombre: 'Mesa nueva',
            resumen: x => `${x.largo} × ${x.ancho} mm · fresa ${String(x.diametro).replace('.', ',')} mm · ${x.acabado === 'offset' ? 'offset' : 'paralelo'}` },
-  materiales: { titulo: 'Materiales EVA (beta)', campos: CAMPOS_MATERIAL, fabrica: MATERIALES_FABRICA, nueva: 'Nuevo material', nombre: 'Material nuevo',
-                resumen: x => `Shore ${x.shore}`,
-                aviso: 'BETA: por ahora el G-code no usa los avances del material; salen de la mesa de trabajo (Mesas de trabajo → Avances). El material solo va en el nombre del archivo y en la cola de fresado.' },
+  materiales: { titulo: 'Materiales EVA', campos: CAMPOS_MATERIAL, fabrica: MATERIALES_FABRICA, nueva: 'Nuevo material', nombre: 'Material nuevo',
+                resumen: x => `Shore ${x.shore}` },
   resinas: { titulo: 'Materiales impresión 3D', campos: CAMPOS_RESINA, fabrica: RESINAS_FABRICA, nueva: 'Nuevo material', nombre: 'Material nuevo',
              resumen: x => `${String(x.densidad).replace('.', ',')} g/cm³` },
   impresoras: { titulo: 'Impresoras 3D', campos: CAMPOS_IMPRESORA, fabrica: IMPRESORAS_FABRICA, nueva: 'Nueva impresora', nombre: 'Impresora nueva',
                 resumen: x => `${x.x} × ${x.y} × ${x.z} mm` },
   cintas: { titulo: 'Impresoras de cinta (beta)', campos: CAMPOS_CINTA, fabrica: CINTAS_FABRICA, nueva: 'Nueva impresora de cinta', nombre: 'Impresora de cinta nueva',
-            resumen: x => `${x.angulo}° · ${x.temp} °C · ${x.paredes} paredes · relleno ${x.relleno} % ${(TIPOS_RELLENO.find(t => t[0] === x.tipoRelleno) ?? TIPOS_RELLENO[0])[1].toLowerCase()}` },
+            resumen: x => `${x.angulo}° · ${x.temp} °C · ${x.paredes} paredes · relleno ${x.relleno} % (flujo ${x.flujoRelleno ?? 60} %) ${(TIPOS_RELLENO.find(t => t[0] === x.tipoRelleno) ?? TIPOS_RELLENO[0])[1].toLowerCase()}` },
 };
 
 // ---- Pantalla Inicio → Máquinas ----

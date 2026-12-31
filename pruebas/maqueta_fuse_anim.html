@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta · Animación de la Fuse 1</title>
+<!-- Propuestas visuales (Ernesto, 28/12): cómo se ve la animación de la Fuse. Tres pares de ejemplo hechos con el motor real.
+     No cambia el programa ni guarda nada. -->
+<style>
+  @font-face { font-family: 'Archivo'; font-weight: 400 900; src: url(../app/fuentes/archivo-latin.woff2) format('woff2'); }
+  * { box-sizing: border-box; } html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.45 "Archivo", "Segoe UI", sans-serif; color: #202327; background: #fff; display: flex; flex-direction: column; padding: 16px 22px 20px; gap: 14px; }
+  button { font: inherit; border: 0; cursor: pointer; } :focus-visible { outline: 3px solid #ffb21a; outline-offset: 2px; }
+  header { display: flex; align-items: center; gap: 12px 26px; flex-wrap: wrap; }
+  h1 { font-size: 25px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; margin: 0; }
+  .seg { display: flex; flex-wrap: wrap; gap: 4px; background: #eeeeec; border-radius: 22px; padding: 4px; }
+  .seg button { height: 36px; padding: 0 16px; border-radius: 99px; background: none; color: #202327; font-weight: 600; } .seg button:hover { background: #e0e0dd; }
+  .seg button[aria-pressed=true] { background: #0044ab; color: #fff; }
+  #texto { margin: 0; flex: 1 1 340px; max-width: 78ch; color: #4b5159; }
+  main { position: relative; flex: 1; min-height: 420px; border-radius: 26px; overflow: hidden; background: radial-gradient(ellipse at 42% 32%, #f7faff, #dfe9f8 78%); transition: background .3s; }
+  /**/main.noche { background: radial-gradient(ellipse at 45% 38%, #17294a, #070d1a 78%); }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; } canvas[hidden] { display: none; }
+  .flot { position: absolute; background: rgba(255,255,255,.96); border-radius: 99px; box-shadow: 0 2px 10px rgba(16,40,90,.08); display: flex; align-items: center; gap: 6px; padding: 6px 8px; }
+  .noche .flot, .noche .rot { background: rgba(20,34,60,.92); color: #e6eefc; box-shadow: none; }
+  .flot button { height: 32px; padding: 0 13px; border-radius: 99px; background: #eeeeec; color: #202327; font-weight: 600; font-size: 13px; white-space: nowrap; } .flot button:hover { background: #e0e0dd; }
+  .flot button[aria-pressed=true] { background: #0044ab; color: #fff; }
+  .noche .flot button { background: #2a3f63; color: #e6eefc; } .noche .flot button:hover { background: #35507d; } .noche .flot button[aria-pressed=true] { background: #dbe8ff; color: #0b1c3a; }
+  #ver { top: 14px; left: 14px; } #ver b { padding: 0 4px 0 8px; } #ritmo { top: 14px; right: 14px; }
+  #barra { left: 14px; right: 14px; bottom: 14px; gap: 12px; padding-right: 10px; }
+  #barra #play { width: 40px; height: 40px; padding: 0; background: #0044ab; color: #fff; display: grid; place-items: center; flex: none; } .noche #barra #play { background: #dbe8ff; color: #0b1c3a; } #play svg { width: 16px; height: 16px; fill: currentColor; }
+  .linea { position: relative; flex: 1; height: 36px; min-width: 120px; } .linea > div { position: absolute; top: 15px; height: 6px; border-radius: 9px; background: #cfd9e8; overflow: hidden; } .noche .linea > div { background: #33496f; }
+  .linea i { display: block; height: 100%; width: 0; background: #0044ab; } .noche .linea i { background: #ff9d45; }
+  .linea input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; cursor: pointer; }
+  .linea input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 5px solid #0044ab; box-shadow: 0 1px 5px rgba(0,30,90,.3); } .noche .linea input::-webkit-slider-thumb { border-color: #ff9d45; }
+  #cuenta { font-variant-numeric: tabular-nums; min-width: 205px; } #cuenta b { font-weight: 700; } #cuenta span { opacity: .72; }
+  .rot { position: absolute; left: 0; top: 0; background: #fff; border-radius: 99px; padding: 4px 12px 4px 9px; font-weight: 600; font-size: 12.5px; white-space: nowrap; box-shadow: 0 3px 12px rgba(16,40,90,.16); pointer-events: none; display: flex; align-items: center; gap: 7px; }
+  .rot em { font-style: normal; opacity: .7; font-variant-numeric: tabular-nums; } .rot svg { width: 14px; height: 14px; } .rot circle { fill: none; stroke-width: 3; stroke: #d5deeb; } .rot circle + circle { stroke: #0044ab; } .rot.lista circle + circle { stroke: #1d8f56; } .noche .rot circle { stroke: #3b5480; } .noche .rot circle + circle { stroke: #ff9d45; }
+  #espera { position: absolute; inset: 0; margin: auto; width: min(340px, 86%); height: fit-content; background: #fff; border-radius: 18px; padding: 18px 22px; } #espera div { height: 6px; border-radius: 9px; background: #e6eaf0; margin-top: 10px; overflow: hidden; } #espera i { display: block; height: 100%; width: 0; background: #0044ab; }
+  @media (max-width: 1000px) { #cuenta { min-width: 0; } #cuenta span { display: none; } #ritmo { top: 66px; right: auto; left: 14px; } #ver b { display: none; } }
+  #mini { position: absolute; right: 14px; bottom: 82px; width: 176px; padding: 10px 12px 12px; border-radius: 16px; background: rgba(255,255,255,.96); box-shadow: 0 2px 10px rgba(16,40,90,.08); font-size: 12.5px; color: #4b5159; } #mini canvas { position: static; width: 100%; height: auto; display: block; margin-top: 6px; }
+  #aviso { position: absolute; left: 14px; bottom: 82px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Animación de la Fuse 1</h1>
+  <div class="seg" id="props" role="group" aria-label="Propuestas">
+    <button data-p="hoy">Como está hoy</button><button data-p="estudio">1. Estudio</button><button data-p="maquina">2. Máquina en marcha</button><button data-p="polvo">3. Desempolvado</button>
+  </div>
+  <p id="texto"></p>
+</header>
+<main id="escena">
+  <canvas id="nuevo"></canvas><canvas id="viejo" hidden></canvas>
+  <div id="rotulos"></div>
+  <div class="flot" id="ver" role="group" aria-label="Color"><b>Ver:</b><button data-m="paciente">Por paciente</button><button data-m="nylon">Color del nylon</button></div>
+  <div class="flot" id="ritmo" role="group" aria-label="Ritmo"><button data-r="rapido">Resumen</button><button data-r="lento">Seguir el láser</button></div>
+  <div id="mini"><span>Capa desde arriba</span><canvas width="330" height="330"></canvas></div>
+  <div class="flot" id="barra">
+    <button id="play" aria-label="Reproducir"></button>
+    <div class="linea" id="linea"><div style="left:0;right:0"><i></i></div><input type="range" id="capa" min="0" step="0.01" aria-label="Capa"></div>
+    <div id="cuenta"></div><button id="cerca">Mirar la capa</button><button id="todo">Ver todo</button>
+  </div>
+  <div id="espera">Preparando tres pares de ejemplo…<div><i id="pctB"></i></div></div>
+</main>
+<script type="module">
+import { prepararHorma, prepararAcabado, generar, solido } from '../motor/plantilla.js';
+import { enSuLugar, caja3, tramosEn, pintarCorte, IDENTIDAD } from '../app/fuseLote.js';
+import { crearVisor } from '../app/visor.js';
+import { crearVistaFuse, COLORES, deCanto, acomodar, mallaTri, mallaCamara, juntar } from './maqueta_fuse_anim.js';
+const $ = id => document.getElementById(id), escena = $('escena'), CAMARA = { x: 165, y: 165, z: 300 };
+const TEXTOS = {
+  hoy: 'La vista actual, para comparar.',
+  estudio: 'La cámara de siempre, más limpia: vidrio, regla en milímetros y plantillas con volumen. Crecen desde abajo y lo que falta se ve como una sombra suave.',
+  maquina: 'La Fuse por dentro: el pistón baja, el rodillo pone polvo y el láser dibuja cada capa. Las plantillas quedan guardadas en el polvo y al terminar aparecen todas.',
+  polvo: 'Se ve el bloque de polvo como sale de la máquina, con cada capa dibujada arriba. Al terminar, el polvo se cae y descubre las plantillas.',
+};
+const S = { p: 'maquina', modo: 'paciente', lento: false, t: 0, corre: false }; let nc = 0, alto = 0, horas = 0, piezas = [], vieja = null;
+const nueva = crearVistaFuse($('nuevo')); window.__m = { nueva, S };
+const marcar = () => {
+  for (const [sel, k, v] of [['#props button', 'p', S.p], ['#ver button', 'm', S.modo], ['#ritmo button', 'r', S.lento ? 'lento' : 'rapido']]) document.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', b.dataset[k] === v));
+  $('texto').textContent = TEXTOS[S.p]; const hoy = S.p === 'hoy'; $('nuevo').hidden = hoy; $('viejo').hidden = !hoy; for (const i of ['ritmo', 'ver', 'cerca']) $(i).style.display = hoy ? 'none' : '';
+  $('play').innerHTML = S.corre ? '<svg viewBox="0 0 16 16"><path d="M3 2h4v12H3zM9 2h4v12H9z"/></svg>' : '<svg viewBox="0 0 16 16"><path d="M4 1.500v13l10-6.500z"/></svg>'; $('play').setAttribute('aria-label', S.corre ? 'Pausar' : 'Reproducir');
+};
+function lento(v) { S.lento = v; nueva.detalle(v); nueva.camara(v ? 'cerca' : 'auto'); if (v) { if (S.t < nc * 0.06 || S.t >= nc) S.t = Math.round(nc * 0.32); S.corre = true; } marcar(); }
+function elegir(p) {
+  S.p = p; if (p !== 'hoy') nueva.estilo(p);
+  if (p === 'hoy' && !vieja) { vieja = crearVisor($('viejo')); $('viejo').hidden = false; vieja.poner([...juntar(mallaCamara(CAMARA, alto - 5)).map(m => ({ ...m, entera: true })), ...piezas.map(q => mallaTri(q.mundo, q.color))]); vieja.girarA(-35, 28); vieja.encuadrar([-20, -20, -10, 185, 185, 310]); }
+  S.t = 0; S.corre = !matchMedia('(prefers-reduced-motion: reduce)').matches; if (!S.corre) S.t = nc * 0.6; lento(false);
+}
+$('props').onclick = e => { const b = e.target.closest('[data-p]'); if (b && nc) elegir(b.dataset.p); };
+$('ver').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; S.modo = b.dataset.m; nueva.modo(S.modo); marcar(); };
+$('ritmo').onclick = e => { const b = e.target.closest('[data-r]'); if (b && nc) lento(b.dataset.r === 'lento'); };
+$('play').onclick = () => { if (!nc) return; if (S.t >= nc) { S.t = 0; nueva.camara(S.lento ? 'cerca' : 'auto'); } S.corre = !S.corre; marcar(); };
+$('capa').oninput = e => { S.t = +e.target.value; S.corre = false; marcar(); };
+$('cerca').onclick = () => nueva.camara('cerca'); $('todo').onclick = () => { if (S.p === 'hoy') { vieja.girarA(-35, 28); vieja.encuadrar([-20, -20, -10, 185, 185, 310]); return; } if (S.lento) lento(false); nueva.camara('todo'); };
+const hm = h => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`; }, mil = v => String(v).replace(/\B(?=(\d{3})+$)/g, ' ');
+const mc = $('mini').querySelector('canvas'), mx = mc.getContext('2d'); let miniDe = '';
+function mini(c) {
+  if (miniDe === c + S.modo) return; miniDe = c + S.modo; const k = mc.width / 165; mx.clearRect(0, 0, 330, 330); mx.fillStyle = '#eef2f7'; mx.beginPath(); mx.roundRect(0, 0, 330, 330, 30); mx.fill();
+  piezas.forEach((p, i) => { const T = nueva.tramos(i, Math.min(c + 0.5, nc - 1) * 0.11); if (T.length) pintarCorte(mx, T, S.modo === 'nylon' ? '#7a7f88' : `rgb(${p.color.map(v => Math.round(v * 255))})`, k, 330); });
+}
+let antes = 0;
+function cuadro(ahora) {
+  requestAnimationFrame(cuadro); const dt = Math.max(0, Math.min(0.06, (ahora - antes) / 1000)); antes = ahora; if (!nc) return;
+  if (S.corre) { S.t = Math.min(nc, S.t + dt * (S.lento ? 0.16 : nc / 30)); if (S.t >= nc) { S.corre = false; marcar(); } }
+  const c = Math.min(nc - 1, Math.floor(S.t)), z = Math.min(S.t, nc) * 0.11;
+  if (S.p === 'hoy') { vieja.cortar(S.t >= nc ? 1e9 : z); vieja.pedir(); } else nueva.dibujar(S.t, dt);
+  mini(c); $('mini').hidden = S.t >= nc; $('capa').value = S.t; document.querySelector('#linea i').style.width = S.t / nc * 100 + '%';
+  $('cuenta').innerHTML = S.t >= nc ? `<b>Terminado</b> <span>· ≈ ${hm(horas)}</span>` : `<b>Capa ${mil(c + 1)}</b> de ${mil(nc)} <span>· ${z.toFixed(0)} mm · faltan ≈ ${hm(horas * (1 - S.t / nc))}</span>`;
+  const puestos = [];
+  [...$('rotulos').children].forEach((el, i) => {
+    const g = piezas.filter(p => p.pac === i), a = g.reduce((s, p) => s + Math.max(0, Math.min(1, (z - p.caja[0][2]) / p.h)), 0) / g.length, fin = S.t >= nc, p = g[0];
+    const q = fin && S.p !== 'hoy' ? nueva.proyectar([(p.caja[0][0] + p.caja[1][0]) / 2, (p.caja[0][1] + p.caja[1][1]) / 2, p.caja[1][2] + 6]) : null;
+    el.style.opacity = q ? 1 : 0; if (!q) return; const w = el.offsetWidth / 2 + 4; while (puestos.some(o => Math.abs(o.x - q.x) < o.w + w && Math.abs(o.y - q.y) < 32)) q.y -= 4; puestos.push({ ...q, w });
+    el.classList.add('lista'); el.style.transform = `translate(${Math.round(q.x)}px, ${Math.round(q.y)}px) translate(-50%, -100%)`;
+    el.querySelector('circle + circle').setAttribute('stroke-dasharray', `${a * 31.4} 40`);
+  });
+}
+const leer = r => fetch('../biblioteca/' + r).then(x => x.json()), respiro = () => new Promise(r => setTimeout(r, 0));
+try {
+  const bib = await leer('biblioteca.json'), m = bib.hormas.find(x => x.id === 'guia_tallas') ?? bib.hormas[0], b0 = m.base ? bib.hormas.find(x => x.id === m.base) : m, h = prepararHorma(await leer(b0.archivo), b0.ref, { ...b0.op, relieve: m.relieve, copaLado: m.copaLado }), acabado = prepararAcabado(await leer(bib.acabados[0].archivo));
+  const ps = []; let k = 0;
+  for (const [pac, largo] of [[0, 255], [1, 240], [2, 262]]) for (const lado of ['der', 'izq']) { ps.push({ ...deCanto(solido(generar(h, { largo, antepie: 3, copa: 14, arco: 18, acabado, canto: 1.2, lado }))), id: ps.length, pac, color: COLORES[pac] }); $('pctB').style.width = ++k / 6 * 100 + '%'; await respiro(); }
+  const r = acomodar(ps, CAMARA, 4, 6); window.__m.r = r; window.__m.acomodar = acomodar; window.__m.hecho = { h, acabado, generar, solido, deCanto, caja3 };
+  piezas = r.puestas.map(p => { const mundo = enSuLugar(p.tri, p.giro ? { m: [0, -1, 0, 1, 0, 0, 0, 0, 1], p: [p.x + p.p, p.y, p.z] } : { m: IDENTIDAD, p: [p.x, p.y, p.z] }); return { ...p, mundo, caja: caja3(mundo) }; });
+  ({ nc, alto } = nueva.poner(piezas)); horas = alto / 24 + 1.6; $('capa').max = nc; $('espera').remove();
+  $('rotulos').innerHTML = ['A', 'B', 'C'].map(x => `<div class="rot"><svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="5"/><circle cx="7" cy="7" r="5" transform="rotate(-90 7 7)"/></svg>Paciente ${x}</div>`).join('');
+  elegir(S.p);
+} catch (e) { $('espera').textContent = 'No se pudo preparar el ejemplo: ' + e.message; console.error(e); }
+marcar(); requestAnimationFrame(cuadro);
+</script>
+</body>
+</html>

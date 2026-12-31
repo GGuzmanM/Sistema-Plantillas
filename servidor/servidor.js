@@ -346,6 +346,22 @@ const servidor = http.createServer(async (req, res) => {
         await anotar(u, 'impresora', r.texto, ip);
         return responder(res, 200, { ok: true }, ok);
       }
+      // todo el historial desde una fecha, para exportarlo a Excel (2026-12-29). No cuenta plantillas nuevas: usa las ya contadas
+      if (req.method === 'GET' && parte === 'historial-exportar') {
+        const desdeMs = +(url.searchParams.get('desdeMs') || 0), lista = [], vistos = new Set();
+        for (let k = 0; k < 100; k++) {
+          const l = await impresora.historial(k * 200, 200);
+          for (const h of l) if (h.inicio >= desdeMs && !vistos.has(h.id)) { vistos.add(h.id); lista.push(h); }
+          if (l.length < 200 || l[l.length - 1].inicio < desdeMs) break;
+        }
+        const envios = (await pool.query('SELECT cuando, usuario, archivo, pacientes, plantillas FROM impresora_envios ORDER BY cuando DESC')).rows;
+        const cont = new Map((await pool.query('SELECT historia_id, plantillas FROM impresora_conteos WHERE historia_id = ANY($1)', [lista.map(h => h.id)])).rows.map(r => [r.historia_id, r.plantillas]));
+        for (const h of lista) { const e = envioDe(envios, h); if (e) h.envio = { usuario: e.usuario, pacientes: e.pacientes }; h.plantillas = cont.get(h.id) ?? e?.plantillas ?? null; }
+        const reales = await impresora.tiemposReales().catch(() => new Map());   // sin esto queda de principio a fin
+        for (const h of lista) h.real = reales.get(Math.floor(h.inicio / 1000)) ?? null;
+        await anotar(u, 'impresora', `exportó el historial (${lista.length} impresiones)`, ip);
+        return responder(res, 200, { lista }, ok);
+      }
       if (req.method === 'GET' && parte === 'historial') {
         const desde = +(url.searchParams.get('desde') || 0), anio = new Date().getFullYear();
         const [lista, resumen] = await Promise.all([impresora.historial(desde, 50), desde ? null : impresora.resumen(anio)]);

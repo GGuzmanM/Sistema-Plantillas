@@ -8,12 +8,15 @@
 //   vale solo para este G-code (velocidad, temperatura, flujo, relleno, tipo de relleno y paredes). Boquilla de 0,8.
 // · Vista como un laminador: cada línea es un hilo de 0,8 mm (app/vistaCinta.js); se ve capa por capa, de lado y de
 //   frente al cabezal. El laminado corre en segundo plano (app/laminarCinta.worker.js) con su barra de avance.
+// · 28/12 (Ernesto eligió "Máquina en marcha"): la cinta corre y las plantillas salen hacia adelante; "Seguir la boquilla"
+//   recorre la línea que se está poniendo. La barra va dividida por plantilla y dice cuánto falta.
 // · El G-code (motor/cinta.js) se nombra con todos los pacientes; "(solo derecho)" si va un pie.
 // · 15/12: después de generarlo se puede mandar directo a la Layerloop (a su cola, o imprimir ya), sin bajarlo.
 
 import { svgDeCola } from '../motor/dibujoBase.js';
+import { huecosDeCola } from '../motor/texturas.js';
 import { crearVistaCinta, COLORES_TIPO, COLORES_PIEZA } from './vistaCinta.js';
-import { ajustesDeCinta, opcionesConAjustes, TIPOS_RELLENO, LIMITES_AJUSTES } from './maquinas.js';
+import { ajustesDeCinta, opcionesConAjustes, TIPOS_RELLENO, COSTURAS, LIMITES_AJUSTES } from './maquinas.js';
 import { subirGcode, estadoImpresora } from './enMaquina.js';
 import { puede } from './sesion.js';
 
@@ -25,7 +28,7 @@ const deB64 = s => { const t = atob(s), b = new Uint8Array(t.length); for (let i
 const formas = new Map();
 const forma = (it, lado) => {
   const k = it.id + ':' + lado + ':' + it.enviado;
-  if (!formas.has(k)) { const f = it[lado]; formas.set(k, { ns: f.ns, nr: f.nr, x: deB64(f.x), y: deB64(f.y), z: deB64(f.z), zb: deB64(f.zb), svg: svgDeCola(f.svg) }); }
+  if (!formas.has(k)) { const f = it[lado]; formas.set(k, { ns: f.ns, nr: f.nr, x: deB64(f.x), y: deB64(f.y), z: deB64(f.z), zb: deB64(f.zb), svg: svgDeCola(f.svg), huecos: huecosDeCola(f.huecos) }); }
   return formas.get(k);
 };
 // color de la etiqueta del material (por el nombre: Class, Glam, 3D; otro = gris)
@@ -56,7 +59,7 @@ export async function pintarImpresion(cuerpo, ctx) {
   cuerpo.innerHTML = `<div class="inicio-titulo" title="Los diseños llegan desde 4. Exportar → Enviar a cola de impresión. En el 3D: clic izquierdo mueve, derecho gira, rueda acerca."><h2>Impresión <span class="etq-beta">beta</span></h2>
       <span class="nota-fresado">Varias plantillas de resina en la impresora de cinta y un solo G-code. Los diseños llegan desde 4. Exportar → "Enviar a cola de impresión". Clic izquierdo mueve, derecho gira, rueda acerca.</span></div>
     <div class="imp-escena" id="impEscena">
-      <canvas id="impC3d"></canvas><canvas id="impRotulos"></canvas>
+      <canvas id="impC3d"></canvas><div id="impRotulos"></div>
       <div class="imp-flot imp-barraSup">
         <b>Ver:</b>
         ${[['tipo', 'Por tipo de línea'], ['plantilla', 'Por plantilla'], ['material', 'Color del filamento']].map(([v, t]) => `<button class="imp-chip ${E.modo === v ? 'si' : ''}" data-modo="${v}">${t}</button>`).join('')}
@@ -70,10 +73,12 @@ export async function pintarImpresion(cuerpo, ctx) {
           <label class="imp-maquina"><span>Impresora <em>boquilla ${n1(cinta().linea)} mm</em></span><select id="impCinta">${maq.cintas.map(c => `<option value="${esc(c.id)}" ${c.id === E.cinta ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select></label>
           ${campo('vel', 'Velocidad del relleno', 'mm/s', 1)}
           ${campo('temp', 'Temperatura', '°C', 1)}
-          ${campo('flujo', 'Flujo', '%', 1)}
-          ${campo('relleno', 'Relleno', '%', 5)}
+          ${campo('flujo', 'Flujo general', '%', 1)}
+          ${campo('relleno', 'Densidad del relleno', '%', 5)}
+          ${campo('flujoR', 'Flujo del relleno', '%', 5)}
           <label class="imp-campo imp-campoSel"><span>Tipo de relleno</span><select data-k="tipo">${TIPOS_RELLENO.map(([v, t]) => `<option value="${v}" ${E.aj.tipo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
           ${campo('paredes', 'Paredes', 'líneas', 1)}
+          <label class="imp-campo imp-campoSel" title="Dónde empieza y cierra cada vuelta de pared. En la vista se marca en azul."><span>Costura</span><select data-k="costura">${COSTURAS.map(([v, t]) => `<option value="${v}" ${E.aj.costura === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
           <div class="imp-nota" title="Salen del perfil (pestaña Ajustes de esta impresora); lo que cambie aquí vale solo para este G-code.">Vale solo para este G-code · <a href="#" id="impPerfil">Volver al perfil</a></div>
           <hr>
           <div class="imp-resumen" id="impResumen"></div>
@@ -90,9 +95,9 @@ export async function pintarImpresion(cuerpo, ctx) {
       </div>
       <div class="imp-flot imp-leyenda" id="impLeyenda"></div>
       <div class="imp-flot imp-barraCapa">
-        <button id="impPlay" title="Ver cómo se imprime">▶</button>
-        <span>Capa</span><input type="range" id="impCapa" min="0" max="0" value="0"><span id="impCapaTxt" class="imp-capaTxt"></span>
-        <button id="impEnfocar">Mirar la capa</button><button id="impTodo">Ver todo</button>
+        <button id="impPlay" title="Ver cómo se imprime" aria-label="Reproducir">▶</button>
+        <div class="imp-linea" id="impLinea"><input type="range" id="impCapa" min="0" max="0" step="0.01" value="0" aria-label="Capa"></div><span id="impCapaTxt" class="imp-capaTxt"></span>
+        <button id="impBoquilla" aria-pressed="false" title="Acerca la vista y recorre despacio la línea que se está poniendo">Seguir la boquilla</button><button id="impEnfocar">Mirar la capa</button><button id="impTodo">Ver todo</button>
       </div>
       <div class="imp-flot imp-cola" id="impCola"></div>
       <div class="imp-flot imp-laminando" id="impLaminando" hidden></div>
@@ -106,15 +111,16 @@ export async function pintarImpresion(cuerpo, ctx) {
   try { vista = crearVistaCinta(cv, { ancho: cinta().ancho, angulo: cinta().angulo }); }
   catch (e) { escena.insertAdjacentHTML('beforeend', `<div class="imp-flot imp-laminando">No se pudo abrir la vista 3D: ${esc(e.message)}</div>`); return; }
 
+  const rango = $('impCapa');
   // ---------- laminar en segundo plano ----------
   // si se pide otra cosa a mitad (otra selección u otro ajuste), se corta ese trabajo y se empieza de nuevo
-  let trabajador = null, ocupado = false, pedidoId = 0, espera = null, R = null, firmaR = '', capa = 0, reloj = null;
+  let trabajador = null, ocupado = false, pedidoId = 0, espera = null, R = null, firmaR = '', capa = 0, paso = 0, corre = false, lento = false, cuadro = 0;   // paso = capa con decimales (la cantidad de capas = terminado)
   const nuevoTrabajador = () => { trabajador = new Worker(new URL('./laminarCinta.worker.js', import.meta.url), { type: 'module' }); trabajador.onmessage = alResponder;
     // si el laminador se cae entero, se avisa (antes quedaba "Laminando…" para siempre)
     trabajador.onerror = e => { ocupado = false; firmaR = ''; if (!vista) return; $('impLaminando').hidden = true; $('impAvisos').textContent = 'Error al laminar: ' + (e.message || 'no se pudo abrir el laminador') + '. Recargue la página.'; nuevoTrabajador(); }; };
   nuevoTrabajador();
   soltarActual = () => {
-    clearTimeout(espera); clearInterval(reloj); trabajador?.terminate(); trabajador = null;
+    clearTimeout(espera); cancelAnimationFrame(cuadro); corre = false; trabajador?.terminate(); trabajador = null;
     vista?.soltar(); vista = null;
   };
 
@@ -140,10 +146,10 @@ export async function pintarImpresion(cuerpo, ctx) {
       el.innerHTML = `Laminando ${ps.length} plantilla${ps.length === 1 ? '' : 's'} (${pacs} paciente${pacs === 1 ? '' : 's'})… <span id="impPct">0 %</span>
         <div class="imp-barra"><i id="impBarra"></i></div><div class="imp-nota">Unos 8 s por plantilla. Mientras, se ve lo anterior en gris.</div>`;
       cv.classList.toggle('imp-viejo', !!R && ps.length > 0);
-      if (!ps.length) { R = null; firmaR = ''; vista.poner([], []); textos(); dibujar2D(); return; }
+      if (!ps.length) { parar(); R = null; firmaR = ''; vista.poner([], []); pintarLinea(); textos(); dibujar2D(); return; }
       if (ocupado) { trabajador.terminate(); nuevoTrabajador(); }
       ocupado = true;
-      trabajador.postMessage({ id: ++pedidoId, firma: firma(), piezas: ps.map(p => ({ g: forma(p.it, p.lado), nombre: p.nombre })), op: opciones() });
+      trabajador.postMessage({ id: ++pedidoId, firma: firma(), piezas: ps.map(p => ({ g: forma(p.it, p.lado), nombre: p.nombre, lado: p.lado })), op: opciones() });
     }, 350);
   }
   function alResponder({ data }) {
@@ -154,11 +160,13 @@ export async function pintarImpresion(cuerpo, ctx) {
     // si cambió qué plantillas van (no solo un ajuste), se encuadra todo de nuevo para que se vean las nuevas
     const nuevas = !R || R.piezas.map(p => p.nombre).join() !== data.piezas.map(p => p.nombre).join();
     R = data; firmaR = data.firma;
+    // en la máquina, X y el avance de la cinta van al revés que en un plano visto desde arriba: para verlas como salen
+    // (el derecho como derecho), la vista da vuelta X. El G-code no se toca.
+    const AN = cinta().ancho; R.capas = R.capas.map(c => ({ ...c, recorridos: c.recorridos.map(r => ({ ...r, pts: r.pts.map(([x, s]) => [AN - x, s]) })) }));
     vista.poner(R.capas, R.piezas);
-    const r = $('impCapa'); r.max = R.capas.length - 1;
-    capa = nuevas ? R.capas.length - 1 : Math.min(capa, R.capas.length - 1); r.value = capa; vista.capa(capa);
-    if (nuevas) verTodo();
-    textos(); dibujar2D();
+    pintarLinea();
+    if (nuevas) { parar(); seguir(false); }
+    irA(nuevas ? R.capas.length : Math.min(paso, R.capas.length)); textos();
   }
 
   // ---------- textos ----------
@@ -169,13 +177,17 @@ export async function pintarImpresion(cuerpo, ctx) {
       + (it.pies === 'der' ? ' (solo derecho)' : it.pies === 'izq' ? ' (solo izquierdo)' : '');
     return its.map(uno).join(' + ').slice(0, 180).trim() + ' cinta BETA.gcode';
   };
+  const dura = s => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`; };
+  function textoCapa() {
+    const c = R?.capas[capa], n = R?.capas.length;
+    $('impCapaTxt').innerHTML = c ? `<b>Capa ${capa + 1}</b> de ${n} · cinta ${c.z.toFixed(0)} mm${paso < n ? ` · faltan ≈ ${dura(R.segundos * (1 - paso / n))}` : ''}` : '—';
+  }
   function textos() {
-    const c = R?.capas[capa];
-    $('impCapaTxt').textContent = c ? `${capa + 1} de ${R.capas.length} · cinta ${c.z.toFixed(0)} mm` : '—';
+    textoCapa();
     $('impLeyenda').innerHTML = E.modo === 'plantilla' && R
       ? R.piezas.map((p, i) => `<div><i style="background:${COLORES_PIEZA[i % 6]}"></i>${esc(p.nombre)}</div>`).join('')
       : E.modo === 'material' ? '<div><i style="background:#dbd9d1"></i>Color del filamento (TPU espumado)</div>'
-      : `<div><i style="background:${COLORES_TIPO.exterior}"></i>Pared exterior</div><div><i style="background:${COLORES_TIPO.interior}"></i>Paredes interiores</div><div><i style="background:${COLORES_TIPO.relleno}"></i>Relleno ${{ giroide: 'giroide', cubico: 'cúbico', concentrico: 'concéntrico' }[E.aj.tipo]}</div>`;
+      : `<div><i style="background:${COLORES_TIPO.exterior}"></i>Pared exterior</div><div><i style="background:${COLORES_TIPO.interior}"></i>Paredes interiores</div><div><i style="background:${COLORES_TIPO.relleno}"></i>Relleno ${{ giroide: 'giroide', cubico: 'cúbico', concentrico: 'concéntrico' }[E.aj.tipo]}</div><div><i style="background:${COLORES_TIPO.costura}"></i>Costura</div>`;
     const min = R ? Math.round(R.segundos / 60) : 0;
     $('impResumen').innerHTML = R ? `
       <div><span>Plantillas</span><b>${R.piezas.length}</b></div>
@@ -228,29 +240,40 @@ export async function pintarImpresion(cuerpo, ctx) {
       g2.beginPath(); r.pts.forEach((p, i) => { const [a, b] = P(p); i ? g2.lineTo(a, b) : g2.moveTo(a, b); }); g2.stroke();
     }
     g2.globalAlpha = 1;
+    for (const r of c.recorridos) if (r.costura) { const [a, b] = P(r.pts[0]); g2.fillStyle = COLORES_TIPO.costura; g2.strokeStyle = '#fff'; g2.lineWidth = 1.5; g2.beginPath(); g2.arc(a, b, 4.5, 0, 7); g2.fill(); g2.stroke(); }
     $('impTit2d').textContent = `Capa ${capa + 1}, de frente al cabezal · líneas de ${n1(ancho)} mm`;
   }
 
   // ---------- nombres sobre cada plantilla ----------
-  const ro = $('impRotulos'), gr = ro.getContext('2d');
-  vista.alDibujar(() => {
-    const dpr = devicePixelRatio || 1, W = ro.clientWidth, H = ro.clientHeight;
-    if (ro.width !== Math.round(W * dpr) || ro.height !== Math.round(H * dpr)) { ro.width = Math.round(W * dpr); ro.height = Math.round(H * dpr); }
-    gr.setTransform(dpr, 0, 0, dpr, 0, 0); gr.clearRect(0, 0, W, H);
-    if (!R || !vista) return;
-    gr.font = '600 12px system-ui, "Segoe UI", sans-serif'; gr.textAlign = 'center';
-    R.piezas.forEach((p, i) => {
-      const q = vista.proyectar([cinta().centroX ?? 105, p.b0 + p.largo / 2, p.alto + 14]); if (!q?.visible) return;
-      const w = gr.measureText(p.nombre).width + 12;
-      gr.fillStyle = 'rgba(255,255,255,.9)'; gr.fillRect(q.x - w / 2, q.y - 14, w, 19);
-      gr.fillStyle = E.modo === 'plantilla' ? COLORES_PIEZA[i % 6] : '#1f2630'; gr.fillText(p.nombre, q.x, q.y);
+  // al costado de cada una, con cuánto va; si dos se pisan (muchas en la cinta), queda la que está más cerca del cabezal
+  const ro = $('impRotulos');
+  function pintarLinea() {
+    const l = $('impLinea'), n = R?.capas.length ?? 0, total = R?.largoCinta || 1; l.querySelectorAll('div').forEach(x => x.remove()); ro.innerHTML = ''; rango.max = n;
+    (R?.piezas ?? [null]).forEach((p, i, a) => {
+      const d = document.createElement('div'), b = document.createElement('i'), de = i ? (p.b0 / total) * 100 : 0, hasta = p && i < a.length - 1 ? (a[i + 1].b0 / total) * 100 : 100;
+      Object.assign(b.dataset, { de, hasta }); d.style.left = `calc(${de}% + ${i ? 1.5 : 0}px)`; d.style.right = `calc(${100 - hasta}% + ${i < a.length - 1 ? 1.5 : 0}px)`; d.append(b); l.prepend(d);
+      if (p) ro.insertAdjacentHTML('beforeend', `<div class="imp-rot"><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5"/><circle cx="7" cy="7" r="5" transform="rotate(-90 7 7)"/></svg><span>${esc(p.nombre)}</span><em></em></div>`);
     });
+  }
+  const pintarAvance = () => { const n = R?.capas.length || 1; for (const b of cuerpo.querySelectorAll('#impLinea i')) b.style.width = Math.max(0, Math.min(1, ((R ? paso / n : 0) * 100 - b.dataset.de) / (b.dataset.hasta - b.dataset.de))) * 100 + '%'; };
+  vista.alDibujar(() => {
+    if (!R || !vista) return;
+    const z = paso >= R.capas.length ? Infinity : R.capas[capa].z, puestos = [], W = ro.clientWidth, H = ro.clientHeight;
+    for (let i = R.piezas.length - 1; i >= 0; i--) {
+      const p = R.piezas[i], el = ro.children[i]; if (!el) continue;
+      const a = Math.max(0, Math.min(1, (z - p.b0) / p.largo)), q = a > 0.25 && !lento ? vista.proyectar([cinta().ancho - 20, p.b0 + (p.largo * a) / 2, 4]) : null, w = el.offsetWidth / 2 + 4;
+      const ve = q?.visible && q.x > w && q.x < W - w && q.y > 90 && q.y < H - 80 && !puestos.some(o => Math.abs(o.x - q.x) < o.w + w && Math.abs(o.y - q.y) < 30);
+      el.classList.toggle('ve', !!ve); if (!ve) continue;
+      puestos.push({ x: q.x, y: q.y, w }); el.classList.toggle('lista', a >= 1);
+      el.style.transform = `translate(${Math.round(q.x)}px, ${Math.round(q.y)}px) translate(-50%, -100%)`;
+      el.querySelector('circle + circle').setAttribute('stroke-dasharray', `${(a * 31.4).toFixed(1)} 40`); el.querySelector('em').textContent = a >= 1 ? '' : Math.round(a * 100) + ' %';
+    }
   });
 
   // ---------- controles ----------
   cuerpo.querySelectorAll('[data-k]').forEach(el => el.addEventListener('input', () => {
     const k = el.dataset.k;
-    if (k === 'tipo') E.aj.tipo = el.value;
+    if (k === 'tipo' || k === 'costura') E.aj[k] = el.value;
     else { const v = parseFloat(el.value); if (!Number.isFinite(v)) return; E.aj[k] = v; }
     textos(); laminar();
   }));
@@ -292,21 +315,36 @@ export async function pintarImpresion(cuerpo, ctx) {
     E.sel.has(it.id) ? E.sel.delete(it.id) : E.sel.add(it.id);
     pintarCola(); textos(); laminar();
   });
-  const rango = $('impCapa');
-  const irA = n => { if (!vista) return; capa = n; rango.value = n; vista.capa(n); textos(); dibujar2D(); };
-  rango.addEventListener('input', () => irA(+rango.value));
-  $('impPlay').onclick = () => {
-    if (reloj) { clearInterval(reloj); reloj = null; $('impPlay').textContent = '▶'; return; }
-    if (!R) return; if (capa >= R.capas.length - 1) irA(0);
-    $('impPlay').textContent = '❚❚';
-    reloj = setInterval(() => { if (!R || capa >= R.capas.length - 1) { $('impPlay').click(); return; } irA(Math.min(capa + 4, R.capas.length - 1)); }, 50);
-  };
-  function verTodo() {
-    if (!R?.piezas.length) return; const fin = R.piezas.at(-1);
-    vista.encuadrar([0, -20, 0, cinta().ancho, fin.b0 + fin.largo + 20, 30], -35, 28);
+  // paso = capa con decimales; lo que cuesta (textos y capa de frente) solo cuando cambia de capa
+  function irA(t) {
+    if (!vista || !R) return;
+    const n = R.capas.length, c = Math.max(0, Math.min(n - 1, Math.floor(t))), otra = c !== capa || t >= n || !corre; paso = Math.max(0, Math.min(n, t)); capa = c;
+    rango.value = paso; vista.capa(paso); pintarAvance(); if (otra) { textoCapa(); dibujar2D(); }
   }
-  $('impTodo').onclick = verTodo;
-  $('impEnfocar').onclick = () => { const c = R?.capas[capa]; if (c) vista.encuadrar([cinta().centroX - 60, c.z - 45, 0, cinta().centroX + 60, c.z + 5, 25], 170, 52); };
+  function boton() { const b = $('impPlay'); b.textContent = corre ? '❚❚' : '▶'; b.setAttribute('aria-label', corre ? 'Pausar' : 'Reproducir'); }
+  function parar() { corre = false; cancelAnimationFrame(cuadro); vista?.animar(false); boton(); }
+  function arrancar() {
+    if (!R) return; if (paso >= R.capas.length) { irA(0); vista.camara(lento ? 'capa' : 'auto'); }
+    corre = true; vista.animar(true); boton(); let antes = performance.now();
+    const seguido = ahora => {
+      if (!corre || !vista || !R) return; const dt = Math.max(0, Math.min(0.1, (ahora - antes) / 1000)); antes = ahora;
+      // un par tarda unos 30 s; una cola larga, un minuto; siguiendo la boquilla, unos 2 s por capa
+      irA(paso + dt * (lento ? 0.45 : Math.max(18, R.capas.length / 60)));
+      if (paso >= R.capas.length) parar(); else cuadro = requestAnimationFrame(seguido);
+    };
+    cuadro = requestAnimationFrame(seguido);
+  }
+  function seguir(v) { lento = v; $('impBoquilla').setAttribute('aria-pressed', v); $('impBoquilla').classList.toggle('si', v); vista?.seguirBoquilla(v); vista?.camara(v ? 'capa' : 'auto'); }
+  rango.addEventListener('input', () => { parar(); irA(lento ? +rango.value : Math.round(+rango.value)); });
+  $('impPlay').onclick = () => corre ? parar() : arrancar();
+  $('impBoquilla').onclick = () => {
+    if (!R) return; if (lento) { seguir(false); return; }
+    // al principio o ya terminado no hay mucho que ver: se va a la mitad de la primera plantilla
+    if (paso >= R.capas.length || capa < 20) { const p = R.piezas[0], k = R.capas.findIndex(c => c.z > p.b0 + p.largo / 2); irA(Math.max(0, k)); }
+    seguir(true); if (!corre) arrancar();
+  };
+  $('impTodo').onclick = () => { if (lento) seguir(false); vista.camara('todo'); };
+  $('impEnfocar').onclick = () => { if (R) vista.camara('capa'); };
   new ResizeObserver(() => dibujar2D()).observe(c2);
 
   // ---------- G-code ----------
@@ -361,7 +399,7 @@ export async function pintarImpresion(cuerpo, ctx) {
     $('impPrueba').disabled = true;
     try {
       const { gcodeCinta } = await import('../motor/cinta.js');
-      const r = gcodeCinta([{ g: forma(p.it, p.lado), nombre: p.nombre + ' (prueba 40 mm)' }], { ...opciones(), hastaMm: 40 });
+      const r = gcodeCinta([{ g: forma(p.it, p.lado), nombre: p.nombre + ' (prueba 40 mm)', lado: p.lado }], { ...opciones(), hastaMm: 40 });
       if (r.avisos.length) { aviso('No se generó la prueba: ' + r.avisos.join(' ')); return; }
       const donde = await guardar(nombre, r.texto), min = Math.round(r.segundos / 60);
       $('impDespues').innerHTML = `<div class="imp-listo">Guardada la prueba "${esc(nombre)}" en ${esc(donde)}: ${r.numCapas} capas, ≈ ${min} min. Imprímala mirando la máquina.</div>`;

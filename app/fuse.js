@@ -9,14 +9,19 @@
 //   - Enviar (2026-12-23): sube el lote a la cola de la Fuse 1+ por su IP (está en otra sede); lo arranca alguien en su pantalla.
 //   - En la máquina: la Fuse dibujada con lo que informa y su lote en 3D (app/fuseMaquina.js, app/fuseCamara.js) y sus avisos (app/fuseAvisos.js); lotes y fallas (app/fuseLotes.js) y el
 //     mantenimiento usa los tiempos oficiales de Formlabs (servidor/fuseMant.js).
-// Las cuentas (choques, corte, lugar de la etiqueta) están en app/fuseLote.js.
+//   - Ver cómo se imprime (28/12, Ernesto eligió "Desempolvado"): animación del lote capa por capa (app/vistaFuse.js).
+//   - Las Motion van en horizontal (28/12, Ernesto), en pila y con la base hacia abajo; las demás, de pie. Compactar no las
+//     pone de pie: PreForm solo mueve las otras.
+// Las cuentas (choques, corte, pila, lugar de la etiqueta) están en app/fuseLote.js.
 import { pintarMaquina } from './fuseMaquina.js';
 import { pintarLotes, pintarFallas } from './fuseLotes.js';
 import { svgDeCola } from '../motor/dibujoBase.js';
+import { huecosDeCola } from '../motor/texturas.js';
 import { crearVisor, crearCubo } from './visor.js';
-import { solido, volumen, aSTL } from '../motor/plantilla.js';
+import { crearVistaFuse } from './vistaFuse.js';
+import { generar, prepararAcabado, prepararHorma, solido, volumen, aSTL } from '../motor/plantilla.js';
 import { leerSTL } from '../motor/escaneo.js';
-import { IDENTIDAD, caja3, celdas, choquesDe, dentro, enSuLugar, girarPieza, lugarEtiqueta, pintarCorte, tramosEn } from './fuseLote.js';
+import { IDENTIDAD, caja3, celdas, choquesDe, crearPila, dentro, enHorizontal, enSuLugar, girarPieza, lugarEtiqueta, pintarCorte, tramosEn, yaGirada } from './fuseLote.js';
 import { puede, servidorUsuarios, tokenSesion } from './sesion.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -48,9 +53,9 @@ const PARED = 6.1;   // a los costados: un poco más, porque las esquinas de la 
 const COLORES = [[0.16, 0.42, 0.85], [0.93, 0.52, 0.16], [0.2, 0.66, 0.42], [0.78, 0.25, 0.4], [0.5, 0.36, 0.8], [0.1, 0.6, 0.7], [0.75, 0.6, 0.1], [0.45, 0.45, 0.5]];
 
 // estado (se mantiene al ir y volver de la pantalla)
-const E = { pest: 'lote', modelo: 'fuse1mas', material: 'pa12', ajuste: null, sep: 4, sepPedida: 4, sepMat: null, fuera: new Set(), stl: [], preform: null, alPreform: null,
+const E = { pest: 'lote', prueba: false, modelo: 'fuse1mas', material: 'pa12', ajuste: null, sep: 4, sepPedida: 4, sepMat: null, fuera: new Set(), stl: [], preform: null, alPreform: null,
   // lugar de cada pieza (id → { m, p }); tocado = ya no se acomoda solo; sobran = no entraron; atras = para deshacer
-  lugar: new Map(), envio: null, tocado: false, sobran: new Set(), fijas: new Set(), copias: [], etiquetas: new Map(), etq: { modo: 'relieve', alto: 6 }, grados: 90, atras: [] };
+  lugar: new Map(), envio: null, tocado: false, sobran: new Set(), fijas: new Set(), postura: new Map(), copias: [], etiquetas: new Map(), etq: { modo: 'relieve', alto: 6 }, grados: 90, atras: [] };
 const cacheCanto = new WeakMap();
 let soltarActual = null;
 export function soltarFuse() { soltarActual?.(); soltarActual = null; }
@@ -60,8 +65,25 @@ const deB64 = s => { const t = atob(s), b = new Uint8Array(t.length); for (let i
 const cacheTri = new Map();
 function triDeCola(it, lado) {
   const k = it.id + ':' + lado + ':' + it.enviado;
-  if (!cacheTri.has(k)) { const f = it[lado]; cacheTri.set(k, solido({ ns: f.ns, nr: f.nr, x: deB64(f.x), y: deB64(f.y), z: deB64(f.z), zb: deB64(f.zb), svg: svgDeCola(f.svg) })); }
+  if (!cacheTri.has(k)) { const f = it[lado]; cacheTri.set(k, solido({ ns: f.ns, nr: f.nr, x: deB64(f.x), y: deB64(f.y), z: deB64(f.z), zb: deB64(f.zb), svg: svgDeCola(f.svg), huecos: huecosDeCola(f.huecos) })); }
   return cacheTri.get(k);
+}
+// Prueba con plantillas 3/4 (Ernesto, 2026-12-28): pares de ejemplo hechos con el motor de verdad, como las 3/4 de PA11
+// (hueca por debajo 2 mm, corte redondeado, nervaduras). No son de ningún paciente y no tocan la cola.
+const TALLAS_PRUEBA = [240, 250, 260];
+const TRES_CUARTOS = { externo: 0.63, interno: 0.7, mezcla: 30, grosor: 0.9, forma: 'cascaron', espesor: 2, corte: 'redondeado', nervaduras: true, talonPlano: true };
+let piezas34 = null;
+function pruebas34() {
+  return piezas34 ??= (async () => {
+    const leer = async r => { const x = await fetch(new URL('../biblioteca/' + r, import.meta.url)); if (!x.ok) throw new Error(`falta biblioteca/${r}`); return x.json(); };
+    const bib = await leer('biblioteca.json'), h = bib.hormas[0], [dh, da] = await Promise.all([leer(h.archivo), leer(bib.acabados[0].archivo)]);
+    const horma = prepararHorma(dh, h.ref), acabado = prepararAcabado(da), out = [];
+    for (const largo of TALLAS_PRUEBA) for (const lado of ['der', 'izq']) {
+      const tri = solido(generar(horma, { largo, antepie: 2, copa: 14, arco: 18, acabado, canto: 1.2, lado, tresCuartos: TRES_CUARTOS })), pac = `Prueba 3/4 · ${largo} mm`;
+      out.push({ id: `p34-${largo}:${lado}`, paciente: pac, nombre: `${pac} · ${lado === 'izq' ? 'izquierdo' : 'derecho'}`, extra: 'Motion 3/4', lado, de: { stl: { tri }, prueba: true } });
+    }
+    return out;
+  })().catch(e => { piezas34 = null; throw e; });
 }
 // De pie: el lado más largo va hacia arriba (Z, la cámara tiene 300 mm), el siguiente a lo ancho (X). Es un giro, no
 // un espejo: si la permutación de ejes es impar se da vuelta un eje.
@@ -78,9 +100,9 @@ function deCanto(tri) {
 
 // ---- acomodo simple de prueba: capas de piezas de pie; en cada capa, rectángulos libres (MaxRects, el lado corto
 // que mejor calza). PreForm acomoda más apretado (inclina y encaja piezas); esto es para ver la idea.
-function acomodar(piezas, M, sep, techo) {
+function acomodar(piezas, M, sep, techo, piso = MARGEN) {
   const W = M.x - 2 * PARED + sep, D = M.y - 2 * PARED + sep, ZT = M.z - techo;
-  let resto = [...piezas].sort((a, b) => b.h - a.h || b.w * b.p - a.w * a.p), z0 = MARGEN;
+  let resto = [...piezas].sort((a, b) => b.h - a.h || b.w * b.p - a.w * a.p), z0 = piso;
   const puestas = [];
   while (resto.length) {
     let libres = [{ x: 0, y: 0, w: W, d: D }], capa = [], alto = 0;
@@ -173,6 +195,7 @@ async function pedirFuse(parte, cuerpo, binario) {
   if (!r.ok) throw new Error(d.error || `El servidor respondió ${r.status}.`);
   return d;
 }
+const giradas = new WeakMap();   // giro → pieza ya girada para PreForm
 const refDe = new WeakMap();   // forma → huella en el servidor (no se sube dos veces)
 async function subirFormas(ps) {
   const formas = [...new Set(ps.map(p => p.tri))], ya = formas.filter(t => refDe.has(t));
@@ -258,18 +281,22 @@ const HERR = [
 ];
 
 async function pintarLote(cuerpo, ctx, P) {
-  let cola = [];
-  try { cola = (await ctx.leerCola()).filter(x => x.estado !== 'impresa'); } catch (e) { cuerpo.innerHTML = `<div class="inicio-aviso"><p>No se pudo leer la cola de impresión: ${esc(e.message)}</p></div>`; return; }
+  let cola = [], de34 = [];
+  if (E.prueba) { try { de34 = await pruebas34(); } catch (e) { E.prueba = false; alert('No se pudieron armar las plantillas de prueba 3/4: ' + e.message); } }
+  if (!E.prueba) try { cola = (await ctx.leerCola()).filter(x => x.estado !== 'impresa'); } catch (e) { cuerpo.innerHTML = `<div class="inicio-aviso"><p>No se pudo leer la cola de impresión: ${esc(e.message)}</p></div>`; return; }
   // piezas disponibles: cada pie de cada diseño de la cola, los STL agregados a mano y las copias
-  const pacientes = [...new Set([...cola.map(x => x.paciente), ...E.stl.map(s => s.paciente)])];
+  const pacientes = [...new Set([...cola.map(x => x.paciente), ...(E.prueba ? de34 : E.stl).map(s => s.paciente)])];
   const colorDe = pac => COLORES[pacientes.indexOf(pac) % COLORES.length];
   const base = [];
   for (const it of cola) for (const lado of it.pies === 'izq' ? ['izq'] : it.pies === 'der' ? ['der'] : ['der', 'izq'])
     base.push({ id: it.id + ':' + lado, paciente: it.paciente, nombre: `${it.paciente} · ${lado === 'izq' ? 'izquierdo' : 'derecho'}`, extra: [it.talla, it.material?.nombre].filter(Boolean).join(' · '), lado, de: { it, lado } });
-  for (const s of E.stl) base.push({ id: s.id, paciente: s.paciente, nombre: s.nombre, extra: 'STL agregado', de: { stl: s } });
+  if (E.prueba) base.push(...de34);
+  else for (const s of E.stl) base.push({ id: s.id, paciente: s.paciente, nombre: s.nombre, extra: 'STL agregado', de: { stl: s } });
   E.copias = E.copias.filter(c => base.some(b => b.id === c.de));
   const todas = () => [...base, ...E.copias.map((c, i, l) => { const b = base.find(x => x.id === c.de), n = l.slice(0, i + 1).filter(x => x.de === c.de).length + 1; return { ...b, id: c.id, nombre: `${b.nombre} (${n})`, copia: true }; })];
   const prep = new Map();
+  // en horizontal: las Motion (por su material, o porque el nombre del STL lo dice), salvo que se cambie a mano
+  const esHorizontal = x => E.postura.get(x.id) ?? (x.de.prueba || x.de.it?.material?.id === 'motion' || /\bmotion\b/i.test(x.de.it?.material?.nombre ?? (x.de.stl ? x.nombre : '')));
   const pieza = x => {
     const k = E.copias.find(c => c.id === x.id)?.de ?? x.id;
     if (!prep.has(k)) {
@@ -277,23 +304,31 @@ async function pintarLote(cuerpo, ctx, P) {
       if (!cacheCanto.has(tri)) cacheCanto.set(tri, deCanto(tri));
       const c = cacheCanto.get(tri); prep.set(k, { ...c, vol: Math.abs(volumen(c.tri)) });
     }
-    return { ...x, ...prep.get(k), color: colorDe(x.paciente) };
+    const c = prep.get(k), hor = esHorizontal(x);
+    if (hor && c.plana === undefined) c.plana = enHorizontal(c.tri, c.abajo, MODELOS[E.modelo]);
+    return { ...x, ...c, hor, color: colorDe(x.paciente) };
   };
 
   const opcMod = Object.entries(MODELOS).map(([k, m]) => `<option value="${k}" ${E.modelo === k ? 'selected' : ''}>${m.nombre}</option>`).join('');
   cuerpo.innerHTML = `<div class="fresado fuse">
       <div class="fr-cola">
         <div class="fr-tit">Piezas para el lote</div>
+        <div class="fu-origen" role="group" aria-label="De dónde salen las piezas"><button data-origen="" aria-pressed="${!E.prueba}">De la cola</button><button data-origen="1" aria-pressed="${E.prueba}" title="Pares 3/4 de ejemplo, para probar la Fuse sin usar plantillas de pacientes">Prueba 3/4</button></div>
         <div id="fuLista"></div>
-        ${P('agregar') ? `<button id="fuSTL">Agregar STL…</button><input type="file" id="fuArchivo" accept=".stl" multiple hidden>` : ''}
+        ${P('agregar') && !E.prueba ? `<button id="fuSTL">Agregar STL…</button><input type="file" id="fuArchivo" accept=".stl" multiple hidden>` : ''}
         <div class="fila-b fu-todas"><button class="pil gris mini" id="fuTodas">Todas</button><button class="pil gris mini" id="fuNinguna">Ninguna</button></div>
-        <p class="al-nota">Salen de la cola de impresión (4. Exportar → "Enviar a cola de impresión").</p>
+        <p class="al-nota">${E.prueba ? 'Plantillas 3/4 de ejemplo: huecas por debajo (2 mm), corte redondeado y nervaduras. No son de pacientes y la cola no cambia.' : 'Salen de la cola de impresión (4. Exportar → "Enviar a cola de impresión").'}</p>
       </div>
       <div class="fr-centro">
         <div class="fr-visor"><canvas id="fuLienzo" tabindex="0" aria-label="Cámara de la Fuse con las piezas"></canvas><canvas id="fuCubo" class="fr-cubo" title="Clic en una cara o esquina para mirar desde ahí; arrastrar para girar"></canvas>
           <div class="fu-herr" role="toolbar" aria-label="Herramientas del lote">${HERR.map(([k, h, t]) => `<button data-herr="${k}" title="${t}">${h}</button>`).join('')}</div>
           <div class="fu-pieza" id="fuPieza" hidden></div>
           <div class="fu-capas"><input type="range" id="fuCorte" min="0" max="1000" value="1000" aria-label="Corte por capas"><span id="fuCorteTxt">Capas</span></div>
+          <canvas id="fuAnim" hidden aria-label="Animación de la impresión del lote"></canvas><div id="fuRotulos" class="fu-rotulos" hidden></div>
+          <div class="fu-ver" id="fuVer" hidden><button id="fuVolver">← Volver a acomodar</button><button data-nylon="" aria-pressed="true">Por paciente</button><button data-nylon="1" aria-pressed="false">Color del nylon</button></div>
+          <button class="fu-play" id="fuAnimar" title="Animación: el lote capa por capa y el desempolvado">▶ Ver cómo se imprime</button>
+          <div class="fu-barra" id="fuBarra" hidden><button id="fuPlay" aria-label="Pausar">❚❚</button><div class="imp-linea"><div style="left:0;right:0"><i></i></div><input type="range" id="fuPaso" min="0" step="0.01" aria-label="Capa de la animación"></div>
+            <span id="fuPasoTxt"></span><button id="fuLaser" aria-pressed="false" title="Acerca la vista y recorre despacio lo que dibuja el láser">Seguir el láser</button><button id="fuTodo">Ver todo</button></div>
           <div class="fu-seccion" id="fuSeccion" hidden><canvas width="330" height="330"></canvas><span></span></div>
           <div class="fu-espera" id="fuEspera" role="status" hidden></div>
           <div class="fr-ayuda">Clic en una pieza: elegirla y arrastrarla · fondo: mover la vista · derecho: girar · rueda: acercar</div></div>
@@ -320,13 +355,15 @@ async function pintarLote(cuerpo, ctx, P) {
   try { visor = crearVisor(lienzo); } catch (e) { cuerpo.querySelector('.fr-visor').innerHTML = `<p class="fr-mal">${esc(e.message)}</p>`; return; }
   crearCubo($('fuCubo'), visor);
   let vivo = true, reloj = null;
-  soltarActual = () => { vivo = false; clearTimeout(reloj); try { lienzo.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* ya suelto */ } };
+  // animación (28/12): on = a la vista; t = capa con decimales (nc = terminado)
+  const A = { on: false, vista: null, t: 0, nc: 1, corre: false, laser: false, nylon: false, cuadro: 0, antes: 0, corte: 0 };
+  soltarActual = () => { vivo = false; clearTimeout(reloj); cancelAnimationFrame(A.cuadro); A.vista?.soltar(); try { lienzo.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* ya suelto */ } };
   let lote = null, primera = true, sel = null, ocupado = false, rev = null, paso = 5, nMallas = new Map();
   const rehacer = () => { soltarFuse(); pintarLote(cuerpo, ctx, P); };
   const motor = () => !!E.preform?.preform && P('agregar');
 
   // ---- lugares ----
-  const foto = () => ({ lugar: new Map(E.lugar), copias: [...E.copias], fuera: new Set(E.fuera), etiquetas: new Map(E.etiquetas), fijas: new Set(E.fijas), sobran: new Set(E.sobran), tocado: E.tocado });
+  const foto = () => ({ lugar: new Map(E.lugar), copias: [...E.copias], fuera: new Set(E.fuera), etiquetas: new Map(E.etiquetas), fijas: new Set(E.fijas), postura: new Map(E.postura), sobran: new Set(E.sobran), tocado: E.tocado });
   const recordar = () => { E.atras.push(foto()); if (E.atras.length > 40) E.atras.shift(); };
   const deshacer = () => { const f = E.atras.pop(); if (!f) return; Object.assign(E, f); calcular(); };
   const lugarSimple = p => p.giro ? { m: [0, -1, 0, 1, 0, 0, 0, 0, 1], p: [p.x + p.p, p.y, p.z] } : { m: IDENTIDAD, p: [p.x, p.y, p.z] };
@@ -336,9 +373,19 @@ async function pintarLote(cuerpo, ctx, P) {
     if (!c || c.lugar !== lugar) { const mundo = enSuLugar(p.tri, lugar); c = { lugar, mundo, caja: caja3(mundo), celdas: celdas(mundo) }; enCamara.set(p.id, c); }
     return { ...p, ...c, desp: [0, 0, 0] };
   }
+  // las horizontales, en pila: sobre lo que ya esté puesto. Primero las planas y al final las inclinadas; mismo pie junto, que encaja mejor
+  function apilar(ps, puestas = []) {
+    const M = MODELOS[E.modelo], pila = crearPila(M, E.sep, MARGEN), lugares = new Map(); let hasta = 0;
+    for (const q of puestas) pila.ocupar(q.tri, q.lugar);
+    for (const p of [...ps].sort((a, b) => (a.plana?.inclina ?? 99) - (b.plana?.inclina ?? 99) || String(a.lado).localeCompare(String(b.lado)) || b.h - a.h)) {
+      const r = p.plana && pila.poner(p.tri, p.plana.m, M.z - MATERIALES[E.material].techo); if (r) { lugares.set(p.id, r.lugar); hasta = Math.max(hasta, r.hasta); }
+    }
+    return { lugares, hasta };
+  }
   // primer hueco libre (por cajas) para una pieza que se suma a un lote ya acomodado
   function hueco(p, puestas) {
     const M = MODELOS[E.modelo], s = E.sep;
+    if (p.hor) return apilar([p], puestas).lugares.get(p.id) ?? null;
     const alturas = [MARGEN, ...puestas.map(q => q.caja[1][2] + s)].sort((a, b) => a - b);
     for (const z of alturas) {
       if (z + p.h > M.z - MATERIALES[E.material].techo) continue;
@@ -359,7 +406,9 @@ async function pintarLote(cuerpo, ctx, P) {
     const ps = todas().filter(x => !E.fuera.has(x.id)).map(pieza);
     if (!E.tocado) {
       E.lugar = new Map(); E.sobran = new Set();
-      const r = acomodar(ps, MODELOS[E.modelo], E.sep, MATERIALES[E.material].techo);
+      const h = apilar(ps.filter(p => p.hor));
+      for (const p of ps) if (p.hor) h.lugares.has(p.id) ? E.lugar.set(p.id, h.lugares.get(p.id)) : E.sobran.add(p.id);
+      const r = acomodar(ps.filter(p => !p.hor), MODELOS[E.modelo], E.sep, MATERIALES[E.material].techo, h.hasta ? h.hasta + E.sep : MARGEN);
       for (const p of r.puestas) E.lugar.set(p.id, lugarSimple(p));
       for (const p of r.fuera) E.sobran.add(p.id);
     }
@@ -368,6 +417,7 @@ async function pintarLote(cuerpo, ctx, P) {
     for (const p of nuevas) { const l = hueco(p, puestas); if (l) { E.lugar.set(p.id, l); puestas.push(colocar(p, l)); } else { E.sobran.add(p.id); fuera.push(p); } }
     lote = medirLote(puestas, fuera, E.modelo, E.material);
     lote.choques = choquesDe(puestas); lote.afuera = puestas.filter(p => !dentro(p.mundo, lote.M, lote.mat.techo)).map(p => p.id);
+    lote.inclinadas = new Map(puestas.filter(p => p.hor && p.plana?.inclina && p.lugar.m === p.plana.m).map(p => [p.id, p.plana.inclina]));
     lote.mal = new Set([...lote.choques.flat(), ...lote.afuera]);
     if (sel && !puestas.some(p => p.id === sel)) sel = null;
     pintarResumen(); pintarLista(); pintarPieza(); dibujar();
@@ -386,7 +436,7 @@ async function pintarLote(cuerpo, ctx, P) {
     $('fuDe').textContent = u ? '· de PreForm' : '· estimado';
     $('fuResumen').innerHTML = `<dl class="al-ficha">
         <dt>Piezas</dt><dd><b>${L.puestas.length}</b> en el lote${L.fuera.length ? ` · <b class="fu-mal">${L.fuera.length} no entran</b>` : ''}</dd>
-        <dt>Pacientes</dt><dd>${new Set(L.puestas.map(p => p.paciente)).size}</dd>
+        <dt>${E.prueba ? 'Pares' : 'Pacientes'}</dt><dd>${new Set(L.puestas.map(p => p.paciente)).size}</dd>
         <dt>Altura</dt><dd>${n0(L.alto)} de ${L.M.z} mm · ${n0(u?.capas ?? L.capas)} capas</dd>
         <dt>Tiempo total</dt><dd>${t?.total ? `<b>${h(t.total)}</b>` : t?.error ? 'no se pudo calcular' : u ? `calculando… ${Math.round((rev.avance?.tiempo ?? 0) * 100)} %` : `≈ ${dur(L.horas)}`}</dd>
         ${t?.total ? `<dt>· antes</dt><dd>${h(t.antes)}</dd><dt>· imprimiendo</dt><dd>${h(t.imprimir)}</dd>${t.enfriar != null ? `<dt>· enfriar</dt><dd>${h(t.enfriar)} para sacarla${t.ambiente ? `, y ${h(t.ambiente)} más hasta quedar fría` : ''}</dd>` : ''}` : ''}
@@ -422,8 +472,8 @@ async function pintarLote(cuerpo, ctx, P) {
       const c = colorDe(pac).map(v => Math.round(v * 255));
       return `<div class="al-zona"><span class="fr-punto" style="background:rgb(${c})"></span> ${esc(pac)}</div>${suyas.map(x => `<label class="al-pos ${E.fuera.has(x.id) ? '' : 'si'} ${x.id === sel ? 'fu-elegida' : ''}">
         <input type="checkbox" data-pz="${esc(x.id)}" ${E.fuera.has(x.id) ? '' : 'checked'}><span>${esc(x.nombre.replace(pac + ' · ', ''))} <small>${esc(x.extra)}</small></span>
-        ${sobran.has(x.id) ? '<b class="maq-etq mal" title="No entró: va al próximo lote">no entra</b>' : lote.mal.has(x.id) ? '<b class="maq-etq mal">revisar</b>' : ''}
-        ${x.de.stl || x.copia ? `<button class="pil gris mini" data-quitar="${esc(x.id)}" title="${x.copia ? 'Quitar esta copia' : 'Quitar este STL'}">×</button>` : ''}</label>`).join('')}`;
+        ${sobran.has(x.id) ? '<b class="maq-etq mal" title="No entró: va al próximo lote">no entra</b>' : lote.inclinadas.get(x.id) ? `<b class="maq-etq" title="Plana no entra en la cámara: va lo más horizontal posible">inclinada ${lote.inclinadas.get(x.id)}°</b>` : lote.mal.has(x.id) ? '<b class="maq-etq mal">revisar</b>' : ''}
+        ${(x.de.stl && !x.de.prueba) || x.copia ? `<button class="pil gris mini" data-quitar="${esc(x.id)}" title="${x.copia ? 'Quitar esta copia' : 'Quitar este STL'}">×</button>` : ''}</label>`).join('')}`;
     }).join('') : '<p class="nota">La cola de impresión está vacía. Mande diseños desde 4. Exportar o agregue un STL.</p>';
     $('fuLista').querySelectorAll('[data-pz]').forEach(c => c.onchange = () => {
       const id = c.dataset.pz; recordar();
@@ -438,7 +488,7 @@ async function pintarLote(cuerpo, ctx, P) {
 
   // ---- pieza elegida ----
   const laPieza = () => lote?.puestas.find(p => p.id === sel);
-  const textoDe = p => p.de.stl ? p.nombre.slice(0, 24) : `${p.paciente.slice(0, 22).trim()} ${p.lado === 'izq' ? 'I' : 'D'}`;
+  const textoDe = p => p.de.prueba ? `3/4 ${p.paciente.match(/\d+(?= mm)/)[0]} ${p.lado === 'izq' ? 'I' : 'D'}` : p.de.stl ? p.nombre.slice(0, 24) : `${p.paciente.slice(0, 22).trim()} ${p.lado === 'izq' ? 'I' : 'D'}`;
   function cambiar(p, lugar) { recordar(); E.tocado = true; E.lugar.set(p.id, lugar); calcular(); }
   const mover = (p, k, mm) => cambiar(p, { m: p.lugar.m, p: p.lugar.p.map((v, i) => i === k ? v + mm : v) });
   const girar = (p, eje, g) => cambiar(p, girarPieza(p.lugar, p.tri, eje, g));
@@ -456,6 +506,7 @@ async function pintarLote(cuerpo, ctx, P) {
       <div class="fu-fila">Girar <input type="number" id="fpGrados" value="${E.grados}" min="1" max="180" aria-label="Grados">°
         <span class="fu-pasos">${['x', 'y', 'z'].map(k => `<button data-gira="${k}" title="Girar sobre el eje ${k.toUpperCase()}">${k.toUpperCase()}</button>`).join('')}</span></div>
       <label class="fu-fila"><input type="checkbox" id="fpFija" ${E.fijas.has(p.id) ? 'checked' : ''}> Dejarla fija al compactar</label>
+      <label class="fu-fila" title="Las Motion van en horizontal; las demás, de pie"><input type="checkbox" id="fpHor" ${p.hor ? 'checked' : ''}> En horizontal</label>
       <div class="fu-etq">${p.abajo ? `<label>Etiqueta por debajo<input type="text" id="fpTexto" maxlength="32" value="${esc(e?.texto ?? textoDe(p))}"></label>
         <div class="fu-fila"><select id="fpModo" aria-label="Relieve o grabado">${opc('relieve', 'Relieve')}${opc('grabado', 'Grabado')}</select>
           <input type="number" id="fpAlto" min="3" max="12" step="0.5" value="${E.etq.alto}" aria-label="Alto de letra en mm"> mm</div>
@@ -468,6 +519,7 @@ async function pintarLote(cuerpo, ctx, P) {
     q('fpGrados').onchange = ev => { E.grados = Math.min(180, Math.max(1, +ev.target.value || 90)); ev.target.value = E.grados; };
     c.querySelectorAll('[data-gira]').forEach(b => b.onclick = () => girar(laPieza(), b.dataset.gira, E.grados));
     q('fpFija').onchange = ev => { ev.target.checked ? E.fijas.add(p.id) : E.fijas.delete(p.id); };
+    q('fpHor').onchange = ev => { recordar(); E.postura.set(p.id, ev.target.checked); E.lugar.delete(p.id); calcular(); if (!laPieza()) alert('Así no entra en este lote: use Deshacer o saque otras piezas.'); };
     if (!p.abajo) return;
     const leer = () => { E.etq.modo = q('fpModo').value; E.etq.alto = Math.min(12, Math.max(3, +q('fpAlto').value || 6)); };
     q('fpTexto').onkeydown = ev => { if (ev.key === 'Enter') q('fpPoner').click(); };
@@ -556,38 +608,111 @@ async function pintarLote(cuerpo, ctx, P) {
       otras.set(p.id, g); lista.push({ ...g.malla, desp: p.desp });
       const e = E.etiquetas.get(p.id); if (e) lista.push({ ...mallaTri(enSuLugar(trazosTexto(e), p.lugar), [0.08, 0.09, 0.12]), desp: p.desp });
     }
-    nMallas = otras; visor.poner(lista); cortar();
+    nMallas = otras; visor.poner(lista); cortar(); $('fuAnimar').disabled = !lote.puestas.length;
+    if (A.on) { if (lote.puestas.length) { const f = A.t / A.nc; ponerAnim(); irA(f * A.nc); } else salirAnim(); }   // cambió el lote mientras se miraba
     if (primera) { visor.girarA(-35, 28); visor.encuadrar([-20, -20, -10, M.x + 20, M.y + 20, M.z + 10]); primera = false; }
   }
   function alturaCorte() { const v = +$('fuCorte').value; return v >= 1000 ? 1e9 : v / 1000 * (lote.alto + CAPA); }
   function cortar() {
-    const z = alturaCorte(), S = $('fuSeccion'), si = z < 1e8;
-    visor.cortar(z); S.hidden = !si; $('fuCorteTxt').textContent = si ? `${n1(z)} mm` : 'Capas'; if (!si) return;
-    const c = S.querySelector('canvas'), x = c.getContext('2d'), M = lote.M, k = c.width / M.x; let area = 0;
+    if (A.on) return; const z = alturaCorte(), S = $('fuSeccion'), si = z < 1e8;
+    visor.cortar(z); S.hidden = !si; $('fuCorteTxt').textContent = si ? `${n1(z)} mm` : 'Capas'; if (si) seccion(z, p => tramosEn(p.mundo, z));
+  }
+  // la capa vista desde arriba, en el recuadro
+  function seccion(z, tramosDe) {
+    const S = $('fuSeccion'), c = S.querySelector('canvas'), x = c.getContext('2d'), M = lote.M, k = c.width / M.x; let area = 0;
     x.clearRect(0, 0, c.width, c.height); x.strokeStyle = '#b9c6da'; x.lineWidth = 2; x.beginPath(); x.roundRect(1, 1, c.width - 2, c.height - 2, 16 * k); x.stroke();
-    for (const p of lote.puestas) if (z >= p.caja[0][2] && z <= p.caja[1][2]) area += pintarCorte(x, tramosEn(p.mundo, z), `rgb(${p.color.map(v => Math.round(v * 255))})`, k, c.height);
+    for (const p of lote.puestas) if (z >= p.caja[0][2] && z <= p.caja[1][2]) area += pintarCorte(x, tramosDe(p), `rgb(${(A.on && A.nylon ? [0.48, 0.5, 0.54] : p.color).map(v => Math.round(v * 255))})`, k, c.height);
     S.querySelector('span').textContent = `Capa ${n0(Math.ceil(z / CAPA))} · ${n1(area / 100)} cm² de pieza`;
   }
+  // ---- animación: ver cómo se imprime ----
+  const visorDiv = lienzo.parentElement, ro = $('fuRotulos');
+  function ponerAnim() {
+    A.piezas = lote.puestas.map(p => p); const mal = [0.86, 0.15, 0.12];
+    A.nc = A.vista.poner([...lote.puestas.map(p => ({ mundo: p.mundo, caja: p.caja, color: lote.mal.has(p.id) ? mal : p.color })),
+      ...lote.puestas.filter(p => E.etiquetas.has(p.id)).map(p => ({ mundo: enSuLugar(trazosTexto(E.etiquetas.get(p.id)), p.lugar), color: [0.08, 0.09, 0.12], texto: true }))]);
+    $('fuPaso').max = A.nc; A.corte = 0;
+    A.grupos = [...new Set(lote.puestas.map(p => p.paciente))].map(pac => lote.puestas.filter(p => p.paciente === pac).sort((a, b) => b.caja[1][2] - a.caja[1][2])[0]);
+    ro.innerHTML = A.grupos.map(p => `<div class="fu-rot"><i style="background:rgb(${p.color.map(v => Math.round(v * 255))})"></i>${esc(p.paciente)}</div>`).join('');
+  }
+  function entrarAnim() {
+    if (A.on || !lote?.puestas.length) return;
+    try { A.vista ??= crearVistaFuse($('fuAnim'), lote.M.x, lote.M.y); } catch (e) { alert(e.message); return; }
+    elegir(null); A.on = true; visorDiv.classList.add('fu-anim'); for (const i of ['fuAnim', 'fuRotulos', 'fuVer', 'fuBarra']) $(i).hidden = false; $('fuSeccion').hidden = true;
+    A.vista.alMover(pedirA); ponerAnim(); seguir(false, true); A.t = 0; andar(true);
+  }
+  function salirAnim() {
+    if (!A.on) return; A.on = A.corre = false; cancelAnimationFrame(A.cuadro); A.cuadro = 0; visorDiv.classList.remove('fu-anim'); for (const i of ['fuAnim', 'fuRotulos', 'fuVer', 'fuBarra']) $(i).hidden = true; cortar(); visor.pedir();
+  }
+  function pedirA() { if (!A.cuadro && A.on && vivo) A.cuadro = requestAnimationFrame(cuadroA); }
+  function andar(v) { if (v && A.t >= A.nc) { A.t = 0; A.vista.camara(A.laser ? 'cerca' : 'auto'); } A.corre = v; A.antes = performance.now(); $('fuPlay').textContent = v ? '❚❚' : '▶'; $('fuPlay').setAttribute('aria-label', v ? 'Pausar' : 'Reproducir'); pedirA(); }
+  function irA(t) { A.t = Math.max(0, Math.min(A.nc, t)); A.corte = 0; pedirA(); }
+  function seguir(v, ya) { A.laser = v; A.vista.seguirLaser(v); A.vista.camara(v ? 'cerca' : 'auto', ya); $('fuLaser').setAttribute('aria-pressed', v); pedirA(); }
+  function cuadroA(ahora) {
+    A.cuadro = 0; if (!A.on || !vivo) return; const dt = Math.max(0, Math.min(0.06, (ahora - A.antes) / 1000)); A.antes = ahora;
+    // un lote tarda unos 30 s; siguiendo al láser, unos 6 s por capa
+    if (A.corre) { A.t = Math.min(A.nc, A.t + dt * (A.laser ? 0.16 : Math.max(20, A.nc / 30))); if (A.t >= A.nc) { if (A.laser) seguir(false); andar(false); } }
+    const fin = A.t >= A.nc, c = Math.min(A.nc - 1, Math.floor(A.t)), z = Math.min(A.t * CAPA, lote.alto + MARGEN), falta = A.vista.dibujar(A.t, dt), horas = rev?.tiempo?.total ? rev.tiempo.total / 3600 : lote.horas;
+    $('fuPaso').value = A.t; $('fuBarra').querySelector('i').style.width = A.t / A.nc * 100 + '%';
+    $('fuPasoTxt').innerHTML = fin ? `<b>Terminado</b> · ≈ ${dur(horas)}` : `<b>Capa ${n0(c + 1)}</b> de ${n0(A.nc)} · faltan ≈ ${dur(horas * (1 - A.t / A.nc))}`;
+    $('fuSeccion').hidden = fin; if (!fin && ahora - A.corte > 90) { A.corte = ahora; seccion(z, p => A.vista.tramos(A.piezas.indexOf(p), z)); }
+    const puestos = []; A.grupos.forEach((p, i) => {   // nombres, al terminar; si se pisan, se apilan
+      const el = ro.children[i], q = fin ? A.vista.proyectar([(p.caja[0][0] + p.caja[1][0]) / 2, (p.caja[0][1] + p.caja[1][1]) / 2, p.caja[1][2] + 6]) : null; let ve = !!q; const w = el.offsetWidth / 2 + 4;
+      if (ve) { q.x = Math.max(w, Math.min(ro.clientWidth - w, q.x)); while (puestos.some(o => Math.abs(o.x - q.x) < o.w + w && Math.abs(o.y - q.y) < 30)) q.y -= 5; ve = q.y > 84; }
+      el.classList.toggle('ve', ve); if (!ve) return; puestos.push({ ...q, w }); el.style.transform = `translate(${Math.round(q.x)}px, ${Math.round(q.y)}px) translate(-50%, -100%)`;
+    });
+    if (A.corre || falta) pedirA();
+  }
+  $('fuAnimar').onclick = entrarAnim; $('fuVolver').onclick = salirAnim; $('fuPlay').onclick = () => andar(!A.corre);
+  $('fuPaso').oninput = e => { const v = +e.target.value; andar(false); irA(v); };
+  $('fuLaser').onclick = () => { if (A.laser) return seguir(false); if (A.t < A.nc * 0.06 || A.t >= A.nc) irA(Math.round(A.nc * 0.32)); seguir(true); andar(true); };
+  $('fuTodo').onclick = () => seguir(false);
+  $('fuVer').querySelectorAll('[data-nylon]').forEach(b => b.onclick = () => { A.nylon = !!b.dataset.nylon; A.vista.nylon(A.nylon); $('fuVer').querySelectorAll('[data-nylon]').forEach(x => x.setAttribute('aria-pressed', x === b)); A.corte = 0; pedirA(); });
+  visorDiv.addEventListener('keydown', ev => { if (A.on && ev.key === 'Escape') { ev.stopPropagation(); salirAnim(); } });
+
   let pend = false; $('fuCorte').oninput = () => { if (pend) return; pend = true; requestAnimationFrame(() => { pend = false; if (vivo) cortar(); }); };
 
   // ---- PreForm ----
+  // las acostadas van ya giradas (PreForm no las deja girar en diagonal); el giro se guarda para no subirla otra vez
+  const paraPreform = ps => ps.map(p => {
+    if (!p.lugar || Math.abs(p.lugar.m[8]) > 0.9) return p;
+    let g = giradas.get(p.lugar.m); if (!g || g.de !== p.tri) giradas.set(p.lugar.m, g = { de: p.tri, ...yaGirada(p.tri, { m: p.lugar.m, p: [0, 0, 0] }) });
+    const y = E.etiquetas.has(p.id) && yaGirada(new Float32Array(p.tri.subarray(0, 9)), { m: p.lugar.m, p: [0, 0, 0] }, E.etiquetas.get(p.id)), a = g.lugar.p;
+    const et = y && { ...y.etiqueta, punto: y.etiqueta.punto.map((v, k) => v + y.lugar.p[k] - a[k]) };
+    return { ...p, tri: g.tri, lugar: { m: IDENTIDAD, p: p.lugar.p.map((v, k) => v + a[k]) }, etiqueta: et || undefined };
+  });
   const pedido = ps => ({ maquina: MODELOS[E.modelo].codigo, material: MATERIALES[E.material].codigo, ajuste: ajusteDe()?.codigo, sep: E.sep, pared: MARGEN,
-    piezas: ps.map(p => ({ id: p.id, ref: refDe.get(p.tri), nombre: p.nombre, ...(p.lugar ? { m: p.lugar.m, p: p.lugar.p } : {}), fija: E.fijas.has(p.id) && !!p.lugar, etiqueta: E.etiquetas.get(p.id) })) });
+    piezas: ps.map(p => ({ id: p.id, ref: refDe.get(p.tri), nombre: p.nombre, ...(p.lugar ? { m: p.lugar.m, p: p.lugar.p } : {}), fija: (p.quieta || E.fijas.has(p.id)) && !!p.lugar, etiqueta: p.etiqueta ?? E.etiquetas.get(p.id) })) });
   async function conEspera(txt, f) {
     ocupado = true; $('fuEspera').hidden = false; $('fuEspera').textContent = txt; pintarResumen();
     try { return await f(); } catch (e) { if (vivo) alert(e.message); return null; } finally { ocupado = false; if (vivo) { $('fuEspera').hidden = true; pintarResumen(); } }
   }
   async function compactar() {
-    const ps = [...lote.puestas, ...lote.fuera];
-    if (!motor()) { recordar(); E.tocado = false; return calcular(); }
-    const r = await conEspera('PreForm está acomodando las piezas…', async () => { await subirFormas(ps); return pedirFuse('compactar', pedido(ps)); });
+    const ps = [...lote.puestas, ...lote.fuera], hor = ps.filter(p => p.hor), otras = ps.filter(p => !p.hor);
+    if (!motor() || !otras.length) {
+      if (motor() && hor.some(p => p.lugar && E.fijas.has(p.id))) {   // solo horizontales y alguna fija: las demás se apilan sobre las fijas
+        const fijas = hor.filter(p => p.lugar && E.fijas.has(p.id)), h = apilar(hor.filter(p => !fijas.includes(p)), fijas);
+        recordar(); E.tocado = true; E.sobran = new Set();
+        for (const p of hor) if (!fijas.includes(p)) h.lugares.has(p.id) ? E.lugar.set(p.id, h.lugares.get(p.id)) : (E.lugar.delete(p.id), E.sobran.add(p.id));
+        return calcular();
+      }
+      recordar(); E.tocado = false; return calcular();
+    }
+    if (hor.length) {   // PreForm las pondría de pie: se apilan acá y para él quedan fijas
+      const fijas = ps.filter(p => p.lugar && E.fijas.has(p.id)), h = apilar(hor.filter(p => !fijas.includes(p)), fijas);
+      return compactarCon([...otras, ...hor.filter(p => fijas.includes(p) || h.lugares.has(p.id)).map(p => ({ ...p, lugar: h.lugares.get(p.id) ?? p.lugar, quieta: true }))], hor.filter(p => !fijas.includes(p) && !h.lugares.has(p.id)));
+    }
+    return compactarCon(ps, []);
+  }
+  async function compactarCon(ps, sinLugar) {
+    const r = await conEspera('PreForm está acomodando las piezas…', async () => { const v = ps.map(p => p.quieta || (p.lugar && E.fijas.has(p.id)) ? paraPreform([p])[0] : p); await subirFormas(v); return pedirFuse('compactar', pedido(v)); });
     if (!r || !vivo) return;
-    recordar(); E.tocado = true; E.sobran = new Set();
-    for (const x of r.piezas) { if (x.entra) E.lugar.set(x.id, { m: x.m, p: x.p }); else { E.lugar.delete(x.id); E.sobran.add(x.id); } }
+    recordar(); E.tocado = true; E.sobran = new Set(sinLugar.map(p => p.id)); for (const p of sinLugar) E.lugar.delete(p.id);
+    const quietas = new Map(ps.filter(p => p.quieta || (p.lugar && E.fijas.has(p.id))).map(p => [p.id, p.lugar]));
+    for (const x of r.piezas) { if (quietas.has(x.id)) { E.lugar.set(x.id, quietas.get(x.id)); continue; } if (x.entra) E.lugar.set(x.id, { m: x.m, p: x.p }); else { E.lugar.delete(x.id); E.sobran.add(x.id); } }
     calcular();
   }
   $('fuRevisar').onclick = async () => {
-    const r = await conEspera('Mandando el lote a PreForm…', async () => { await subirFormas(lote.puestas); return pedirFuse('revisar', pedido(lote.puestas)); });
+    const r = await conEspera('Mandando el lote a PreForm…', async () => { const v = paraPreform(lote.puestas); await subirFormas(v); return pedirFuse('revisar', pedido(v)); });
     if (!r || !vivo) return; rev = r; pintarResumen();
     const seguir = async () => {
       const mia = rev; if (!mia || !vivo) return;
@@ -603,6 +728,14 @@ async function pintarLote(cuerpo, ctx, P) {
   $('fuMaterial').onchange = e => { E.material = e.target.value; E.matElegido = true; E.ajuste = null; pintarMateriales(); calcular(); };
   $('fuAjuste').onchange = e => { E.ajuste = e.target.value; calcular(); };
   $('fuSep').onchange = e => { E.sep = E.sepPedida = Math.min(15, Math.max(sepMinima(), +e.target.value || 0)); e.target.value = E.sep; calcular(); };
+  // cambiar entre la cola y la prueba 3/4: cada una recuerda su acomodo
+  cuerpo.querySelectorAll('[data-origen]').forEach(b => b.onclick = () => {
+    const v = !!b.dataset.origen; if (v === E.prueba || ocupado) return;
+    const otra = E.otra; E.otra = { ...foto(), atras: E.atras };
+    Object.assign(E, otra ?? { lugar: new Map(), copias: [], fuera: new Set(), etiquetas: new Map(), fijas: new Set(), postura: new Map(), sobran: new Set(), tocado: false, atras: [] }, { prueba: v });
+    if (v && !piezas34) b.textContent = 'Armando…';
+    cuerpo.querySelectorAll('[data-origen]').forEach(x => { x.disabled = true; }); setTimeout(rehacer, 30);
+  });
   $('fuTodas').onclick = () => { recordar(); E.fuera.clear(); E.sobran.clear(); calcular(); };
   $('fuNinguna').onclick = () => { recordar(); todas().forEach(x => E.fuera.add(x.id)); calcular(); };
   $('fuSTL')?.addEventListener('click', () => $('fuArchivo').click());
@@ -626,7 +759,7 @@ async function pintarLote(cuerpo, ctx, P) {
       const datos = { nombre, creado: new Date().toISOString(), estado: 'guardado', modelo: E.modelo, material: E.material, ajuste: ajusteDe()?.nombre ?? '', separacion: E.sep, form: conForm,
         piezas: L.puestas.map((p, i) => ({ archivo: archivos[i].nombre, paciente: p.paciente, nombre: p.nombre, etiqueta: E.etiquetas.get(p.id)?.texto ?? '', lugar: Object.fromEntries(['x', 'y', 'z'].map((k, e) => [k, Math.round((p.caja[0][e] + p.caja[1][e]) / 2)])), diseno: p.de.it ? { id: p.de.it.id, disenador: p.de.it.disenador, carpeta: p.de.it.carpeta } : null })),
         alto: L.alto, densidad: u ? u.volumen * 100 : L.densidad, gramos: u ? u.sinterizado * 1000 : L.gramos, horas: t?.total ? t.total / 3600 : L.horas };
-      if (conForm) { await subirFormas(L.puestas); archivos.unshift({ nombre: 'lote.form', cuerpo: await pedirFuse('form', { ...pedido(L.puestas), nombre }, true) }); }
+      if (conForm) { const v = paraPreform(L.puestas); await subirFormas(v); archivos.unshift({ nombre: 'lote.form', cuerpo: await pedirFuse('form', { ...pedido(v), nombre }, true) }); }
       return ctx.guardarLote(nombre, archivos, datos);
     });
     if (r && vivo) $('fuGuardado').innerHTML = conForm ? `Guardado en <b>${esc(r)}</b>. Para imprimir: abra <b>lote.form</b> en PreForm y envíelo a la Fuse. Ya va acomodado, con su material y sus etiquetas.`
@@ -641,7 +774,7 @@ async function pintarLote(cuerpo, ctx, P) {
     const L = lote, m = laFuse();
     if (!confirm(`¿Enviar este lote a la ${m.nombre} (${m.ip || m.id})?\n\n${L.puestas.length} piezas de ${new Set(L.puestas.map(p => p.paciente)).size} paciente(s)\n${MATERIALES[E.material].nombre} · ${ajusteDe()?.nombre ?? ''}\n${n0(L.alto)} mm de alto\n\nQueda en la cola de la Fuse: NO arranca solo, se inicia en su pantalla.`)) return;
     const g = await guardar(); if (!g) return;
-    const r = await conEspera('Armando el lote para la Fuse…', () => pedirFuse('enviar', { ...pedido(L.puestas), nombre: g.carpeta })); if (!r) return;
+    const r = await conEspera('Armando el lote para la Fuse…', () => pedirFuse('enviar', { ...pedido(paraPreform(L.puestas)), nombre: g.carpeta })); if (!r) return;
     E.envio = r.envio; if (vivo) pintarResumen();
     // sigue aunque se cambie de pantalla
     const decir = t => { const el = document.querySelector('#impFuse #fuGuardado'); if (el) el.innerHTML = t; };

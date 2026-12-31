@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maqueta: Lima Blue Plantillas y Lima Blue Férulas</title>
+<!-- Maqueta (2026-12-24): no es el programa. Rostro, pierna, mano y férulas dibujados por fórmula, pacientes inventados. No guarda nada. -->
+<style>
+@font-face { font-family: 'Archivo'; font-weight: 400 900; font-display: swap; src: url(../app/fuentes/archivo-latin.woff2) format('woff2'); }
+@font-face { font-family: 'Newsreader'; font-weight: 300 500; font-display: swap; src: url(../app/fuentes/newsreader-latin.woff2) format('woff2'); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+/* cada módulo tiene su color; todo lo demás es igual */
+body { --m: #0044ab; --m2: #2b8ff2; --punto: #62bcff; --claro: #d3e3fb; --tinte: #e6eefa;
+  --tinta: #202327; --suave: #62676e; --papel: #f9f9f8; --gris: #eeeeec; --gris2: #e2e2df;
+  font: 14.5px/1.45 "Archivo", "Segoe UI", system-ui, sans-serif; color: var(--tinta); background: var(--papel); -webkit-font-smoothing: antialiased; }
+body[data-mod=ferulas] { --m: #005f63; --m2: #1c9c98; --punto: #7fe0d4; --claro: #cdebe9; --tinte: #e0f0ef; }
+h1, h2, h3, p, ul { margin: 0; padding: 0; } ul { list-style: none; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+:focus-visible { outline: 3px solid var(--punto); outline-offset: 2px; }
+.nota { color: var(--suave); font-size: 13px; }
+.tit { font: 400 clamp(30px, 3.2vw, 48px)/1.06 "Newsreader", Georgia, serif; letter-spacing: -.035em; text-wrap: balance; }
+.tit b { font-family: "Archivo", sans-serif; font-weight: 850; letter-spacing: -.04em; }
+.pil { display: inline-flex; align-items: center; justify-content: center; height: 42px; padding: 0 20px; border-radius: 99px; font-weight: 600; font-size: 14px; white-space: nowrap; background: var(--gris); }
+.pil:hover { background: var(--gris2); }
+.pil.fuerte { background: var(--m); color: #fff; } .pil.fuerte:hover { filter: brightness(1.12); }
+.pil.blanca { background: #fff; color: var(--m); } .pil.borde { background: none; color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.6); }
+.campo-color { color: #fff; background: radial-gradient(circle, rgba(255,255,255,.18) 1px, transparent 1.3px) 0 0/15px 15px, linear-gradient(180deg, var(--m) 30%, var(--m2) 125%); }
+
+/* ---------- cambiador de módulo: el nombre del programa, arriba a la izquierda ---------- */
+.cambia { position: relative; flex: none; }
+.cambia > button { display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 12px 0 14px; border-radius: 12px; font-weight: 850; font-size: 19px; letter-spacing: -.04em; word-spacing: .08em; color: var(--m); white-space: nowrap; }
+.cambia > button:hover, .cambia > button[aria-expanded=true] { background: var(--tinte); }
+.cambia > button svg { width: 12px; }
+.cambia-menu { position: absolute; z-index: 50; left: 0; top: 50px; width: min(400px, calc(100vw - 32px)); background: #fff; border-radius: 20px; padding: 8px; box-shadow: 0 16px 50px rgba(16,24,40,.22); }
+.cambia-menu button { width: 100%; display: grid; grid-template-columns: 76px minmax(0,1fr) auto; align-items: center; gap: 14px; text-align: left; padding: 10px 14px 10px 10px; border-radius: 14px; }
+.cambia-menu button:hover { background: var(--gris); }
+.cambia-menu img { width: 76px; height: 76px; border-radius: 12px; object-fit: contain; }
+.cambia-menu strong { display: block; font-size: 16.5px; font-weight: 800; letter-spacing: -.02em; }
+.cambia-menu .aqui { font-size: 12.5px; font-weight: 700; color: var(--m); }
+.cambia-menu p { padding: 10px 14px 8px; }
+.de-pla { --m: #0044ab; --tinte: #e6eefa; --m2: #2b8ff2; --claro: #d3e3fb; } .de-fer { --m: #005f63; --tinte: #e0f0ef; --m2: #1c9c98; --claro: #cdebe9; }
+.de-pla strong, .de-fer strong { color: var(--m); } .cambia-menu .de-pla img, .cambia-menu .de-fer img { background: var(--tinte); }
+
+/* ---------- entrada ---------- */
+#entrada { min-height: 100%; display: flex; flex-direction: column; padding: 26px clamp(18px, 4vw, 56px) 30px; gap: 24px; }
+#entrada .marca { font-weight: 850; font-size: 20px; letter-spacing: -.04em; }
+.puertas { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; min-height: 380px; }
+.puerta { position: relative; overflow: hidden; border-radius: 28px; text-align: left; display: flex; flex-direction: column; justify-content: flex-end; padding: 32px 36px; }
+.puerta img { position: absolute; inset: 10px 10px 130px; width: calc(100% - 20px); height: calc(100% - 140px); object-fit: contain; transition: transform .25s; }
+.puerta:hover img { transform: scale(1.04); }
+.puerta .tit { position: relative; } .puerta span.d { position: relative; color: var(--claro); margin-top: 8px; font-size: 15px; }
+
+/* ---------- barra de Inicio ---------- */
+.barra-ini { min-height: 62px; display: flex; align-items: center; gap: 12px; padding: 8px 20px 8px 12px; }
+.barra-ini nav { display: flex; gap: 2px; margin: 0 auto; overflow-x: auto; }
+.barra-ini nav button { height: 36px; padding: 0 13px; border-radius: 10px; font-weight: 500; font-size: 14px; white-space: nowrap; }
+.barra-ini nav button:hover { background: var(--gris); } .barra-ini nav button[aria-current] { background: var(--gris); font-weight: 700; }
+.cuerpo { padding: 0 14px 34px; max-width: 1680px; margin: 0 auto; }
+.portada { position: relative; overflow: hidden; border-radius: 26px; min-height: min(480px, 58vh); padding: 50px 54px 44px; display: flex; flex-direction: column; align-items: flex-start; }
+.portada .tit { font-size: clamp(38px, 4.8vw, 74px); max-width: 52%; } .portada p { max-width: 40ch; margin-top: 18px; font-size: 16px; }
+.portada .fila { margin-top: auto; padding-top: 30px; display: flex; gap: 10px; flex-wrap: wrap; position: relative; }
+.portada img { position: absolute; right: 3%; top: 4%; width: 46%; height: 92%; object-fit: contain; }
+.bloque { padding: 38px 42px 0; } .bloque > .tit { margin-bottom: 18px; }
+.zona { background: var(--gris); border-radius: 26px; padding: 14px; display: grid; gap: 7px; }
+.pac { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr) auto; gap: 16px; align-items: center; background: #fff; border-radius: 14px; padding: 13px 14px 13px 22px; }
+.pac strong { font-size: 16.5px; letter-spacing: -.02em; }
+.chips { display: flex; gap: 7px; flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; height: 34px; border-radius: 99px; padding: 0 14px; font-size: 13px; font-weight: 600; background: var(--tinte); color: var(--m); }
+.chip:hover { background: var(--m); color: #fff; }
+.chip.nuevo { background: none; box-shadow: inset 0 0 0 1px var(--gris2); color: var(--suave); } .chip.nuevo:hover { background: var(--gris); color: var(--tinta); }
+.explica { background: var(--gris); border-radius: 22px; padding: 30px 34px; max-width: 760px; display: grid; gap: 12px; font-size: 16px; }
+.explica .et { justify-self: start; background: var(--m); color: #fff; border-radius: 99px; padding: 4px 13px; font-weight: 700; font-size: 13px; }
+
+/* ---------- diseño: barra ---------- */
+#diseno { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.barra-dis { display: flex; align-items: center; gap: 10px; padding: 7px 16px 7px 8px; background: #fff; border-bottom: 1px solid var(--gris2); }
+.barra-dis .pac-act { background: var(--gris); border-radius: 9px; padding: 6px 12px; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.mods { display: inline-flex; gap: 2px; padding: 3px; background: #efefec; border-radius: 12px; }
+.mods button { height: 32px; padding: 0 14px; border-radius: 9px; color: #3c3c43; font-weight: 600; font-size: 14px; white-space: nowrap; }
+.mods button[aria-selected=true] { background: #fff; color: var(--m); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.barra-dis .fin { margin-left: auto; display: flex; gap: 8px; align-items: center; } .barra-dis .pil { height: 34px; padding: 0 14px; font-size: 13.5px; }
+
+/* férulas: pasos a la izquierda · 3D al medio · ajustes a la derecha */
+.mesa { display: grid; grid-template-columns: 232px minmax(0, 1fr) 340px; min-height: 0; }
+.pasos { background: var(--m); color: #fff; padding: 14px 10px; overflow: auto; display: flex; flex-direction: column; gap: 3px; }
+.pasos button { text-align: left; border-radius: 12px; padding: 10px 14px; min-height: 58px; }
+.pasos button strong { display: block; font-size: 15px; font-weight: 700; } .pasos button span { display: block; font-size: 12.5px; color: var(--claro); line-height: 1.3; }
+.pasos button:hover { background: rgba(255,255,255,.1); }
+.pasos button[aria-selected=true] { background: #fff; color: var(--m); } .pasos button[aria-selected=true] span { color: var(--suave); }
+.visor { position: relative; background: var(--tinte); min-width: 0; min-height: 0; overflow: hidden; }
+.visor canvas#lienzo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#cubo { position: absolute; top: 8px; right: 8px; width: 104px; height: 104px; touch-action: none; }
+.flota { position: absolute; background: rgba(255,255,255,.95); border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.12); display: flex; gap: 2px; padding: 3px; flex-wrap: wrap; }
+.flota button { height: 32px; padding: 0 12px; border-radius: 9px; font-size: 13px; font-weight: 600; }
+.flota button:hover { background: var(--gris); } .flota button[aria-pressed=true] { background: var(--m); color: #fff; }
+.vistas { left: 12px; top: 12px; max-width: calc(100% - 136px); } .capas { left: 12px; bottom: 12px; }
+.ayuda { position: absolute; right: 14px; bottom: 16px; font-size: 12.5px; color: var(--suave); }
+#guias { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#guias path { fill: none; stroke: var(--m); stroke-width: 2; }
+.asa { position: absolute; left: 0; top: 0; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: var(--m); border: 4px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35); cursor: grab; touch-action: none; }
+.asa:active { cursor: grabbing; }
+.asa span { position: absolute; left: 28px; top: -4px; white-space: nowrap; background: var(--m); color: #fff; font-size: 12.5px; font-weight: 650; border-radius: 8px; padding: 3px 9px; pointer-events: none; }
+.ajustes { background: #fff; border-left: 1px solid var(--gris2); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+.aj-cuerpo { overflow: auto; padding: 22px 22px 16px; }
+.aj-cuerpo h2 { font-weight: 800; font-size: 26px; line-height: 1.1; letter-spacing: -.035em; color: var(--m); } .aj-cuerpo > p { color: var(--suave); margin: 6px 0 14px; }
+.aj-cuerpo h3 { font-size: 14px; margin: 20px 0 8px; }
+.aj-pie { display: flex; justify-content: space-between; gap: 8px; padding: 12px 22px; border-top: 1px solid var(--gris2); }
+.aj-pie .pil { padding: 0 14px; min-width: 0; font-size: 13.5px; }
+.num { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 10px; align-items: center; padding: 9px 0; }
+.num label { font-weight: 550; } .num .v { display: flex; align-items: center; gap: 6px; color: var(--suave); font-size: 13px; }
+.num input[type=number] { width: 72px; height: 36px; border: 0; border-radius: 9px; background: var(--gris); text-align: right; padding: 0 9px; font-weight: 700; color: var(--tinta); }
+.num .v span { width: 24px; }
+.num input[type=range] { grid-column: 1 / -1; width: 100%; accent-color: var(--m); margin: 0; }
+.ops { display: grid; gap: 7px; } .ops.dos { grid-template-columns: 1fr 1fr; }
+.ops button { text-align: left; border-radius: 12px; background: var(--gris); padding: 10px 14px; min-height: 46px; }
+.ops button:hover { background: var(--gris2); }
+.ops button strong { display: block; } .ops button span { display: block; font-size: 12.5px; color: var(--suave); line-height: 1.35; }
+.ops button[aria-pressed=true] { background: var(--m); color: #fff; } .ops button[aria-pressed=true] span { color: var(--claro); }
+.si { display: flex; align-items: center; gap: 10px; min-height: 42px; font-weight: 550; } .si input { width: 20px; height: 20px; accent-color: var(--m); }
+.caja { background: var(--gris); border-radius: 12px; padding: 12px 14px; margin-top: 10px; font-size: 13.5px; }
+.caja.ojo { background: #fff2cf; color: #523900; }
+.caja b { display: block; }
+.aj-cuerpo .pil { width: 100%; margin-top: 8px; }
+
+/* zonas de férula */
+.zona-act { padding: 4px 14px 8px; font-weight: 800; font-size: 20px; letter-spacing: -.03em; }
+.zonas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.zonas button { background: var(--gris); border-radius: 12px; padding: 6px 4px 9px; font-weight: 650; font-size: 13px; line-height: 1.2; display: flex; flex-direction: column; align-items: center; gap: 4px; } .zonas img { width: 100%; aspect-ratio: 1; object-fit: contain; }
+.zonas button:hover { background: var(--gris2); } .zonas button[aria-pressed=true] { background: var(--m); color: #fff; }
+.ops.tres { grid-template-columns: repeat(3, 1fr); } .ops.tres button { text-align: center; padding: 10px 4px; } .ops.tres strong { font-size: 13.5px; }
+.num input[type=text] { width: 92px; height: 36px; border: 0; border-radius: 9px; background: var(--gris); text-align: center; font-weight: 700; color: var(--tinta); text-transform: uppercase; }
+.tres-z { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.tres-z button { background: var(--tinte); border-radius: 22px; padding: 14px 24px 22px; text-align: left; } .tres-z button:hover { background: var(--claro); }
+.tres-z img { display: block; width: 100%; height: 230px; object-fit: contain; margin-bottom: 10px; } .tres-z strong { display: block; font-size: 21px; letter-spacing: -.03em; color: var(--m); } .tres-z span { color: #4b5158; }
+
+/* facial: los 10 pasos */
+.pasos.flujo button { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 10px; min-height: 48px; padding: 6px 10px; align-items: center; } .pasos.flujo button strong { font-size: 14px; line-height: 1.2; } .pasos.flujo button span { grid-column: 2; font-size: 12px; }
+.pasos.flujo button i { grid-row: 1 / 3; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 12px "Archivo", sans-serif; background: rgba(255,255,255,.18); } .pasos.flujo button[aria-selected=true] i { background: var(--m); color: #fff; }
+.pasos .grupo { padding: 9px 12px 2px; font-size: 13px; font-weight: 700; color: var(--claro); } .pasos.flujo { gap: 1px; } .pasos.flujo .zona-act { padding: 0 12px; }
+.asa.chica { width: 22px; height: 22px; margin: -11px 0 0 -11px; border-width: 2px; background: #202327; color: #fff; font: 700 11px/18px "Archivo", sans-serif; text-align: center; } .asa.chica span { display: none; background: #202327; left: 22px; top: -3px; line-height: 1.45; } .asa.chica:hover span, .asa.chica:active span { display: block; }
+.asa.naranja, .asa.naranja span { background: #a84b00; } .asa:hover { z-index: 2; }
+.puntos { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; } .puntos li { display: flex; gap: 10px; align-items: center; } .puntos i { width: 22px; height: 22px; border-radius: 50%; background: #202327; color: #fff; font: 700 11px/22px "Archivo", sans-serif; text-align: center; }
+.refs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .refs button { background: var(--gris); border-radius: 14px; padding: 6px 6px 10px; } .refs button:hover { background: var(--gris2); } .refs button[aria-pressed=true] { background: var(--m); color: #fff; } .refs img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; } .refs span { font-weight: 650; font-size: 13.5px; line-height: 1.2; display: block; }
+#refImg { position: absolute; left: 12px; bottom: 62px; margin: 0; background: #fff; border-radius: 14px; padding: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.18); width: min(240px, 42%); } #refImg img { display: block; width: 100%; max-height: 260px; object-fit: contain; border-radius: 8px; } #refImg .pil { width: 100%; height: 34px; margin-top: 8px; font-size: 13px; }
+.caja .ir { display: block; margin-top: 6px; font-weight: 700; text-decoration: underline; min-height: 28px; }
+.prueba { display: grid; gap: 7px; padding: 10px 0; border-bottom: 1px solid var(--gris2); font-weight: 550; } .dosb { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .dosb button { height: 36px; border-radius: 9px; background: var(--gris); font-weight: 600; } .dosb button[aria-pressed=true] { background: var(--m); color: #fff; } .dosb button[data-r=mal][aria-pressed=true] { background: #a84b00; }
+
+/* plantillas: la pantalla de hoy, resumida */
+.hoy { display: grid; grid-template-columns: minmax(360px, 38%) minmax(0, 1fr); min-height: 0; }
+.hoy .panel { background: var(--m); color: #fff; padding: 18px clamp(20px, 2.4vw, 40px); overflow: auto; }
+.hoy .subs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid rgba(255,255,255,.22); padding-bottom: 12px; }
+.hoy .subs span { padding: 7px 14px; border-radius: 99px; font-weight: 600; font-size: 14px; color: var(--claro); } .hoy .subs span:first-child { background: #fff; color: var(--m); }
+.hoy h2 { font: 800 36px/1.05 "Archivo", sans-serif; letter-spacing: -.035em; margin: 22px 0 8px; } .hoy p { color: var(--claro); }
+.hoy dl { display: grid; grid-template-columns: 1fr auto; gap: 14px 10px; margin: 20px 0; } .hoy dd { margin: 0; font-weight: 700; background: rgba(255,255,255,.14); border-radius: 9px; padding: 5px 12px; text-align: right; }
+
+.maq { position: fixed; z-index: 60; right: 12px; bottom: 12px; background: #202327; color: #fff; font-size: 12px; border-radius: 99px; padding: 5px 13px; pointer-events: none; }
+body[data-pant=diseno] .maq { display: none; }
+
+@media (max-width: 1240px) { .mesa { grid-template-columns: 178px minmax(0, 1fr) 300px; } .barra-dis .pac-act, .barra-dis .guard, .ayuda { display: none; } .mods button { padding: 0 10px; font-size: 13px; } }
+@media (max-width: 1020px) { .barra-ini, .barra-dis { flex-wrap: wrap; } .barra-ini nav { order: 3; width: 100%; margin: 0; } }
+@media (max-width: 860px) {
+  .puertas { grid-template-columns: 1fr; } .puerta { min-height: 300px; }
+  .portada { padding: 30px 26px; } .portada .tit { max-width: none; } .portada img { opacity: .3; } .bloque { padding: 30px 6px 0; }
+  .pac, .tres-z { grid-template-columns: 1fr; } .zona-act { flex: none; align-self: center; }
+  #diseno { height: auto; min-height: 100%; } .mods { order: 3; width: 100%; overflow-x: auto; }
+  .mesa, .hoy { grid-template-columns: minmax(0, 1fr); } .pasos { flex-direction: row; } .pasos button { flex: none; } .visor { height: 62vh; } .ayuda { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .puerta img { transition: none; } }
+</style>
+</head>
+<body data-mod="ferulas">
+<div id="app"></div>
+<div class="maq">Maqueta con datos inventados</div>
+
+<script type="module">
+import { crearVisor, crearCubo, VISTAS } from '../app/visor.js';
+const $ = id => document.getElementById(id), app = $('app');
+const lim = (v, a, b) => Math.max(a, Math.min(b, v)), suave = (a, b, v) => { const u = lim((v - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+
+// ==================== estado ====================
+// E.z = zona de la férula; E.p[zona] = sus medidas. P() = las de la zona abierta
+const BASE_FACIAL = { modelo: 'media', ref: 'm1', suelto: false, hueco: false, recorte: false, suave: 0, original: false, lx: 0, lz: 14, lr: 17, la: 3,
+  gx: 0, gz: 38, odx: 32, odz: 27, oix: -32, oiz: 27, nax: 0, naz: 0, pdx: 40, pdz: -4, pix: -40, piz: -4, mx: 0, mz: -68,
+  arriba: 62, abajo: 18, lateral: 58, ojo: 17, esp: 3, holg: 1, vent: 'no', carbono: 'no', capas: 1, cor1: true, cor2: true, s1: 39, s2: 11, ancho: '20', grosor: '1.5', pasador: true, almohada: false };
+const E = { ver: 1, prueba: {}, pac: 'Paciente de ejemplo A', mod: 'ferulas', pant: 'entrada', nav: 'Inicio', z: 'facial', modulo: 'diseno', paso: { flujo: 0, base: 0, diseno: 0, prod: 0, exportar: 0 }, metodo: 'imprimir',
+  verPiel: true, verFerula: true, verCorreas: true, vista: '3d',
+  p: {
+facial: { ...BASE_FACIAL },
+    canillera: { modelo: 'estandar', lado: 'par', c3: 36, c2: 29, c1: 23, arriba: 300, abajo: 120, env: 72, esp: 3, espuma: 4, nervio: 2, vent: 'no', texto: '10', cor1: true, cor2: true },
+    mano: { modelo: 'muneca', lado: 'der', ext: 15, cm: 16.5, ca: 25, palmaW: 84, largo: 140, palma: 66, borde: -2, esp: 3, holg: 1, vent: 'si', cor1: true, cor2: true, cor3: true },
+  } };
+const P = () => E.p[E.z];
+
+// ==================== formas: distancia a la piel (mm) ====================
+const tabla = (pts, n, vueltas = 8) => {
+  let t = Float32Array.from({ length: n + 1 }, (_, v) => { let i = 0; while (i < pts.length - 2 && v > pts[i + 1][0]) i++; const [a, x] = pts[i], [b, y] = pts[i + 1]; return x + (y - x) * lim((v - a) / (b - a), 0, 1); });
+  for (let k = 0; k < vueltas; k++) { const s = t.slice(); for (let i = 0; i <= n; i++) { let a = 0, c = 0; for (let j = Math.max(0, i - 4); j <= Math.min(n, i + 4); j++) { a += s[j]; c++; } t[i] = a / c; } }
+  return t;
+};
+const leer = (t, v) => { v = lim(v, 0, t.length - 1.001); const i = v | 0, f = v - i; return t[i] * (1 - f) + t[i + 1] * f; };
+const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25; }, smax = (a, b, k) => -smin(-a, -b, k);
+const elip = (x, y, z, a, b, c) => { const k = Math.hypot(x / a, y / b, z / c), g = Math.hypot(x / (a * a), y / (b * b), z / (c * c)); return g < 1e-6 ? -Math.min(a, b, c) : k * (k - 1) / g; };
+const tramo = (x, y, z, A, B, r1, r2) => { const bx = B[0] - A[0], by = B[1] - A[1], bz = B[2] - A[2], px = x - A[0], py = y - A[1], pz = z - A[2], h = lim((px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz), 0, 1); return Math.hypot(px - bx * h, py - by * h, pz - bz * h) - r1 - (r2 - r1) * h; };
+const caja3 = (x, y, z, a, b, c, r) => { const X = Math.abs(x) - a + r, Y = Math.abs(y) - b + r, Z = Math.abs(z) - c + r; return Math.hypot(Math.max(X, 0), Math.max(Y, 0), Math.max(Z, 0)) + Math.min(Math.max(X, Y, Z), 0) - r; };
+// perforaciones en tresbolillo: positivo dentro del agujero
+const perfora = (u, v, paso, r) => { const f = Math.round(v / (paso * .866)), o = (f & 1) * paso / 2; const du = u - o - Math.round((u - o) / paso) * paso, dv = v - f * paso * .866; return r - Math.hypot(du, dv); };
+
+// número o iniciales de la canillera, dibujados en un lienzo y leídos por punto
+const letras = {}; function letra(t) {
+  if (letras[t]) return letras[t]; const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d', { willReadFrequently: true });
+  x.font = `800 ${t.length > 2 ? 52 : 84}px Archivo, "Segoe UI", sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.filter = 'blur(1.5px)'; x.fillText(t, 64, 68); const d = x.getImageData(0, 0, 128, 128).data;
+  return letras[t] = (u, v) => { const a = Math.round(64 + u * 1.75), b = Math.round(64 - v * 1.75); return a < 0 || b < 0 || a > 127 || b > 127 ? 0 : d[(b * 128 + a) * 4 + 3] / 255; };
+}
+
+const ZONAS = {};
+// ---- Rostro: X a lo ancho, Y hacia delante, Z hacia arriba; el 0 está a la altura de la punta de la nariz ----
+ZONAS.facial = {
+  n: 'Facial', d: 'Protector de nariz, pómulo o rostro', piel: 'Rostro', caja: [-92, -186, -152, 92, 56, 138], cajaF: [-90, -88, -100, 90, 56, 106], marco: [-80, -110, -112, 80, 40, 112], giros: { '3d': [146, 6], delante: [180, 0], izq: [-90, 0], der: [90, 0], arriba: [180, 60] },
+  vistas: [['3d', '3D'], ['delante', 'Frente'], ['der', 'Lado derecho'], ['izq', 'Lado izquierdo'], ['arriba', 'Arriba']],
+  modelos: { nasal: ['Nasal', 'Nariz y apoyo en frente y pómulos'], media: ['Media máscara', 'Nariz y pómulos, hasta las sienes'], completa: ['Rostro completo', 'De la frente al mentón, con abertura en la boca'] },
+  cuerpo() {
+    const D = (x, y, z, liso) => {
+      const a = Math.abs(x);
+      let d = elip(x, y + 82, z - 42, 75, 92, 88);
+      d = smin(d, elip(x, y + 42, z + 14, 61, 58, 80), 30); d = smin(d, elip(a - 36, y + 6, z + 2, 25, 20, 22), 18); d = smin(d, elip(x, y + 4, z + 68, 24, 20, 18), 20);
+      d = smin(d, tramo(a, y, z, [0, 5, 45], [40, -6, 47], 8, 7), 14);
+      d = smax(d, 15 - Math.hypot((a - 32) / 1.25, y - 23, z - 27), 12);
+      if (!liso) d = smin(d, Math.hypot(a - 31, y + 4, z - 27) - 13, 3);
+      d = smin(d, tramo(x, y, z, [0, 7, 34], [0, 25, 0], 6, 9), 12); d = smin(d, Math.hypot(a - 9, y - 18, z + 3) - 7.5, 6);
+      if (!liso) { d = smin(d, elip(x, y - 8, z + 33, 23, 10, 5), 5); d = smin(d, elip(x, y - 7, z + 43, 19, 10, 6), 4); d = smin(d, elip(a - 75, y + 88, z - 12, 6, 15, 27), 6); }
+      d = smin(d, tramo(x, y, z, [0, -80, -60], [0, -92, -180], 48, 54), 24);
+      return Math.max(d, -146 - z);
+    };
+    return { D, s: 1 };
+  },
+  lesion: (e, x, y, z) => y > -70 ? Math.exp(-((x - e.lx) ** 2 + (z - e.lz) ** 2) / (e.lr * e.lr)) : 0,
+  // el escaneo como llega: ruido, pedazos sueltos, un hueco y cuello de más. La férula siempre se calcula sobre la piel limpia
+  pielF(e, c) {
+    const o = e.original, ru = o ? 1 : 1 - e.suave / 10, HUECO = [48, -14, -52];
+    const f = (x, y, z) => {
+      let d = c.D(x, y, z); const h = Math.hypot(x - HUECO[0], y - HUECO[1], z - HUECO[2]) - 13;
+      if (ru > 0 && Math.abs(d) < 14) d += ru * (1.5 * Math.sin(x * .62 + 1) * Math.sin(y * .57) * Math.sin(z * .66 + 2) + (z > 62 || y < -70 ? 1.6 * Math.sin(x * .9) * Math.sin(z * .35 + y * .8) : 0));
+      if (o || !e.hueco) d = smax(d, -h, 3);
+      if (o || !e.suelto) for (const [a, b, q, r] of [[-78, 22, 92, 6], [80, 18, -58, 5], [64, 34, 98, 4], [-72, 34, -36, 4.5], [84, 30, 60, 3.5]]) d = Math.min(d, Math.hypot(x - a, y - b, z - q) - r);
+      return !o && e.recorte ? Math.max(d, -104 - z) : d;
+    };
+    return [f, !o && e.hueco ? { marca: (x, y, z) => lim((15 - Math.hypot(x - HUECO[0], y - HUECO[1], z - HUECO[2])) * .5 + .5, 0, 1), col2: [.95, .78, .3] } : {}];
+  },
+  piezas(e, c) {
+    const F = efectivo(e), corte = (x, y, z) => {
+      const a = Math.abs(x), u = suave(0, 60, -y);
+      let t = smax(z - F.arriba + 8 * u, -z - F.abajo + (e.modelo === 'completa' ? 58 : 8) * u, 16); t = smax(t, -e.lateral - y, 14);
+      if (y > -50) { const [ox, oz] = x > 0 ? [e.odx, e.odz] : [e.oix, e.oiz]; t = smax(t, e.ojo - Math.hypot((x - ox) / 1.3, z - oz), 5); }
+      if (y > 4) t = smax(t, 11 - Math.hypot((x - e.nax) / 1.25, z - e.naz + 17), 4);
+      if (e.modelo === 'completa' && y > -20) t = smax(t, 11 - Math.hypot(a / 2.3, z + 38), 4);
+      return t;
+    };
+    const R = ranuras(e), ran = (x, y, z) => { let m = 1e3; if (Math.abs(x) > 24) for (const r of R) m = Math.min(m, Math.max(Math.abs(z - r.z) - r.l / 2, Math.abs(y - r.y) - r.h / 2)); return m; };
+    const f = (x, y, z) => {
+      const d = c.D(x, y, z, true); if (d > 22 || d < -9) return Math.abs(d) - 3;
+      const l = this.lesion(e, x, y, z), g = F.holg + e.la * l, t = corte(x, y, z), r = ran(x, y, z), marco = e.pasador ? 1.4 * lim(4 - r, 0, 1) : 0;
+      let v = Math.max(d - g - F.pared - marco, g - d, t, -r);
+      if (e.vent !== 'no' && t < -7 && l < .25 && r > 7) v = Math.max(v, perfora(x, z, e.vent === 'si' ? 13 : 9.5, 2.9));
+      return v;
+    };
+    // tejido de carbono; el marco de las ranuras queda de nylon
+    const colF = e.carbono === 'no' ? null : (x, y, z) => ran(x, y, z) < 4 && e.pasador ? COL.ferula : e.carbono === 'fuera' && c.D(x, y, z, true) < F.holg + e.la * this.lesion(e, x, y, z) + F.pared * .5 ? COL.ferula : ((Math.floor((x + z) / 4) + Math.floor((x - z) / 8)) & 1) ? [.13, .14, .16] : [.25, .27, .3];
+    const L = [{ tipo: 'ferula', f, colF, marca: (x, y, z) => lim((this.lesion(e, x, y, z) - .37) * 5 + .5, 0, 1), col2: [.93, .66, .42] }], C = [], w = +e.ancho / 2;
+    if (e.almohada) L.push({ tipo: 'espuma', f: (x, y, z) => { const d = c.D(x, y, z, true), l = this.lesion(e, x, y, z); return Math.max(d - F.holg + .2, .3 - d, corte(x, y, z) - 2, Math.min(F.arriba - 17 - z, Math.abs(Math.abs(x) - 44) - 13 + Math.max(0, z - 6)), l > .2 ? 9 : -9); } });
+    const banda = (x, y, z) => Math.max(Math.abs(c.D(x, y, z, true) - F.holg - F.pared - 1.6) - 1.8, y + e.lateral - 9);
+    for (const r of R) C.push((x, y, z) => Math.max(banda(x, y, z), Math.abs(z - r.z - r.sube * suave(e.lateral + 8, e.lateral + 60, -y)) - w));
+    if (C.length) L.push({ tipo: 'correa', f: (x, y, z) => { let m = 1e3; for (const g of C) m = Math.min(m, g(x, y, z)); return m; } });
+    return L;
+  },
+  asas: {
+    'Puntos guía y lesión': {
+      ...Object.fromEntries([['g', 'Entrecejo'], ['od', 'Ojo derecho'], ['oi', 'Ojo izquierdo'], ['na', 'Punta de la nariz'], ['pd', 'Pómulo derecho'], ['pi', 'Pómulo izquierdo'], ['m', 'Mentón']].map(([k, n], i) => [k, { n, chica: i + 1, claves: [k + 'x', k + 'z'], ejes: [[1, 0, 0], [0, 0, 1]], lim: [[-60, 60], [-90, 70]], en: (e, c) => rayoPiel(c.D, [e[k + 'x'], -10, e[k + 'z']], [0, 1, 0], 1) }])),
+      lesion: { n: 'Lesión', naranja: true, claves: ['lx', 'lz'], ejes: [[1, 0, 0], [0, 0, 1]], lim: [[-52, 52], [-60, 62]], en: (e, c) => rayoPiel(c.D, [e.lx, -10, e.lz], [0, 1, 0], 1) },
+    },
+    'Forma': {
+      arriba: { n: 'Arriba', eje: [0, 0, 1], a: 44, b: 95, en: (e, c) => rayoPiel(c.D, [0, -20, efectivo(e).arriba], [0, 1, 0], 4) },
+      abajo: { n: 'Abajo', eje: [0, 0, -1], a: 8, b: 88, en: (e, c) => rayoPiel(c.D, [e.modelo === 'completa' ? 0 : 30, -20, -efectivo(e).abajo], [0, 1, 0], 4) },
+      lateral: { n: 'Hacia la oreja', eje: [0, -1, 0], a: 6, b: 72, en: (e, c) => rayoPiel(c.D, [0, -e.lateral, 20], [1, 0, 0], 4) },
+    },
+    'Cinta y accesorios': {
+      s1: { n: 'Ranura de arriba', eje: [0, 0, 1], a: 0, b: 80, si: e => e.cor1, en: (e, c) => rayoPiel(c.D, [0, 9 - e.lateral, e.s1], [1, 0, 0], 6) },
+      s2: { n: 'Ranura de abajo', eje: [0, 0, 1], a: -40, b: 50, si: e => e.cor2, en: (e, c) => rayoPiel(c.D, [0, 9 - e.lateral, e.s2], [1, 0, 0], 6) },
+    },
+  },
+  pasos: [],
+};
+// la forma de la referencia se corre con los puntos guía; la pared incluye el carbono
+const TELA = .25, lados = e => e.carbono === 'no' ? 0 : e.carbono === 'fuera' ? 1 : 2;
+function efectivo(e) { return { arriba: e.arriba + e.gz - 38, abajo: e.abajo - (e.modelo === 'completa' ? e.mz + 68 : (e.pdz + e.piz) / 2 + 4), holg: e.almohada ? Math.max(e.holg, 3) : e.holg, pared: e.esp + TELA * e.capas * lados(e) }; }
+function ranuras(e) { const l = +e.ancho + 2, h = +e.grosor + 1, y = 6 + h / 2 - e.lateral; return [...(e.cor1 ? [{ n: 'arriba', z: e.s1, l, h, y, sube: 22 }] : []), ...(e.cor2 ? [{ n: 'abajo', z: e.s2, l, h, y, sube: -24 }] : [])]; }
+
+// ---- Canilla: la pierna de pie, la canilla mira hacia +Y ----
+const PIE_W = tabla([[0, 17], [8, 25], [30, 32], [70, 33], [110, 35], [150, 42], [185, 47], [215, 43], [238, 29], [250, 15]], 250, 2), PIE_H = tabla([[0, 34], [30, 66], [60, 82], [100, 72], [140, 53], [185, 35], [215, 27], [240, 20], [250, 13]], 250, 3), PIERNA_Y = tabla([[0, 52], [90, 52], [180, 48], [280, 42], [400, 48]], 400);
+ZONAS.canillera = {
+  n: 'Canillera', d: 'A la medida, con número o iniciales', piel: 'Pierna', caja: [-78, -45, -8, 78, 262, 408], cajaF: [-78, 0, 60, 78, 125, 385], marco: [-70, 0, 0, 70, 130, 418], giros: { '3d': [148, 8], delante: [180, 0], der: [90, 0], izq: [-90, 0], atras: [0, 0] },
+  vistas: [['3d', '3D'], ['delante', 'Frente'], ['der', 'Lado derecho'], ['izq', 'Lado izquierdo'], ['atras', 'Atrás']],
+  modelos: { corta: ['Corta', 'Liviana, cubre el centro de la canilla', { arriba: 270, abajo: 160, env: 56 }], estandar: ['Estándar', 'Cubre la mayor parte de la canilla', { arriba: 300, abajo: 120, env: 72 }], larga: ['Larga', 'Hasta cerca del tobillo y más envolvente', { arriba: 325, abajo: 95, env: 92 }] },
+  cuerpo(e) {
+    const k = 10 / 6.283, R = tabla([[0, 36], [80, 35], [100, e.c1 * k], [200, e.c2 * k], [285, e.c3 * k], [370, e.c3 * k * .95], [400, e.c3 * k * .95]], 400), s = e.lado === 'izq' ? -1 : 1;
+    const D = (x, y, z) => {
+      const r = leer(R, z), cy = leer(PIERNA_Y, z); let d = (Math.hypot(x / (r * .96), (y - cy) / (r * 1.04)) - 1) * r * .96; d = smax(d, 48 - z, 20); d = Math.max(d, z - 400);
+      const yc = Math.max(y, 34), w = leer(PIE_W, yc), h = leer(PIE_H, yc), rz = h * .66, fuera = Math.max(34 - y, y - 250, 0);
+      let p = (Math.hypot(x / w, (z - h * .34) / rz) - 1) * Math.min(w, rz); p = Math.hypot(Math.max(p, 0), fuera) + Math.min(p, 0); p = smin(p, elip(x, y - 35, z - 26, 32, 36, 40), 14); p = smax(p, -z, 7); d = smin(d, p, 34);
+      d = smin(d, Math.hypot(x * s - 30, y - 50, z - 70) - 10, 14); return smin(d, Math.hypot(x * s + 30, y - 60, z - 80) - 10, 14);
+    };
+    return { D, s };
+  },
+  piezas(e, c) {
+    const grados = (x, y, z) => Math.abs(Math.atan2(x, y - leer(PIERNA_Y, z))), corte = (x, y, z, m = 0) => smax(smax(z - e.arriba - m, e.abajo - m - z, 10), (grados(x, y, z) - e.env * Math.PI / 180) * 50 - m, 46), medio = (e.arriba + e.abajo) / 2, T = e.texto ? letra(e.texto) : null;
+    const f = (x, y, z) => {
+      const d = c.D(x, y, z); if (d > 26 || d < -9) return Math.abs(d) - 3;
+      const l = T && y > 40 ? T(-x, z - medio - 22) : 0, g = e.espuma, t = corte(x, y, z), esp = e.esp + (y > 40 ? e.nervio * Math.exp(-x * x / 160) : 0) + 1.2 * l; let v = Math.max(d - g - esp, g - d, t);
+      if (e.vent !== 'no' && t < -10 && y > 40 && (z < medio - 14 || z > medio + 56 || Math.abs(x) > 34)) v = Math.max(v, perfora(Math.atan2(x, y - leer(PIERNA_Y, z)) * 55, z, e.vent === 'si' ? 15 : 11, 3));
+      return v;
+    };
+    const L = [{ tipo: 'ferula', f, marca: (x, y, z) => T && y > 40 && c.D(x, y, z) > e.espuma + 1 ? T(-x, z - medio - 22) : 0, col2: [0, .37, .39] }];
+    if (e.espuma > 1) L.push({ tipo: 'espuma', f: (x, y, z) => { const d = c.D(x, y, z); return Math.max(d - e.espuma + .3, .4 - d, corte(x, y, z, 3)); } });
+    const C = []; if (e.cor1) C.push(e.arriba - 34); if (e.cor2) C.push(e.abajo + 34);
+    if (C.length) L.push({ tipo: 'correa', f: (x, y, z) => { let m = 1e3; for (const q of C) m = Math.min(m, Math.abs(z - q) - 14); return Math.max(m, Math.abs(c.D(x, y, z) - e.espuma - e.esp - 1.6) - 1.8, (e.env * Math.PI / 180 - .3 - grados(x, y, z)) * 45); } });
+    return L;
+  },
+  contornos: () => [[285, 42], [200, 47], [100, 52]],
+  asas: { Contorno: {
+    arriba: { n: 'Arriba', eje: [0, 0, 1], a: 200, b: 370, en: (e, c) => rayoPiel(c.D, [0, 45, e.arriba], [0, 1, 0], 8) },
+    abajo: { n: 'Abajo', eje: [0, 0, 1], a: 70, b: 190, en: (e, c) => rayoPiel(c.D, [0, 50, e.abajo], [0, 1, 0], 8) },
+    env: { n: 'Envuelve', u: '°', eje: [.35, -.7, 0], a: 40, b: 115, en: (e, c) => { const a = e.env * Math.PI / 180, z = (e.arriba + e.abajo) / 2; return rayoPiel(c.D, [0, leer(PIERNA_Y, z), z], [Math.sin(a), Math.cos(a), 0], 8); } },
+  } },
+  pasos: [
+    { n: 'Medidas', r: e => `Pantorrilla ${e.c3} cm`, d: 'Salen del escaneo. Al cambiar una, se ajusta la pierna en esa altura.', h: () => num('c3', 'Pantorrilla', 24, 46, .5, 'cm') + num('c2', 'Media pierna', 18, 38, .5, 'cm') + num('c1', 'Sobre el tobillo', 16, 30, .5, 'cm') },
+    { n: 'Contorno', r: e => `${e.arriba - e.abajo} mm de largo`, d: 'Arrastre los puntos sobre la canillera o escriba la medida.', h: () => num('arriba', 'Borde de arriba, desde el piso', 200, 370, 1, 'mm') + num('abajo', 'Borde de abajo, desde el piso', 70, 190, 1, 'mm') + num('env', 'Cuánto envuelve a cada lado', 40, 115, 1, '°') },
+    { n: 'Espesor y espuma', r: e => `${e.esp} mm + espuma ${e.espuma} mm`, d: 'La pared dura por fuera y la espuma por dentro.', h: () => num('esp', 'Pared', 1.5, 6, .5, 'mm') + num('nervio', 'Refuerzo al centro', 0, 6, .5, 'mm') + num('espuma', 'Espuma por dentro', 0, 10, .5, 'mm') + ventila() },
+    { n: 'Personalizar', r: e => e.texto ? `“${e.texto}”` : 'Sin número', v: 'delante', d: 'Número o iniciales en relieve, en otro color.', h: e => `<div class="num"><label for="t_texto">Número o iniciales</label><span class="v"><input type="text" id="t_texto" maxlength="3" value="${e.texto}"></span></div>` },
+    { n: 'Correas', r: contarCorreas, v: 'atras', d: 'Se dibujan para ubicar los pasadores; no salen en el archivo.', h: () => si('cor1', 'Arriba') + si('cor2', 'Abajo') },
+  ],
+};
+
+// ---- Mano: dedos hacia arriba, palma hacia +Y; el 0 está en la muñeca ----
+ZONAS.mano = {
+  n: 'Mano y muñeca', d: 'Muñeca, pulgar o reposo de la mano', piel: 'Mano', caja: [-92, -92, -236, 92, 72, 186], cajaF: [-92, -70, -226, 92, 72, 186], marco: [-60, -40, -190, 60, 40, 170], giros: { '3d': [212, 8], delante: [180, 0], atras: [0, 0], der: [90, 0], izq: [-90, 0] },
+  vistas: [['3d', '3D'], ['delante', 'Palma'], ['atras', 'Dorso'], ['der', 'Lado derecho'], ['izq', 'Lado izquierdo']],
+  modelos: { muneca: ['Muñeca', 'Apoyo por la palma, dedos y pulgar libres', { palma: 66, largo: 140, borde: -2, ext: 15 }], pulgar: ['Muñeca y pulgar', 'También sostiene la base del pulgar', { palma: 62, largo: 130, borde: -4, ext: 15 }], reposo: ['Reposo', 'Mano y dedos apoyados, para descansar', { palma: 168, largo: 160, borde: 3, ext: 10 }] },
+  cuerpo(e) {
+    const s = e.lado === 'der' ? -1 : 1, a = e.ext * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), w = e.palmaW / 84, r0 = e.cm * 10 / 5.47, r1 = e.ca * 10 / 5.47;
+    const mano = (x, y, z) => [x * s, y * ca + z * sa, -y * sa + z * ca];
+    const pulgar = q => Math.min(tramo(...q, [30 * w, 8, 22], [54 * w, 15, 52], 13, 10.5), tramo(...q, [54 * w, 15, 52], [63 * w, 19, 82], 10.5, 8));
+    const DEDOS = [[28, 86, 66], [9.5, 90, 74], [-9.5, 87, 68], [-27.5, 80, 52]];
+    const D = (x, y, z, liso, q = mano(x, y, z)) => {
+      const r = r0 + (r1 - r0) * suave(-10, 200, -z), b = r * (.72 + .12 * suave(0, 200, -z)); let d = (Math.hypot(x / r, y / b) - 1) * b; d = smax(d, z - 14, 16); d = Math.max(d, -228 - z);
+      let m = caja3(q[0], q[1], q[2] - 46, 41 * w, 13, 46, 12); m = smin(m, elip(q[0] - 24 * w, q[1] - 7, q[2] - 28, 17, 13, 28), 12); m = smin(m, pulgar(q), 9);
+      if (liso) m = smin(m, caja3(q[0], q[1] - Math.max(0, q[2] - 86) * .16, q[2] - 122, 38 * w, 9, 48, 8), 10);
+      else for (const [fx, fz, l] of DEDOS) { const X = fx * w, M = [X * 1.07, 4, fz + l * .5]; m = smin(m, Math.min(tramo(...q, [X, 0, fz - 8], M, 9.2, 8.4), tramo(...q, M, [X * 1.12, 13, fz + l], 8.4, 7)), 3); }
+      return smin(d, m, 22);
+    };
+    return { D, s, mano, pulgar };
+  },
+  piezas(e, c) {
+    const reposo = e.modelo === 'reposo', yy = (y, z, q) => z > 0 ? q[1] - (reposo ? Math.max(0, q[2] - 86) * .16 : 0) : y;
+    const corte = (x, y, z, q) => {
+      let t = smax(smax(q[2] - e.palma, -e.largo - z, 14), e.borde - yy(y, z, q), 16); const T = c.pulgar(q);
+      if (e.modelo === 'pulgar') t = smin(t, smax(T - 9, q[2] - 60, 6), 12); else t = smax(t, 8 - T, 8);
+      return t;
+    };
+    const f = (x, y, z) => {
+      const q = c.mano(x, y, z), d = c.D(x, y, z, true, q); if (d > 22 || d < -9) return Math.abs(d) - 3;
+      const t = corte(x, y, z, q); let v = Math.max(d - e.holg - e.esp, e.holg - d, t);
+      if (e.vent !== 'no' && t < -8) v = Math.max(v, perfora(x * 1.15, z, e.vent === 'si' ? 15 : 11, 3.2)); return v;
+    };
+    const L = [{ tipo: 'ferula', f }], C = [], banda = (x, y, z, q) => Math.max(Math.abs(c.D(x, y, z, true, q) - e.holg - e.esp - 1.6) - 1.8, yy(y, z, q) - e.borde - 9);
+    if (e.cor1) C.push((x, y, z, q) => Math.max(banda(x, y, z, q), Math.abs(z + e.largo - 24) - 12)); if (e.cor2) C.push((x, y, z, q) => Math.max(banda(x, y, z, q), Math.abs(z + 16) - 12));
+    if (e.cor3) C.push((x, y, z, q) => Math.max(banda(x, y, z, q), Math.abs(q[2] - 50 + q[0] * .1) - 11, 6 - c.pulgar(q)));
+    if (C.length) L.push({ tipo: 'correa', f: (x, y, z) => { const q = c.mano(x, y, z); let m = 1e3; for (const g of C) m = Math.min(m, g(x, y, z, q)); return m; } });
+    return L;
+  },
+  contornos: () => [[0, 0], [-180, 0]],
+  asas: { Contorno: {
+    palma: { n: 'Hacia los dedos', eje: [0, 0, 1], a: 45, b: 175, en: (e, c) => { const a = e.ext * Math.PI / 180; return rayoPiel(c.D, [0, -e.palma * Math.sin(a), e.palma * Math.cos(a)], [0, 1, 0], 4); } },
+    largo: { n: 'Antebrazo', eje: [0, 0, -1], a: 50, b: 215, en: (e, c) => rayoPiel(c.D, [0, 0, -e.largo], [0, 1, 0], 4) },
+    borde: { n: 'Borde', eje: [0, -1, 0], signo: -1, a: -16, b: 14, en: (e, c) => rayoPiel(c.D, [0, e.borde, -70], [1, 0, 0], 4) },
+  } },
+  pasos: [
+    { n: 'Posición', r: e => e.ext === 0 ? 'Muñeca recta' : `${Math.abs(e.ext)}° hacia ${e.ext > 0 ? 'el dorso' : 'la palma'}`, v: 'der', d: 'Corrige la posición de la muñeca del escaneo antes de dar forma a la férula.', h: () => num('ext', 'Extensión de la muñeca', -20, 40, 1, '°') + '<p class="nota">En 0 queda recta. Hacia más, la mano sube hacia el dorso.</p>' },
+    { n: 'Medidas', r: e => `Muñeca ${e.cm} cm`, d: 'Salen del escaneo. Al cambiar una, se ajusta la mano en esa altura.', h: () => num('cm', 'Contorno de muñeca', 12, 22, .5, 'cm') + num('ca', 'Contorno de antebrazo', 18, 34, .5, 'cm') + num('palmaW', 'Ancho de la palma', 60, 105, 1, 'mm') },
+    { n: 'Contorno', r: e => `${e.largo + e.palma} mm de largo`, d: 'Arrastre los puntos sobre la férula o escriba la medida.', h: () => num('palma', 'Desde la muñeca hacia los dedos', 45, 175, 1, 'mm') + num('largo', 'Desde la muñeca hacia el codo', 50, 215, 1, 'mm') + num('borde', 'Borde de los costados', -16, 14, 1, 'mm') + '<p class="nota">Hacia menos, la férula envuelve más los costados.</p>' },
+    { n: 'Espesor y ventilación', r: e => `${e.esp} mm`, d: 'Grosor de la pared, espacio con la piel y perforaciones.', h: () => num('esp', 'Espesor', 2, 6, .5, 'mm') + num('holg', 'Espacio con la piel', 0, 5, .5, 'mm') + ventila() },
+    { n: 'Correas', r: contarCorreas, v: 'atras', d: 'Se dibujan para ubicar los pasadores; no salen en el archivo.', h: () => si('cor1', 'Antebrazo') + si('cor2', 'Muñeca') + si('cor3', 'Mano') },
+  ],
+};
+// desde el eje hacia fuera, hasta la superficie de la férula
+function rayoPiel(D, p, u, g) { let r = 125; for (; r > 0 && D(p[0] + u[0] * r, p[1] + u[1] * r, p[2] + u[2] * r) > g; r--); return p.map((v, i) => v + u[i] * r); }
+function contarCorreas(e) { const n = !!e.cor1 + !!e.cor2 + !!e.cor3; return n ? `${n} correa${n > 1 ? 's' : ''}` : 'Sin correas'; }
+
+// superficie de una función de distancia (surface nets). Salta los bloques lejos de la superficie.
+function malla(f, [x0, y0, z0, x1, y1, z1], h, color, alfa = 1, { marca: fMarca, col2: c2, colF } = {}) {
+  const nx = Math.ceil((x1 - x0) / h) + 1, ny = Math.ceil((y1 - y0) / h) + 1, nz = Math.ceil((z1 - z0) / h) + 1, V = new Float32Array(nx * ny * nz), B = 4, salto = h * 4.4;
+  for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B) for (let i = 0; i < nx; i += B) {
+    const v = f(x0 + (i + 1.5) * h, y0 + (j + 1.5) * h, z0 + (k + 1.5) * h), lejos = Math.abs(v) > salto;
+    for (let c = k; c < Math.min(k + B, nz); c++) for (let b = j; b < Math.min(j + B, ny); b++) for (let a = i; a < Math.min(i + B, nx); a++) V[a + nx * (b + ny * c)] = lejos ? v : f(x0 + a * h, y0 + b * h, z0 + c * h);
+  }
+  const id = new Int32Array(V.length).fill(-1), P = [], I = [], dx = 1, dy = nx, dz = nx * ny;
+  const E12 = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]], v8 = new Float32Array(8);
+  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const o = i + nx * (j + ny * k); let m = 0;
+    for (let q = 0; q < 8; q++) { v8[q] = V[o + (q & 1) * dx + (q >> 1 & 1) * dy + (q >> 2) * dz]; if (v8[q] < 0) m |= 1 << q; }
+    if (m === 0 || m === 255) continue;
+    let sx = 0, sy = 0, sz = 0, n = 0;
+    for (const [a, b] of E12) if ((v8[a] < 0) !== (v8[b] < 0)) { const t = v8[a] / (v8[a] - v8[b]); sx += (a & 1) + t * ((b & 1) - (a & 1)); sy += (a >> 1 & 1) + t * ((b >> 1 & 1) - (a >> 1 & 1)); sz += (a >> 2) + t * ((b >> 2) - (a >> 2)); n++; }
+    id[o] = P.length / 3; P.push(x0 + (i + sx / n) * h, y0 + (j + sy / n) * h, z0 + (k + sz / n) * h);
+  }
+  const cuad = (a, b, c, d, inv) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; inv ? I.push(a, c, b, a, d, c) : I.push(a, b, c, a, c, d); };
+  for (let k = 1; k < nz - 1; k++) for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
+    const o = i + nx * (j + ny * k), n = V[o] < 0;
+    if (n !== V[o + dx] < 0) cuad(id[o - dy - dz], id[o - dz], id[o], id[o - dy], !n);
+    if (n !== V[o + dy] < 0) cuad(id[o - dx - dz], id[o - dx], id[o], id[o - dz], !n);
+    if (n !== V[o + dz] < 0) cuad(id[o - dx - dy], id[o - dy], id[o], id[o - dx], !n);
+  }
+  const pos = new Float32Array(P), nor = new Float32Array(P.length), idx = new Uint32Array(I), col = new Float32Array(P.length);
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3, ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2], wx = pos[c] - pos[a], wy = pos[c + 1] - pos[a + 1], wz = pos[c + 2] - pos[a + 2];
+    const X = uy * wz - uz * wy, Y = uz * wx - ux * wz, Z = ux * wy - uy * wx; for (const q of [a, b, c]) { nor[q] += X; nor[q + 1] += Y; nor[q + 2] += Z; }
+  }
+  for (let i = 0; i < col.length; i += 3) col.set(colF ? colF(pos[i], pos[i + 1], pos[i + 2]) : color, i);
+  if (!fMarca) return { pos, nor, idx, col, alfa };
+  const marca = new Float32Array(pos.length / 3), col2 = new Float32Array(pos.length); for (let i = 0; i < marca.length; i++) { marca[i] = fMarca(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]); col2.set(c2, i * 3); }
+  return { pos, nor, idx, col, alfa, marca, col2 };
+}
+const COL = { ferula: [.95, .95, .92], correa: [.13, .2, .26], espuma: [.3, .34, .37], piel: [.79, .63, .53] };
+// plantilla de muestra (la pantalla de Plantillas no cambia): una suela dibujada con el mismo pie
+const plantilla = () => { const { D } = ZONAS.canillera.cuerpo(E.p.canillera); return (x, y, z) => { const d = D(x, y, z); return Math.max(d - 3.5, .3 - d, z - (3 + 16 * (1 - suave(90, 165, y)))); }; };
+
+// ==================== fotos (entrada, menú e Inicio) ====================
+const FOTO = {};
+function fotos() {
+  const c = document.createElement('canvas'); c.style.cssText = 'position:fixed;left:-2000px;top:0;width:560px;height:560px'; document.body.append(c);
+  const v = crearVisor(c), pon = (k, caja, giro, elev) => { v.encuadrar(caja); VISTAS.foto = { giro, elev }; FOTO[k] = v.captura('foto'); };
+  for (const [k, z] of Object.entries(ZONAS)) {
+    const e = k === 'facial' ? { ...E.p[k], ...LIMPIO } : E.p[k], q = z.cuerpo(e); v.poner([malla((x, y, a) => q.D(x, y, a), z.caja, 3, COL.piel), ...z.piezas(e, q).map(p => malla(p.f, p.tipo === 'correa' ? z.caja : z.cajaF, p.tipo === 'correa' ? 2.2 : 1.5, COL[p.tipo], 1, p))]);
+    pon(k, { facial: [-56, -100, -76, 56, 26, 84], canillera: [-40, 40, 70, 40, 120, 350], mano: [-35, -30, -140, 35, 30, 140] }[k], ...z.giros['3d']);
+  }
+  v.poner([malla(plantilla(), [-70, -14, -10, 70, 270, 30], 1.7, COL.ferula)]); pon('plantillas', [-45, 30, 0, 45, 220, 20], 38, 38); FOTO.ferulas = FOTO.facial;
+  c.getContext('webgl2').getExtension('WEBGL_lose_context')?.loseContext(); c.remove();
+}
+
+// ==================== cambiador de módulo ====================
+const MOD = { plantillas: { n: 'limablue plantillas', t: 'Lima Blue Plantillas', k: 'de-pla', d: 'Fresadas en EVA o impresas' }, ferulas: { n: 'limablue férulas', t: 'Lima Blue Férulas', k: 'de-fer', d: 'Faciales, canilleras, mano y muñeca' } };
+const cambiador = () => `<div class="cambia"><button id="cambiaB" aria-expanded="false" aria-controls="cambiaM" title="Cambiar entre Plantillas y Férulas">${MOD[E.mod].n}<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5 11 1.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+  <div class="cambia-menu" id="cambiaM" hidden>${Object.entries(MOD).map(([k, m]) => `<button data-cambia="${k}" class="${m.k}"><img src="${FOTO[k]}" alt=""><span><strong>${m.t}</strong><span class="nota">${m.d}</span></span>${k === E.mod ? '<span class="aqui">Está aquí</span>' : ''}</button>`).join('')}
+  <p class="nota">${E.pant === 'diseno' ? 'El diseño se guarda y se abre el otro módulo con el mismo paciente.' : 'Los pacientes son los mismos en los dos.'}</p></div></div>`;
+function cerrarMenu() { const m = $('cambiaM'); if (m && !m.hidden) { m.hidden = true; $('cambiaB').setAttribute('aria-expanded', 'false'); } }
+document.addEventListener('pointerdown', ev => { if (!ev.target.closest('.cambia')) cerrarMenu(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && $('cambiaM') && !$('cambiaM').hidden) { cerrarMenu(); $('cambiaB').focus(); } });
+document.addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  if (b.id === 'cambiaB') { const m = $('cambiaM'); m.hidden = !m.hidden; b.setAttribute('aria-expanded', String(!m.hidden)); return; }
+  const d = b.dataset;
+  if (d.cambia) { E.mod = d.cambia; return pintar(); }
+  if (d.entra) { E.mod = d.entra; E.pant = 'inicio'; E.nav = 'Inicio'; return pintar(); }
+  if (d.nav) { E.pant = 'inicio'; E.nav = d.nav; return pintar(); }
+  if (d.abre) { E.mod = d.abre; E.pant = 'diseno'; if (d.pac) E.pac = d.pac; if (d.z) { E.z = d.z; ponerModelo(d.mo ?? P().modelo); E.modulo = 'diseno'; E.paso.diseno = 0; hist = []; if (d.z === 'facial') { E.paso.flujo = d.mo ? 5 : 0; Object.assign(P(), d.mo ? LIMPIO : { suelto: false, hueco: false, recorte: false, suave: 0 }); E.ver = 1; E.prueba = {}; } } if (d.base) { E.modulo = 'base'; E.paso.base = 1; E.paso.flujo = 0; } return pintar(); }
+});
+
+// ==================== pantallas ====================
+const NAV = ['Inicio', 'Pacientes', 'Biblioteca', 'Fresado', 'Impresión', 'Reportes', 'Usuarios'];
+const OTRAS = {
+  Biblioteca: ['Propia de cada módulo', 'En Férulas guarda los modelos de cada zona, sus contornos, correas, perforaciones y logos. En Plantillas siguen las hormas, elementos y combinaciones de hoy.'],
+  Fresado: ['Compartido', 'Es la misma fresadora y la misma cola. Desde Férulas entra el molde del escaneo para termoformar; cada trabajo lleva el color de su módulo.'],
+  Impresión: ['Compartido', 'Son las mismas máquinas y las mismas colas. Las férulas entran junto con las plantillas y cada trabajo lleva el color de su módulo.'],
+  Reportes: ['Compartido', 'Es la misma lista de problemas, con un filtro por módulo.'],
+  Usuarios: ['Compartido', 'Es la misma cuenta y contraseña. Se agrega un permiso para decidir quién ve Plantillas, quién ve Férulas o ambos.'],
+};
+const PACS = [['Paciente de ejemplo A', ['EVA, zapatilla'], ['facial', 'media']], ['Paciente de ejemplo B', ['Impresa, vestir', 'EVA, trabajo'], ['canillera', 'estandar']], ['Paciente de ejemplo C', [], ['mano', 'pulgar']]];
+const listaPac = () => `<div class="zona">${PACS.map(([n, p, f]) => `<div class="pac"><strong>${n}</strong><div class="chips">
+  ${p.map(t => `<button class="chip de-pla" data-abre="plantillas" data-pac="${n}">Plantilla: ${t}</button>`).join('')}<button class="chip de-fer" data-abre="ferulas" data-pac="${n}" data-z="${f[0]}" data-mo="${f[1]}">${ZONAS[f[0]].n}: ${ZONAS[f[0]].modelos[f[1]][0].toLowerCase()}</button></div>
+  <button class="chip nuevo" data-pac="${n}" data-abre="${E.mod}" ${E.mod === 'ferulas' ? 'data-base="1"' : ''}>+ Nueva ${E.mod === 'ferulas' ? 'férula' : 'plantilla'}</button></div>`).join('')}</div>`;
+
+function pintar() {
+  // la facial va por sus 10 pasos; las otras zonas siguen con sus módulos
+  if (E.z === 'facial' && E.modulo !== 'flujo') E.modulo = 'flujo'; else if (E.z !== 'facial' && E.modulo === 'flujo') { E.modulo = 'base'; E.paso.base = 1; }
+  document.body.dataset.mod = E.mod; document.body.dataset.pant = E.pant; vis = null;
+  if (E.pant === 'entrada') {
+    app.innerHTML = `<div id="entrada"><span class="marca">limablue</span><h1 class="tit">¿Qué va a <b>diseñar hoy?</b></h1><div class="puertas">
+      ${Object.entries(MOD).map(([k, m]) => `<button class="puerta campo-color ${m.k}" data-entra="${k}"><img src="${FOTO[k]}" alt=""><span class="tit">Lima Blue <b>${k === 'ferulas' ? 'Férulas' : 'Plantillas'}</b></span><span class="d">${m.d}</span></button>`).join('')}</div>
+      <p class="nota">Aparece al iniciar sesión. Después se cambia desde el nombre del programa, arriba a la izquierda.</p></div>`;
+    app.style.height = '100%'; return;
+  }
+  if (E.pant === 'inicio') {
+    const f = E.mod === 'ferulas';
+    app.innerHTML = `<div class="barra-ini">${cambiador()}<nav aria-label="Secciones">${NAV.map(n => `<button data-nav="${n}" ${n === E.nav ? 'aria-current="page"' : ''}>${n}</button>`).join('')}</nav><span class="nota">Diseñador</span></div><div class="cuerpo">
+      ${E.nav === 'Inicio' ? `<div class="portada campo-color"><img src="${FOTO[E.mod]}" alt=""><h1 class="tit">${f ? 'Férulas' : 'Plantillas'}<br><b>a la medida</b></h1><p>${f ? 'Del escaneo del paciente a la férula lista para fabricar.' : 'Del escaneo del pie a la plantilla lista para fabricar.'}</p>
+        <div class="fila"><button class="pil blanca" data-abre="${E.mod}">Seguir diseñando</button><button class="pil borde" data-nav="Pacientes">Ver pacientes</button></div></div>` : ''}
+      ${f && E.nav === 'Inicio' ? `<div class="bloque"><h2 class="tit"><b>Empezar una férula</b></h2><div class="tres-z">${Object.entries(ZONAS).map(([k, z]) => `<button data-abre="ferulas" data-z="${k}"><img src="${FOTO[k]}" alt=""><strong>${z.n}</strong><span>${z.d}</span></button>`).join('')}</div></div>` : ''}
+      <div class="bloque"><h2 class="tit"><b>${E.nav === 'Inicio' ? 'Lo más reciente' : E.nav}</b></h2>
+      ${OTRAS[E.nav] ? `<div class="explica"><span class="et">${OTRAS[E.nav][0]}</span><p>${OTRAS[E.nav][1]}</p></div>` : listaPac()}</div></div>`;
+    return;
+  }
+  app.style.height = '100%';
+  const f = E.mod === 'ferulas', mods = [['base', '1. Base'], ['diseno', '2. Diseño'], ['prod', f ? (E.metodo === 'imprimir' ? '3. Imprimir' : '3. Molde') : '3. EVA'], ['exportar', '4. Exportar']];
+  app.innerHTML = `<div id="diseno"><div class="barra-dis">${cambiador()}<button class="pil" data-nav="Pacientes">Inicio</button><span class="pac-act">${E.pac}</span>
+    ${f && E.z === 'facial' ? `<span class="nota" id="verN">Versión ${E.ver}</span>` : ''}<div class="mods" role="tablist" aria-label="Módulos" ${f && E.z === 'facial' ? 'hidden' : ''}>${mods.map(([k, n]) => `<button role="tab" data-modulo="${k}" aria-selected="${f ? k === E.modulo : k === 'diseno'}">${n}</button>`).join('')}</div>
+    <div class="fin"><span class="nota guard">Guardado</span><button class="pil" id="deshacer" ${f ? '' : 'hidden'}>Deshacer</button></div></div>
+    ${f ? `<div class="mesa"><nav class="pasos" role="tablist" aria-label="Pasos" id="pasos"></nav>${visorHTML()}<div class="ajustes"><div class="aj-cuerpo" id="aj"></div><div class="aj-pie"><button class="pil" id="atras">Atrás</button><button class="pil fuerte" id="seguir"></button></div></div></div>`
+    : `<div class="hoy"><div class="panel"><div class="subs"><span>Medidas y alturas</span><span>Correcciones</span><span>Elementos</span></div><h2>Medidas y alturas</h2><p>Esta pantalla queda como está hoy. Aquí solo se muestra resumida, para ver el cambio de módulo.</p>
+      <dl><dt>Largo</dt><dd>250 mm</dd><dt>Ancho antepié</dt><dd>94 mm</dd><dt>Ancho talón</dt><dd>66 mm</dd><dt>Copa</dt><dd>16 mm</dd></dl></div>${visorHTML()}</div>`}</div>`;
+  montar();
+}
+const visorHTML = () => `<div class="visor" id="visor"><canvas id="lienzo" aria-label="Vista 3D"></canvas><svg id="guias" aria-hidden="true"></svg><div id="asas"></div><figure id="refImg" hidden><img alt="Imagen de referencia"><button class="pil" id="quitaImg">Quitar imagen</button></figure><canvas id="cubo"></canvas>
+  ${E.mod === 'ferulas' ? `<div class="flota vistas" role="group" aria-label="Vistas">${ZONAS[E.z].vistas.map(([k, n]) => `<button data-vista="${k}" aria-pressed="${k === E.vista}">${n}</button>`).join('')}</div>
+  <div class="flota capas" role="group" aria-label="Qué se ve">${[['verPiel', ZONAS[E.z].piel], ['verFerula', 'Férula'], ['verCorreas', 'Correas']].map(([k, n]) => `<button data-capa="${k}" aria-pressed="${E[k]}">${n}</button>`).join('')}</div>` : ''}
+  <span class="ayuda">Botón derecho gira, izquierdo mueve, rueda acerca</span></div>`;
+
+// ==================== diseño de férulas ====================
+let vis = null, mallas = {}, tFino = 0, hist = [];
+const num = (k, n, a, b, s, u) => `<div class="num"><label for="n_${k}">${n}</label><span class="v"><input type="number" id="n_${k}" data-n="${k}" min="${a}" max="${b}" step="${s}" value="${P()[k]}"><span>${u}</span></span><input type="range" data-n="${k}" aria-label="${n}" min="${a}" max="${b}" step="${s}" value="${P()[k]}"></div>`;
+const ops = (k, L, val, clase = '') => `<div class="ops ${clase}">${L.map(([v, n, d]) => `<button data-op="${k}" data-v="${v}" aria-pressed="${val === v}"><strong>${n}</strong>${d ? `<span>${d}</span>` : ''}</button>`).join('')}</div>`;
+const si = (k, n) => `<label class="si"><input type="checkbox" data-si="${k}" ${P()[k] ? 'checked' : ''}>${n}</label>`;
+const ventila = () => '<h3>Perforaciones</h3>' + ops('vent', [['no', 'Sin'], ['si', 'Pocas'], ['mas', 'Muchas']], P().vent, 'tres');
+const METODO = () => ops('metodo', [['imprimir', 'Impresión 3D', 'Sale la férula terminada'], ['molde', 'Termoformado', 'Sale el molde del escaneo para fresar']], E.metodo);
+const LADO = { izq: 'izquierda', der: 'derecha', par: 'par' }, conLado = () => E.z === 'facial' ? '' : LADO[P().lado];
+const COMUN = {
+  base: [
+    { n: 'Paciente', r: () => E.pac, d: 'La misma carpeta que usa Plantillas.', h: () => `<button class="pil fuerte">Abrir carpeta del paciente</button><div class="caja"><b>Mismo paciente en los dos</b>Sus plantillas y sus férulas quedan en la misma carpeta.<button class="pil" data-cambia="plantillas" style="background:#fff">Pasar a Plantillas</button></div>` },
+    { n: 'Tipo de férula', r: () => `${ZONAS[E.z].n}: ${ZONAS[E.z].modelos[P().modelo][0].toLowerCase()}`, d: 'La zona cambia los pasos del diseño; el modelo pone las medidas de partida.', h: () => `<div class="zonas">${Object.entries(ZONAS).map(([k, z]) => `<button data-op="z" data-v="${k}" aria-pressed="${k === E.z}"><img src="${FOTO[k]}" alt="">${z.n}</button>`).join('')}</div><h3>Modelo</h3>` + ops('modelo', Object.entries(ZONAS[E.z].modelos).map(([k, m]) => [k, m[0], m[1]]), P().modelo) },
+    { n: 'Escaneo', r: () => `${ZONAS[E.z].piel}${conLado() ? ', ' + conLado() : ''}`, d: { facial: 'El rostro completo, de oreja a oreja y hasta debajo del mentón.', canillera: 'De la rodilla al tobillo.', mano: 'La mano abierta y el antebrazo.' }, h: () => '<button class="pil">Abrir escaneo (STL)</button>' + (E.z === 'facial' ? '' : '<h3>Lado</h3>' + ops('lado', [['izq', 'Izquierda'], ['der', 'Derecha'], ...(E.z === 'canillera' ? [['par', 'Par']] : [])], P().lado, E.z === 'canillera' ? 'tres' : 'dos') + (P().lado === 'par' ? '<p class="nota" style="margin-top:10px">Se diseña una y la otra sale en espejo.</p>' : '')) },
+  ],
+  prod: [{ n: 'Fabricación', r: () => E.metodo === 'imprimir' ? 'Impresión 3D' : 'Molde fresado', d: 'Cambia según cómo se fabrica la férula.', h: () => METODO() + tamano() }],
+  exportar: [
+    { n: 'Revisión', r: () => 'Antes de fabricar', d: 'Lo que conviene mirar antes de fabricar.', h: () => tamano() + revisar() },
+    { n: 'Archivos', r: () => 'STL, hoja y cola', d: 'Lleva el nombre del paciente, la zona y el modelo.', h: () => `<button class="pil fuerte">Exportar STL${conLado() ? ` (${conLado()})` : ''}</button><button class="pil">Enviar a cola de ${E.metodo === 'imprimir' ? 'impresión' : 'fresado'}</button><button class="pil">Hoja del diseño</button>` },
+  ],
+};
+const pasosDe = m => m === 'flujo' ? FLUJO : m === 'diseno' ? ZONAS[E.z].pasos : COMUN[m];
+function revisar() {
+  const e = P(), L = [];
+  if (E.z === 'facial' && e.la < 2) L.push(['Poca separación', `Sobre la lesión hay solo ${e.la} mm.`]);
+  if (E.z === 'facial' && e.ojo < 15) L.push(['Ojos muy cerrados', 'La abertura puede tapar la vista hacia los lados.']);
+  if (E.z === 'canillera' && e.espuma < 2) L.push(['Poca espuma', 'La pared dura queda casi sobre la canilla.']);
+  if (e.esp < 2) L.push(['Pared delgada', 'Está por debajo de 2 mm.']);
+  return L.map(([a, b]) => `<div class="caja ojo"><b>${a}</b>${b}</div>`).join('') || '<div class="caja"><b>Sin avisos</b>No hay nada que corregir en las medidas.</div>';
+}
+// tamaño real de la pieza contra el volumen de la Fuse 1+ (165 × 165 × 300 mm), derecha, sin inclinarla
+function tamano() {
+  if (E.metodo !== 'imprimir') return '<div class="caja"><b>Molde del escaneo</b>Sale con la misma separación y las mismas correcciones de la férula.</div>';
+  const c = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const m of mallas.ferula ?? []) for (let i = 0; i < m.pos.length; i++) { const k = i % 3; c[k] = Math.min(c[k], m.pos[i]); c[k + 3] = Math.max(c[k + 3], m.pos[i]); }
+  if (c[0] > 1e8) return ''; const t = [0, 1, 2].map(i => Math.round(c[i + 3] - c[i])), o = [...t].sort((a, b) => a - b), entra = o[1] <= 165 && o[2] <= 300;
+  return `<div class="caja"><b>Tamaño</b>${t[0]} × ${t[1]} × ${t[2]} mm (ancho, fondo, alto)</div><div class="caja ${entra ? '' : 'ojo'}"><b>Fuse 1+</b>${entra ? 'Entra en una sola pieza.' : 'No entra derecha: el volumen es de 165 × 165 × 300 mm.'}</div>`;
+}
+
+// ==================== facial: los 10 pasos (Ernesto, 2026-12-24) ====================
+const LIMPIO = { suelto: true, hueco: true, recorte: true, suave: 10, original: false };
+const REFS = [
+  { id: 'n1', n: 'Nasal compacta', modelo: 'nasal', p: { arriba: 54, abajo: 12, lateral: 8, ojo: 17 } }, { id: 'n2', n: 'Nasal con frente', modelo: 'nasal', p: { arriba: 72, abajo: 12, lateral: 16, ojo: 17 } },
+  { id: 'm1', n: 'Media máscara', modelo: 'media', p: { arriba: 62, abajo: 18, lateral: 58, ojo: 17 } }, { id: 'm2', n: 'Media máscara deportiva', modelo: 'media', p: { arriba: 57, abajo: 14, lateral: 66, ojo: 20 } }, { id: 'm3', n: 'Pómulo reforzado', modelo: 'media', p: { arriba: 60, abajo: 28, lateral: 50, ojo: 16 } },
+  { id: 'c1', n: 'Rostro completo', modelo: 'completa', p: { arriba: 74, abajo: 80, lateral: 62, ojo: 17 } }, { id: 'c2', n: 'Rostro completo abierto', modelo: 'completa', p: { arriba: 86, abajo: 72, lateral: 52, ojo: 21 } },
+];
+function ponerRef(r) { Object.assign(E.p.facial, { s1: r.p.arriba - 23, s2: r.p.arriba - 51 }, r.p, { modelo: r.modelo, ref: r.id }); }
+let imgRef = null, todasRef = false;
+// las fotos de la biblioteca se dibujan una por una al entrar al paso
+let cola = [], camaraRef = null;
+function pedirFotosRef() {
+  cola = REFS.filter(r => !r.foto); if (!cola.length || camaraRef) return;
+  const c = document.createElement('canvas'); c.style.cssText = 'position:fixed;left:-2000px;top:0;width:300px;height:300px'; document.body.append(c);
+  const z = ZONAS.facial, v = camaraRef = crearVisor(c), q = z.cuerpo(), piel = malla((x, y, a) => q.D(x, y, a), z.caja, 3.4, COL.piel);
+  const una = () => {
+    const r = cola.shift(); if (!r) { c.getContext('webgl2').getExtension('WEBGL_lose_context')?.loseContext(); c.remove(); camaraRef = null; return; }
+    const e = { ...BASE_FACIAL, ...LIMPIO, ...r.p, modelo: r.modelo, la: 0, cor1: false, cor2: false }; v.poner([piel, ...z.piezas(e, q).filter(p => p.tipo === 'ferula').map(p => malla(p.f, z.cajaF, 1.9, COL.ferula))]);
+    v.encuadrar([-52, -90, -80, 52, 26, 84]); VISTAS.foto = { giro: 146, elev: 6 }; r.foto = v.captura('foto');
+    const im = document.querySelector(`[data-ref="${r.id}"] img`); if (im) im.src = r.foto; setTimeout(una, 30);
+  };
+  setTimeout(una, 60);
+}
+// rigidez a la flexión de una placa plana por capas, frente a 3 mm de nylon (PA12 1,85 GPa, tejido de carbono 50 GPa: valores típicos)
+function rigidez(e) {
+  const f = TELA * e.capas, L = [...(lados(e) === 2 ? [[f, 50]] : []), [e.esp, 1.85], ...(lados(e) ? [[f, 50]] : [])]; let z = 0, A = 0, S = 0; const q = L.map(([t, m]) => { const c = z + t / 2; z += t; A += m * t; S += m * t * c; return [t, m, c]; });
+  return q.reduce((s, [t, m, c]) => s + m * (t ** 3 / 12 + t * (c - S / A) ** 2), 0) / (1.85 * 27 / 12);
+}
+// largo de la cinta: de ranura a ranura por detrás de la cabeza, 10 % más corta para que ajuste
+function largoCinta(e, r) {
+  const { D } = cuerpoAct ?? ZONAS.facial.cuerpo(); let s = 0, a = null;
+  for (let i = 0; i <= 24; i++) { const t = i / 24 * Math.PI / 2, fondo = Math.max(20, 92 - e.lateral); const u = [Math.cos(t), -Math.sin(t), 0], y0 = -e.lateral - fondo * Math.sin(t) * .5, z = r.z + r.sube * suave(8, 60, fondo * Math.sin(t)); const p = rayoPiel(D, [0, Math.max(y0, -88), z], u, 3); if (a) s += Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]); a = p; }
+  return Math.round(s * 2 * .9 / 10);
+}
+const caja = (b, t, ojo) => `<div class="caja ${ojo ? 'ojo' : ''}"><b>${b}</b>${t}</div>`, coma = (v, n = 1) => v.toFixed(n).replace('.', ',').replace(/,0$/, '');
+function avisosFacial(e) {
+  const L = [], R = ranuras(e), F = efectivo(e), c = cuerpoAct ?? ZONAS.facial.cuerpo();
+  if (!e.hueco) L.push(['Escaneo con un hueco', 'Está cerca de la mandíbula. Rellénelo o vuelva a escanear.', 2]); else if (e.modelo === 'completa') L.push(['Zona rellenada', 'La férula apoya cerca de un hueco rellenado. Revise ahí el calce.', 2]);
+  if (e.la < 2) L.push(['Poca separación', `Sobre la lesión hay solo ${coma(e.la)} mm.`, 6]); if (e.ojo < 15) L.push(['Ojos muy cerrados', 'Puede tapar la vista hacia los lados.', 5]); if (F.pared < 2) L.push(['Pared delgada', `Mide ${coma(F.pared, 2)} mm en total.`, 6]);
+  if (R.length === 2 && Math.abs(e.s1 - e.s2) < R[0].l + 6) L.push(['Ranuras muy juntas', 'Deje al menos 6 mm entre las dos.', 7]);
+  for (const r of R) { const p = rayoPiel(c.D, [0, r.y, r.z], [Math.sign(e.lx) || 1, 0, 0], 3), q = rayoPiel(c.D, [e.lx, -10, e.lz], [0, 1, 0], 3); if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < e.lr + r.l / 2 + 4) L.push([`Ranura de ${r.n} cerca de la lesión`, 'La cinta jalaría sobre esa zona.', 7]); if (r.z + r.l / 2 > F.arriba - 12 || (e.modelo !== 'completa' && r.z - r.l / 2 < 10 - F.abajo - 6)) L.push([`Ranura de ${r.n} cerca del borde`, 'Muévala hacia el centro del lado.', 7]); }
+  if (e.carbono !== 'no' && !e.pasador) L.push(['Borde de carbono en la ranura', 'Puede gastar la cinta. Ponga el pasador de nylon.', 7]);
+  return L;
+}
+const PRUEBAS = [['apoyo', 'Apoya parejo, sin puntos de presión', 5], ['lesion', 'No toca la lesión', 6], ['vista', 'Ve bien de frente y a los lados', 5], ['aire', 'Respira y habla bien', 5], ['cinta', 'La cinta sujeta sin apretar', 7]];
+const FLUJO = [
+  { g: 'Preparar', n: 'Escaneo', r: () => 'Rostro de ejemplo', v: '3d', d: 'Suba el rostro completo, de oreja a oreja y hasta debajo del mentón.', h: () => `<button class="pil fuerte">Subir escaneo (STL)</button><button class="pil">Abrir carpeta del paciente</button><h3>Este escaneo</h3>` + caja('Fecha', 'Se avisa si es antiguo: con hinchazón el rostro cambia.') + caja('Necesita limpieza', 'Tiene ruido, pedazos sueltos y un hueco en la mandíbula.', true) },
+  { n: 'Tipo de férula', r: () => ZONAS.facial.modelos[P().modelo][0], v: '3d', d: 'Define qué parte del escaneo se usa y qué referencias se muestran.', h: () => COMUN.base[1].h() },
+  { n: 'Limpiar', r: e => e.suelto && e.hueco && e.suave > 5 ? 'Limpio' : e.suelto || e.hueco || e.suave ? 'A medias' : 'Sin limpiar', v: '3d', d: 'El escaneo original se guarda siempre.', h: () => `<button class="pil fuerte" id="autoLimpia">Limpieza automática</button><h3>O por partes</h3>` + si('suelto', 'Quitar pedazos sueltos') + si('recorte', 'Recortar el cuello') + si('hueco', 'Rellenar huecos') + num('suave', 'Suavizar el ruido', 0, 10, 1, '') + si('original', 'Ver el original'), vivo: e => e.hueco && !e.original ? caja('En amarillo, lo rellenado', 'Es una suposición: ahí la férula podría no calzar.', true) : '' },
+  { n: 'Puntos guía y lesión', r: e => `Lesión de ${e.lr * 2} mm`, v: 'delante', d: 'Arrastre cada punto a su lugar. La férula se acomoda a ellos.', h: () => `<ol class="puntos">${Object.values(ZONAS.facial.asas['Puntos guía y lesión']).filter(a => a.chica).map(a => `<li><i>${a.chica}</i>${a.n}</li>`).join('')}</ol><h3>Lesión</h3><p class="nota">Arrastre el punto naranja. Ahí la férula no toca la piel.</p>` + num('lr', 'Radio de la zona', 8, 32, 1, 'mm') },
+  { g: 'Diseñar', n: 'Referencia', r: e => REFS.find(r => r.id === e.ref)?.n ?? 'Propia', v: '3d', d: 'Elija una y aparece adaptada al paciente.', h: e => `<div class="refs">${REFS.filter(r => todasRef || r.modelo === e.modelo).map(r => `<button data-ref="${r.id}" aria-pressed="${r.id === e.ref}"><img src="${r.foto ?? 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='}" alt=""><span>${r.n}</span></button>`).join('')}</div><button class="pil" id="todasRef">${todasRef ? 'Ver solo de este tipo' : 'Ver todas'}</button><h3>Su propia imagen</h3><button class="pil" id="subeImg">Subir una imagen</button><input type="file" id="archivoImg" accept="image/*" hidden><p class="nota" style="margin-top:8px">Se ve al lado del 3D para comparar. Elija arriba la forma más parecida y ajústela en el paso siguiente.</p>` },
+  { n: 'Forma', r: e => `${e.arriba + e.abajo} mm de alto`, v: '3d', d: 'Arrastre los puntos sobre la férula o escriba la medida.', h: () => num('arriba', 'Arriba, hacia la frente', 44, 95, 1, 'mm') + num('abajo', 'Abajo, desde la nariz', 8, 88, 1, 'mm') + num('lateral', 'Hacia las orejas', 6, 72, 1, 'mm') + num('ojo', 'Abertura de los ojos', 13, 24, .5, 'mm') + ventila() + '<button class="pil" id="vuelveRef">Volver a la referencia</button>' },
+  { n: 'Espesor y carbono', r: e => `${coma(efectivo(e).pared, 2)} mm${lados(e) ? ', con carbono' : ''}`, v: '3d', d: 'La pared, el espacio con la piel y el refuerzo.', h: () => '<h3>Fibra de carbono</h3>' + ops('carbono', [['no', 'Sin'], ['fuera', 'Por fuera'], ['ambos', 'Ambos lados']], P().carbono, 'tres') + num('capas', 'Capas por lado', 1, 3, 1, '') + num('esp', 'Pared de nylon', 1.5, 5, .5, 'mm') + num('la', 'Separación sobre la lesión', 0, 8, .5, 'mm') + num('holg', 'Espacio con la piel', 0, 5, .5, 'mm'), vivo: e => caja(`Rigidez: ${coma(rigidez(e))} ${rigidez(e).toFixed(1) === '1.0' ? 'vez' : 'veces'} la de 3 mm de nylon`, 'Estimada en una placa plana con valores típicos. No dice cuánto golpe resiste.') },
+  { n: 'Cinta y accesorios', r: contarCorreas, v: 'der', d: 'Arrastre las ranuras por donde pasa la cinta.', h: () => si('cor1', 'Cinta de arriba') + si('cor2', 'Cinta de abajo') + '<h3>Ancho de la cinta</h3>' + ops('ancho', [['15', '15 mm'], ['20', '20 mm'], ['25', '25 mm']], P().ancho, 'tres') + '<h3>Grosor de la cinta</h3>' + ops('grosor', [['1.5', '1,5 mm'], ['2', '2 mm']], P().grosor, 'dos') + '<h3>Accesorios</h3>' + si('pasador', 'Pasador de nylon en las ranuras') + si('almohada', 'Almohadillas en frente y pómulos'), vivo: e => ranuras(e).map(r => caja(`Cinta de ${r.n}: ${largoCinta(e, r)} cm`, `Ranura de ${r.l} × ${coma(r.h)} mm a cada lado.`)).join('') },
+  { g: 'Entregar', n: 'Revisar y exportar', r: e => { const n = avisosFacial(e).length; return n ? `${n} aviso${n > 1 ? 's' : ''}` : 'Sin avisos'; }, v: '3d', d: 'Lo que conviene mirar antes de fabricar.', h: e => (avisosFacial(e).map(([a, b, i]) => `<div class="caja ojo"><b>${a}</b>${b}<button class="ir" data-paso="${i}">Ir a ${FLUJO[i].n.toLowerCase()}</button></div>`).join('') || caja('Sin avisos', 'Las medidas están dentro de los límites de ejemplo.')) + tamano() + '<h3>Cómo se fabrica</h3>' + METODO() + `<h3>Archivos</h3><button class="pil fuerte">Exportar STL</button><button class="pil">Hoja del diseño y corte de cintas</button><button class="pil" id="guardaRef">Guardar como referencia</button><p class="nota" id="guardada" style="margin-top:8px" aria-live="polite"></p>` },
+  { n: 'Prueba y versiones', r: () => `Versión ${E.ver}`, v: 'delante', d: 'Anote cómo quedó puesta en el paciente.', h: () => PRUEBAS.map(([k, n]) => `<div class="prueba"><span>${n}</span><span class="dosb"><button data-prueba="${k}" data-r="bien" aria-pressed="${E.prueba[k] === 'bien'}">Bien</button><button data-prueba="${k}" data-r="mal" aria-pressed="${E.prueba[k] === 'mal'}">Corregir</button></span></div>`).join('') + cierrePrueba() },
+];
+function cierrePrueba() {
+  const mal = PRUEBAS.filter(([k]) => E.prueba[k] === 'mal'), bien = PRUEBAS.every(([k]) => E.prueba[k] === 'bien');
+  return (mal.length ? `<button class="pil fuerte" id="nuevaVer">Crear versión ${E.ver + 1}</button><p class="nota" style="margin-top:8px">Copia este diseño y abre “${FLUJO[mal[0][2]].n}”. La versión ${E.ver} queda guardada.</p>` : bien ? caja('Lista para entregar', 'Todo quedó bien en la prueba.') : '') + (E.ver > 1 ? `<h3>Versiones</h3>${Array.from({ length: E.ver }, (_, i) => `<div class="caja">Versión ${i + 1}${i + 1 === E.ver ? ', la que está viendo' : ''}</div>`).join('')}` : '');
+}
+
+const actual = () => pasosDe(E.modulo)[E.paso[E.modulo]];
+function pintarPasos() {
+  const fl = E.modulo === 'flujo', p = actual(); $('pasos').classList.toggle('flujo', fl);
+  $('pasos').innerHTML = `<span class="zona-act">${ZONAS[E.z].n}</span>` + pasosDe(E.modulo).map((p, i) => `${p.g ? `<span class="grupo">${p.g}</span>` : ''}<button role="tab" data-paso="${i}" aria-selected="${i === E.paso[E.modulo]}">${fl ? `<i>${i + 1}</i>` : ''}<strong>${p.n}</strong><span>${p.r(P())}</span></button>`).join('');
+  if ($('vivo')) $('vivo').innerHTML = p.vivo ? p.vivo(P()) : '';
+}
+const ORDEN = ['base', 'diseno', 'prod', 'exportar'];
+function pintarAjustes() {
+  const p = actual(), L = pasosDe(E.modulo), i = E.paso[E.modulo], m = ORDEN.indexOf(E.modulo);
+  $('aj').innerHTML = `<h2>${p.n}</h2><p>${typeof p.d === 'string' ? p.d : p.d[E.z]}</p>${p.h(P())}<div id="vivo" aria-live="polite"></div>`; $('aj').scrollTop = 0; if (p.n === 'Referencia') pedirFotosRef(); verImagen();
+  const sig = L[i + 1] ?? (m >= 0 && ORDEN[m + 1] && pasosDe(ORDEN[m + 1])[0]);
+  $('atras').style.visibility = m > 0 || i ? '' : 'hidden'; $('seguir').style.visibility = sig ? '' : 'hidden'; $('seguir').textContent = sig ? `Seguir: ${sig.n}` : '';
+  pintarPasos(); pintarAsas(); guias();
+}
+// al entrar a un paso, la vista que le sirve
+const enFlujo = () => E.modulo === 'flujo', hayForma = () => enFlujo() ? E.paso.flujo >= 4 : E.modulo !== 'base', sinLimpiar = e => !e.suelto && !e.hueco && !e.suave;
+function entrar() {
+  if (enFlujo()) { const e = P(), i = E.paso.flujo; if (i > 2 && (sinLimpiar(e) || e.original)) { if (sinLimpiar(e)) Object.assign(e, LIMPIO); e.original = false; armar(1.5); } }   // sin limpiar no se diseña: se aplica la automática
+  pintarAjustes(); poner(); if (E.modulo === 'diseno' || enFlujo()) ponerVista(actual().v ?? '3d');
+}
+function verImagen() { const f = $('refImg'); if (f) { f.hidden = !(imgRef && enFlujo() && [4, 5].includes(E.paso.flujo)); if (imgRef) f.querySelector('img').src = imgRef; } }
+function ir(d) {
+  if (enFlujo()) { E.paso.flujo = lim(E.paso.flujo + d, 0, FLUJO.length - 1); return entrar(); }
+  let m = ORDEN.indexOf(E.modulo), i = E.paso[E.modulo] + d;
+  if (i < 0) { m--; i = pasosDe(ORDEN[m]).length - 1; } else if (i >= pasosDe(E.modulo).length) { m++; i = 0; }
+  E.modulo = ORDEN[m]; E.paso[E.modulo] = i; document.querySelectorAll('[data-modulo]').forEach(b => b.setAttribute('aria-selected', b.dataset.modulo === E.modulo)); entrar();
+}
+function ponerVista(k) { E.vista = k; document.querySelectorAll('[data-vista]').forEach(x => x.setAttribute('aria-pressed', x.dataset.vista === k)); vis.girarA(...ZONAS[E.z].giros[k], true); }
+
+// puntos que se arrastran sobre la férula: mueven una medida en un eje, o dos (la lesión)
+const asasDe = () => E.mod === 'ferulas' && (E.modulo === 'diseno' || enFlujo()) && E.verFerula ? Object.fromEntries(Object.entries(ZONAS[E.z].asas[actual().n] ?? {}).filter(([, a]) => !a.si || a.si(P()))) : {};
+let cuerpoAct = null;
+function pintarAsas() { const c = $('asas'); if (!c) return; c.innerHTML = Object.entries(asasDe()).map(([k, a]) => `<div class="asa ${a.chica ? 'chica' : ''} ${a.naranja ? 'naranja' : ''}" data-asa="${k}"><span></span>${a.chica ?? ''}</div>`).join(''); ubicarAsas(); }
+function ubicarAsas() {
+  if (!vis || !cuerpoAct || !$('asas')?.children.length) return; const A = asasDe(), e = P();
+  for (const el of $('asas').children) { const a = A[el.dataset.asa]; if (!a) continue; const q = vis.proyectar(a.en(e, cuerpoAct)); if (!q) continue; el.style.transform = `translate(${q.x}px, ${q.y}px)`; el.firstElementChild.textContent = a.claves ? a.n : `${a.n} ${e[el.dataset.asa]}${a.u ?? ' mm'}`; }
+}
+function guias() {
+  const g = $('guias'); if (!g || !vis) return;
+  if (E.mod !== 'ferulas' || E.modulo !== 'diseno' || actual().n !== 'Medidas' || !cuerpoAct) { g.innerHTML = ''; return; }
+  g.innerHTML = ZONAS[E.z].contornos().map(([z, cy]) => { let s = ''; for (let i = 0; i <= 40; i++) { const a = i / 40 * 2 * Math.PI, u = [Math.cos(a), Math.sin(a), 0]; let r = 90; while (r > 6 && cuerpoAct.D(u[0] * r, cy + u[1] * r, z) > 1) r -= 1.5; const q = vis.proyectar([u[0] * r, cy + u[1] * r, z]); if (q) s += `${i ? 'L' : 'M'}${q.x.toFixed(1)} ${q.y.toFixed(1)}`; } return `<path d="${s}"/>`; }).join('');
+}
+
+let pielDe = '';   // la piel solo se rehace si cambió
+function armar(h) {
+  if (E.mod === 'plantillas') { mallas = { ferula: [malla(plantilla(), [-70, -14, -10, 70, 280, 30], 1.6, COL.ferula)] }; return poner(); }
+  const z = ZONAS[E.z], e = P(), c = cuerpoAct = z.cuerpo(e), clave = [E.z, e.lado, e.c1, e.c2, e.c3, e.ext, e.cm, e.ca, e.palmaW, e.suelto, e.hueco, e.recorte, e.suave, e.original].join();
+  const pz = () => { const [f, o] = z.pielF ? z.pielF(e, c) : [(x, y, a) => c.D(x, y, a), {}]; return [malla(f, z.caja, h > 2 ? 4 : z.pielF ? 2.1 : 2.5, COL.piel, 1, o)]; }, piel = clave === pielDe && mallas.piel ? mallas.piel : pz(); pielDe = h > 2 ? '' : clave;
+  mallas = { ferula: [], correa: [], piel };
+  for (const p of z.piezas(e, c)) mallas[p.tipo === 'espuma' ? 'ferula' : p.tipo].push(malla(p.f, p.tipo === 'correa' ? z.caja : z.cajaF, p.tipo === 'correa' ? Math.max(h, 2.2) : h, COL[p.tipo], 1, p));
+  poner();
+}
+function poner() {
+  if (!vis) return; if (E.mod === 'plantillas') return vis.poner(mallas.ferula);
+  const f = hayForma(), ci = !enFlujo() || E.paso.flujo >= 7;
+  vis.poner([...(E.verFerula && f ? mallas.ferula : []), ...(E.verCorreas && f && ci ? mallas.correa : []), ...(E.verPiel ? mallas.piel : [])]);
+}
+// mientras se mueve algo va en grueso; al soltar, fino
+let pedido = 0;
+function rehacer() {
+  cancelAnimationFrame(pedido); pedido = requestAnimationFrame(() => { armar(2.5); ubicarAsas(); guias(); });
+  clearTimeout(tFino); tFino = setTimeout(() => { if (vis) armar(1.5); }, 220);
+}
+const recordar = () => { hist.push(JSON.stringify({ z: E.z, p: E.p, metodo: E.metodo })); if (hist.length > 60) hist.shift(); };
+function cambiar(k, v) { P()[k] = v; document.querySelectorAll(`[data-n="${k}"]`).forEach(i => { if (i !== document.activeElement || i.type === 'range') i.value = v; }); pintarPasos(); rehacer(); }
+const ponerModelo = k => { if (E.z === 'facial') return ponerRef(REFS.find(r => r.modelo === k)); Object.assign(P(), ZONAS[E.z].modelos[k][2], { modelo: k }); };
+
+function montar() {
+  vis = crearVisor($('lienzo')); crearCubo($('cubo'), vis); vis.alDibujar(() => { ubicarAsas(); guias(); });
+  pielDe = ''; armar(1.5);
+  if (E.mod === 'plantillas') { vis.encuadrar([-45, 10, 0, 45, 240, 20]); vis.girarA(38, 38); return; }
+  vis.encuadrar(ZONAS[E.z].marco); E.vista = '3d'; entrar(); if (E.modulo === 'base') ponerVista('3d');
+  const raiz = $('diseno');
+  raiz.addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.ref) { recordar(); ponerRef(REFS.find(r => r.id === d.ref)); armar(1.5); const s = $('aj').scrollTop; pintarAjustes(); $('aj').scrollTop = s; document.querySelector(`[data-ref="${d.ref}"]`)?.focus(); }
+    else if (b.id === 'autoLimpia') { recordar(); Object.assign(P(), LIMPIO); armar(1.5); pintarAjustes(); }
+    else if (b.id === 'todasRef') { todasRef = !todasRef; pintarAjustes(); }
+    else if (b.id === 'subeImg') $('archivoImg').click();
+    else if (b.id === 'quitaImg') { URL.revokeObjectURL(imgRef); imgRef = null; verImagen(); }
+    else if (b.id === 'vuelveRef') { recordar(); ponerRef(REFS.find(r => r.id === P().ref)); armar(1.5); pintarAjustes(); }
+    else if (b.id === 'guardaRef') { const e = P(), n = REFS.filter(r => r.propia).length + 1, id = 'p' + n; REFS.push({ id, n: `Guardada ${n}`, propia: true, modelo: e.modelo, p: { arriba: e.arriba, abajo: e.abajo, lateral: e.lateral, ojo: e.ojo, s1: e.s1, s2: e.s2 } }); e.ref = id; pintarPasos(); $('guardada').textContent = `Quedó en la biblioteca como “Guardada ${n}”, sin datos del paciente.`; }
+    else if (d.prueba) { E.prueba[d.prueba] = d.r; pintarAjustes(); document.querySelector(`[data-prueba="${d.prueba}"][data-r="${d.r}"]`)?.focus(); }
+    else if (b.id === 'nuevaVer') { const i = PRUEBAS.find(([k]) => E.prueba[k] === 'mal')[2]; E.ver++; E.prueba = {}; E.paso.flujo = i; $('verN').textContent = `Versión ${E.ver}`; entrar(); }
+    else if (d.modulo) { E.modulo = d.modulo; raiz.querySelectorAll('[data-modulo]').forEach(x => x.setAttribute('aria-selected', x === b)); entrar(); }
+    else if (d.paso) { E.paso[E.modulo] = +d.paso; entrar(); $('pasos').querySelector(`[data-paso="${d.paso}"]`).focus(); }
+    else if (d.vista) ponerVista(d.vista);
+    else if (d.capa) { E[d.capa] = !E[d.capa]; b.setAttribute('aria-pressed', E[d.capa]); poner(); pintarAsas(); }
+    else if (d.op) {
+      recordar();
+      if (d.op === 'z') { E.z = d.v; E.paso.diseno = 0; E.paso.flujo = 1; return pintar(); }
+      if (d.op === 'metodo') { E.metodo = d.v; raiz.querySelector('[data-modulo=prod]').textContent = d.v === 'imprimir' ? '3. Imprimir' : '3. Molde'; }
+      else if (d.op === 'modelo') ponerModelo(d.v); else P()[d.op] = d.v;
+      armar(1.5); const s = $('aj').scrollTop; pintarAjustes(); $('aj').scrollTop = s; document.querySelector(`[data-op="${d.op}"][data-v="${d.v}"]`)?.focus();
+    }
+    else if (b.id === 'atras') ir(-1); else if (b.id === 'seguir') ir(1);
+    else if (b.id === 'deshacer' && hist.length) { const z = E.z; Object.assign(E, JSON.parse(hist.pop())); if (E.z !== z) { E.paso.diseno = 0; return pintar(); } armar(1.5); pintarAjustes(); }
+  });
+  raiz.addEventListener('pointerdown', ev => { if (ev.target.dataset?.n) recordar(); });
+  raiz.addEventListener('input', ev => {
+    const i = ev.target;
+    if (i.dataset.si) { recordar(); P()[i.dataset.si] = i.checked; pintarPasos(); pintarAsas(); rehacer(); }
+    else if (i.id === 't_texto') { recordar(); P().texto = i.value.trim().toUpperCase(); pintarPasos(); rehacer(); }
+    else if (i.dataset.n && i.value !== '') { const v = +i.value; if (v >= +i.min && v <= +i.max) cambiar(i.dataset.n, v); }
+  });
+  raiz.addEventListener('change', ev => { const i = ev.target; if (i.id === 'archivoImg') { if (i.files[0]) { if (imgRef) URL.revokeObjectURL(imgRef); imgRef = URL.createObjectURL(i.files[0]); verImagen(); } return; } if (i.dataset.n) { const v = lim(+i.value || 0, +i.min, +i.max); i.value = v; cambiar(i.dataset.n, v); } });
+  $('asas').addEventListener('pointerdown', ev => {
+    const el = ev.target.closest('.asa'); if (!el) return; ev.preventDefault(); recordar();
+    const k = el.dataset.asa, a = asasDe()[k], p = a.en(P(), cuerpoAct), q0 = vis.proyectar(p), claves = a.claves ?? [k], ejes = a.ejes ?? [a.eje], ls = a.lim ?? [[a.a, a.b]], v0 = claves.map(c => P()[c]);
+    const J = ejes.map(u => { const q = vis.proyectar(p.map((v, i) => v + u[i] * 10)); return [(q.x - q0.x) / 10, (q.y - q0.y) / 10]; });
+    el.setPointerCapture(ev.pointerId);
+    const mover = e => {
+      const dx = e.clientX - ev.clientX, dy = e.clientY - ev.clientY;
+      claves.forEach((c, i) => { const [x, y] = J[i], n = x * x + y * y; if (n < .05) return; const v = Math.round(lim(v0[i] + (dx * x + dy * y) / n * (a.signo ?? 1), ...ls[i])); if (v !== P()[c]) cambiar(c, v); });   // visto de punta, ese eje no se mueve
+    };
+    const fin = () => { el.removeEventListener('pointermove', mover); el.removeEventListener('pointerup', fin); el.removeEventListener('pointercancel', fin); };
+    el.addEventListener('pointermove', mover); el.addEventListener('pointerup', fin); el.addEventListener('pointercancel', fin);
+  });
+}
+
+addEventListener('hashchange', () => location.reload());
+try { fotos(); } catch (e) { console.error(e); }
+// enlace directo a una pantalla: #inicio, #facial, #canillera, #mano, #plantillas
+if (ZONAS[location.hash.slice(1)]) { E.pant = 'diseno'; E.z = location.hash.slice(1); } else if (location.hash === '#inicio') E.pant = 'inicio'; else if (location.hash === '#plantillas') { E.pant = 'diseno'; E.mod = 'plantillas'; }
+pintar();
+</script>
+</body>
+</html>
